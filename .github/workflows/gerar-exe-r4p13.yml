@@ -38,7 +38,11 @@ jobs:
 
       - name: Testar a interface e o botao Proximo
         working-directory: work-v2m-r4p13
-        run: node --test
+        shell: pwsh
+        run: |
+          $tests = @(Get-ChildItem -File -Filter '*.test.cjs' | ForEach-Object { $_.FullName })
+          node --test @tests
+          if ($LASTEXITCODE -ne 0) { throw 'Testes da interface falharam' }
 
       - name: Analise estatica
         working-directory: work-v2m-r4p13
