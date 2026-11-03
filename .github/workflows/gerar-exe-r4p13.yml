@@ -1,4 +1,4 @@
-name: Catarina Automacao FM R4P16 - EXE Windows
+name: Catarina Automacao FM R4P17 - EXE Windows
 
 on:
   push:
@@ -16,7 +16,7 @@ jobs:
       - name: Baixar pacote
         uses: actions/checkout@v4
 
-      - name: Preparar codigo R4P16
+      - name: Preparar codigo R4P17
         shell: pwsh
         run: |
           Expand-Archive -LiteralPath 'source/Catarina_FM_R4P13_codigo.zip' -DestinationPath '.' -Force
@@ -28,6 +28,9 @@ jobs:
           $encoded = Get-Content -LiteralPath 'patches/r4p16-overrides.b64' -Raw
           [IO.File]::WriteAllBytes('r4p16-overrides.zip', [Convert]::FromBase64String($encoded))
           Expand-Archive -LiteralPath 'r4p16-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
+          $encoded = Get-Content -LiteralPath 'patches/r4p17-overrides.b64' -Raw
+          [IO.File]::WriteAllBytes('r4p17-overrides.zip', [Convert]::FromBase64String($encoded))
+          Expand-Archive -LiteralPath 'r4p17-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
 
       - name: Instalar Go 1.24
         uses: actions/setup-go@v5
@@ -60,13 +63,13 @@ jobs:
           $env:GOARCH = 'amd64'
           $env:CGO_ENABLED = '0'
           New-Item -ItemType Directory -Path dist -Force | Out-Null
-          go build -buildvcs=false -trimpath -ldflags='-s -w -H=windowsgui' -o dist/Catarina_Automacao_FM_R4P16_Windows.exe .
+          go build -buildvcs=false -trimpath -ldflags='-s -w -H=windowsgui' -o dist/Catarina_Automacao_FM_R4P17_Windows.exe .
           if ($LASTEXITCODE -ne 0) { throw 'Compilacao Go falhou' }
 
       - name: Disponibilizar EXE
         uses: actions/upload-artifact@v4
         with:
-          name: Catarina_Automacao_FM_R4P16_Windows
-          path: work-v2m-r4p13/dist/Catarina_Automacao_FM_R4P16_Windows.exe
+          name: Catarina_Automacao_FM_R4P17_Windows
+          path: work-v2m-r4p13/dist/Catarina_Automacao_FM_R4P17_Windows.exe
           if-no-files-found: error
           retention-days: 30
