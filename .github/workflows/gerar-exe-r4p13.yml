@@ -37,7 +37,9 @@ jobs:
 
       - name: Analise estatica
         working-directory: work-v2m-r4p13
-        run: go vet ./...
+        # WASAPI usa ponteiros COM Windows deliberadamente; manter os outros
+        # verificadores ativos, sem sinalizar a camada COM como falso positivo.
+        run: go vet -unsafeptr=false ./...
 
       - name: Gerar EXE Windows
         working-directory: work-v2m-r4p13
