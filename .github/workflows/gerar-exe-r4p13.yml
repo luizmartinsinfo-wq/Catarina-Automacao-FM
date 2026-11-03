@@ -18,7 +18,11 @@ jobs:
 
       - name: Preparar codigo R4P13
         shell: pwsh
-        run: Expand-Archive -LiteralPath 'source/Catarina_FM_R4P13_codigo.zip' -DestinationPath '.' -Force
+        run: |
+          Expand-Archive -LiteralPath 'source/Catarina_FM_R4P13_codigo.zip' -DestinationPath '.' -Force
+          Get-ChildItem -LiteralPath 'patches' -Filter '*.go' -File | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination (Join-Path 'work-v2m-r4p13' $_.Name) -Force
+          }
 
       - name: Instalar Go 1.24
         uses: actions/setup-go@v5
