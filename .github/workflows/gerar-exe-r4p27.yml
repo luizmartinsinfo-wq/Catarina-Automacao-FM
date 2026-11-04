@@ -1,0 +1,149 @@
+name: Catarina Automacao FM R4P27 - EXE Windows
+
+on:
+  push:
+    branches: [build-r4p27]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    name: Validar e compilar R4P27 no Windows
+    runs-on: windows-latest
+    steps:
+      - name: Baixar fontes
+        uses: actions/checkout@v4
+
+      - name: Preparar codigo completo
+        shell: pwsh
+        run: |
+          Expand-Archive -LiteralPath 'source/Catarina_FM_R4P13_codigo.zip' -DestinationPath '.' -Force
+          Get-ChildItem -LiteralPath 'patches' -Filter '*.go' -File | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination (Join-Path 'work-v2m-r4p13' $_.Name) -Force
+          }
+          Expand-Archive -LiteralPath 'patches/r4p14-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
+          Expand-Archive -LiteralPath 'patches/r4p15-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
+          foreach ($num in @(16,17)) {
+            $encoded = Get-Content -LiteralPath "patches/r4p$num-overrides.b64" -Raw
+            [IO.File]::WriteAllBytes("r4p$num-overrides.zip", [Convert]::FromBase64String($encoded))
+            Expand-Archive -LiteralPath "r4p$num-overrides.zip" -DestinationPath 'work-v2m-r4p13' -Force
+          }
+          foreach ($num in @(18,19,20,21,22,23,24)) {
+            Expand-Archive -LiteralPath "patches/r4p$num-overrides.zip" -DestinationPath 'work-v2m-r4p13' -Force
+          }
+          foreach ($num in @(25,26)) {
+            $encoded = Get-Content -LiteralPath "patches/r4p$num-overrides.b64" -Raw
+            [IO.File]::WriteAllBytes("r4p$num-overrides.zip", [Convert]::FromBase64String($encoded))
+            Expand-Archive -LiteralPath "r4p$num-overrides.zip" -DestinationPath 'work-v2m-r4p13' -Force
+          }
+          Expand-Archive -LiteralPath 'patches/r4p26-hotfix.zip' -DestinationPath 'work-v2m-r4p13' -Force
+          $encoded = Get-Content -LiteralPath 'patches/r4p27-overrides.b64' -Raw
+          [IO.File]::WriteAllBytes('r4p27-overrides.zip', [Convert]::FromBase64String($encoded))
+          Expand-Archive -LiteralPath 'r4p27-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
+
+      - name: Instalar Go 1.24
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: work-v2m-r4p13/go.mod
+          cache: true
+          cache-dependency-path: work-v2m-r4p13/go.sum
+
+      - name: Testes do motor Go
+        working-directory: work-v2m-r4p13
+        run: go test ./...
+
+      - name: Testes da interface
+        working-directory: work-v2m-r4p13
+        shell: pwsh
+        run: |
+          $tests = @(Get-ChildItem -File -Filter '*.test.cjs' | ForEach-Object { $_.FullName })
+          node --test @tests
+          if ($LASTEXITCODE -ne 0) { throw 'Testes da interface falharam' }
+
+      - name: Analise estatica Go
+        working-directory: work-v2m-r4p13
+        run: go vet -unsafeptr=false ./...
+
+      - name: Gerar EXE Windows 11 64 bits
+        working-directory: work-v2m-r4p13
+        shell: pwsh
+        run: |
+          $env:GOOS = 'windows'
+          $env:GOARCH = 'amd64'
+          $env:CGO_ENABLED = '0'
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          go build -buildvcs=false -trimpath -ldflags='-s -w -H=windowsgui' -o dist/Catarina_Automacao_FM_R4P27_Windows.exe .
+          if ($LASTEXITCODE -ne 0) { throw 'Compilacao Go falhou' }
+
+      - name: Disponibilizar instalador de teste
+        uses: actions/upload-artifact@v4
+        with:
+          name: Catarina_Automacao_FM_R4P27_Windows
+          path: work-v2m-r4p13/dist/Catarina_Automacao_FM_R4P27_Windows.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  linux-cross:
+    name: Compilar R4P27 para Windows via Linux (reserva)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar fontes
+        uses: actions/checkout@v4
+
+      - name: Preparar codigo completo
+        shell: bash
+        run: |
+          unzip -oq source/Catarina_FM_R4P13_codigo.zip -d .
+          find patches -maxdepth 1 -type f -name '*.go' -exec cp -t work-v2m-r4p13 {} +
+          unzip -oq patches/r4p14-overrides.zip -d work-v2m-r4p13
+          unzip -oq patches/r4p15-overrides.zip -d work-v2m-r4p13
+          for num in 16 17; do
+            base64 --decode "patches/r4p${num}-overrides.b64" > "/tmp/r4p${num}-overrides.zip"
+            unzip -oq "/tmp/r4p${num}-overrides.zip" -d work-v2m-r4p13
+          done
+          for num in 18 19 20 21 22 23 24; do
+            unzip -oq "patches/r4p${num}-overrides.zip" -d work-v2m-r4p13
+          done
+          for num in 25 26; do
+            base64 --decode "patches/r4p${num}-overrides.b64" > "/tmp/r4p${num}-overrides.zip"
+            unzip -oq "/tmp/r4p${num}-overrides.zip" -d work-v2m-r4p13
+          done
+          unzip -oq patches/r4p26-hotfix.zip -d work-v2m-r4p13
+          base64 --decode patches/r4p27-overrides.b64 > /tmp/r4p27-overrides.zip
+          unzip -oq /tmp/r4p27-overrides.zip -d work-v2m-r4p13
+
+      - name: Instalar Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: work-v2m-r4p13/go.mod
+          cache: true
+          cache-dependency-path: work-v2m-r4p13/go.sum
+
+      - name: Testar codigo Go
+        working-directory: work-v2m-r4p13
+        run: go test ./...
+
+      - name: Testar interface
+        working-directory: work-v2m-r4p13
+        run: node --test *.test.cjs
+
+      - name: Verificar codigo Go
+        working-directory: work-v2m-r4p13
+        run: go vet -unsafeptr=false ./...
+
+      - name: Compilar executavel Windows x64
+        working-directory: work-v2m-r4p13
+        shell: bash
+        run: |
+          mkdir -p dist
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags='-s -w -H=windowsgui' -o dist/Catarina_Automacao_FM_R4P27_Windows.exe .
+
+      - name: Disponibilizar EXE de reserva
+        uses: actions/upload-artifact@v4
+        with:
+          name: Catarina_Automacao_FM_R4P27_Windows_Cross
+          path: work-v2m-r4p13/dist/Catarina_Automacao_FM_R4P27_Windows.exe
+          if-no-files-found: error
+          retention-days: 30
