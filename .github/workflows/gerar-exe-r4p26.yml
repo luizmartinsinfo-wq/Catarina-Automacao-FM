@@ -80,3 +80,63 @@ jobs:
           path: work-v2m-r4p13/dist/Catarina_Automacao_FM_R4P26_Windows.exe
           if-no-files-found: error
           retention-days: 30
+
+  linux-cross:
+    name: Compilar R4P26 para Windows via Linux (reserva)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar fontes
+        uses: actions/checkout@v4
+
+      - name: Preparar codigo completo
+        shell: bash
+        run: |
+          unzip -oq source/Catarina_FM_R4P13_codigo.zip -d .
+          find patches -maxdepth 1 -type f -name '*.go' -exec cp -t work-v2m-r4p13 {} +
+          unzip -oq patches/r4p14-overrides.zip -d work-v2m-r4p13
+          unzip -oq patches/r4p15-overrides.zip -d work-v2m-r4p13
+          for num in 16 17; do
+            base64 --decode "patches/r4p${num}-overrides.b64" > "/tmp/r4p${num}-overrides.zip"
+            unzip -oq "/tmp/r4p${num}-overrides.zip" -d work-v2m-r4p13
+          done
+          for num in 18 19 20 21 22 23 24; do
+            unzip -oq "patches/r4p${num}-overrides.zip" -d work-v2m-r4p13
+          done
+          for num in 25 26; do
+            base64 --decode "patches/r4p${num}-overrides.b64" > "/tmp/r4p${num}-overrides.zip"
+            unzip -oq "/tmp/r4p${num}-overrides.zip" -d work-v2m-r4p13
+          done
+
+      - name: Instalar Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: work-v2m-r4p13/go.mod
+          cache: true
+          cache-dependency-path: work-v2m-r4p13/go.sum
+
+      - name: Testar codigo Go
+        working-directory: work-v2m-r4p13
+        run: go test ./...
+
+      - name: Testar interface
+        working-directory: work-v2m-r4p13
+        run: node --test *.test.cjs
+
+      - name: Verificar codigo Go
+        working-directory: work-v2m-r4p13
+        run: go vet -unsafeptr=false ./...
+
+      - name: Compilar executavel Windows x64
+        working-directory: work-v2m-r4p13
+        shell: bash
+        run: |
+          mkdir -p dist
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags='-s -w -H=windowsgui' -o dist/Catarina_Automacao_FM_R4P26_Windows.exe .
+
+      - name: Disponibilizar EXE de reserva
+        uses: actions/upload-artifact@v4
+        with:
+          name: Catarina_Automacao_FM_R4P26_Windows_Cross
+          path: work-v2m-r4p13/dist/Catarina_Automacao_FM_R4P26_Windows.exe
+          if-no-files-found: error
+          retention-days: 30
