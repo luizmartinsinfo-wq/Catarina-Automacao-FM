@@ -38,6 +38,7 @@ jobs:
             [IO.File]::WriteAllBytes("r4p$num-overrides.zip", [Convert]::FromBase64String($encoded))
             Expand-Archive -LiteralPath "r4p$num-overrides.zip" -DestinationPath 'work-v2m-r4p13' -Force
           }
+          Expand-Archive -LiteralPath 'patches/r4p26-hotfix.zip' -DestinationPath 'work-v2m-r4p13' -Force
 
       - name: Instalar Go 1.24
         uses: actions/setup-go@v5
@@ -106,6 +107,7 @@ jobs:
             base64 --decode "patches/r4p${num}-overrides.b64" > "/tmp/r4p${num}-overrides.zip"
             unzip -oq "/tmp/r4p${num}-overrides.zip" -d work-v2m-r4p13
           done
+          unzip -oq patches/r4p26-hotfix.zip -d work-v2m-r4p13
 
       - name: Instalar Go
         uses: actions/setup-go@v5
