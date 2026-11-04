@@ -1,8 +1,8 @@
-name: Catarina Automacao FM R4P22 - EXE Windows
+name: Catarina Automacao FM R4P23 - EXE Windows
 
 on:
   push:
-    branches: [main, build-r4p22]
+    branches: [main, build-r4p23]
   workflow_dispatch:
 
 permissions:
@@ -16,7 +16,7 @@ jobs:
       - name: Baixar pacote
         uses: actions/checkout@v4
 
-      - name: Preparar codigo R4P22
+      - name: Preparar codigo R4P23
         shell: pwsh
         run: |
           Expand-Archive -LiteralPath 'source/Catarina_FM_R4P13_codigo.zip' -DestinationPath '.' -Force
@@ -36,6 +36,7 @@ jobs:
           Expand-Archive -LiteralPath 'patches/r4p20-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
           Expand-Archive -LiteralPath 'patches/r4p21-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
           Expand-Archive -LiteralPath 'patches/r4p22-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
+          Expand-Archive -LiteralPath 'patches/r4p23-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
 
       - name: Instalar Go 1.24
         uses: actions/setup-go@v5
@@ -68,13 +69,13 @@ jobs:
           $env:GOARCH = 'amd64'
           $env:CGO_ENABLED = '0'
           New-Item -ItemType Directory -Path dist -Force | Out-Null
-          go build -buildvcs=false -trimpath -ldflags='-s -w -H=windowsgui' -o dist/Catarina_Automacao_FM_R4P22_Windows.exe .
+          go build -buildvcs=false -trimpath -ldflags='-s -w -H=windowsgui' -o dist/Catarina_Automacao_FM_R4P23_Windows.exe .
           if ($LASTEXITCODE -ne 0) { throw 'Compilacao Go falhou' }
 
       - name: Disponibilizar EXE
         uses: actions/upload-artifact@v4
         with:
-          name: Catarina_Automacao_FM_R4P22_Windows
-          path: work-v2m-r4p13/dist/Catarina_Automacao_FM_R4P22_Windows.exe
+          name: Catarina_Automacao_FM_R4P23_Windows
+          path: work-v2m-r4p13/dist/Catarina_Automacao_FM_R4P23_Windows.exe
           if-no-files-found: error
           retention-days: 30
