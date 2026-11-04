@@ -1,0 +1,85 @@
+name: Catarina Automacao FM R4P25 - EXE Windows
+
+on:
+  push:
+    branches: [main, build-r4p25]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    name: Testes e compilacao do motor Windows
+    runs-on: windows-2022
+    steps:
+      - name: Baixar pacote
+        uses: actions/checkout@v4
+
+      - name: Preparar codigo R4P25
+        shell: pwsh
+        run: |
+          Expand-Archive -LiteralPath 'source/Catarina_FM_R4P13_codigo.zip' -DestinationPath '.' -Force
+          Get-ChildItem -LiteralPath 'patches' -Filter '*.go' -File | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination (Join-Path 'work-v2m-r4p13' $_.Name) -Force
+          }
+          Expand-Archive -LiteralPath 'patches/r4p14-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
+          Expand-Archive -LiteralPath 'patches/r4p15-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
+          $encoded = Get-Content -LiteralPath 'patches/r4p16-overrides.b64' -Raw
+          [IO.File]::WriteAllBytes('r4p16-overrides.zip', [Convert]::FromBase64String($encoded))
+          Expand-Archive -LiteralPath 'r4p16-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
+          $encoded = Get-Content -LiteralPath 'patches/r4p17-overrides.b64' -Raw
+          [IO.File]::WriteAllBytes('r4p17-overrides.zip', [Convert]::FromBase64String($encoded))
+          Expand-Archive -LiteralPath 'r4p17-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
+          Expand-Archive -LiteralPath 'patches/r4p18-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
+          Expand-Archive -LiteralPath 'patches/r4p19-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
+          Expand-Archive -LiteralPath 'patches/r4p20-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
+          Expand-Archive -LiteralPath 'patches/r4p21-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
+          Expand-Archive -LiteralPath 'patches/r4p22-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
+          Expand-Archive -LiteralPath 'patches/r4p23-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
+          Expand-Archive -LiteralPath 'patches/r4p24-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
+          $encoded = Get-Content -LiteralPath 'patches/r4p25-overrides.b64' -Raw
+          [IO.File]::WriteAllBytes('r4p25-overrides.zip', [Convert]::FromBase64String($encoded))
+          Expand-Archive -LiteralPath 'r4p25-overrides.zip' -DestinationPath 'work-v2m-r4p13' -Force
+
+      - name: Instalar Go 1.24
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: work-v2m-r4p13/go.mod
+          cache: true
+          cache-dependency-path: work-v2m-r4p13/go.sum
+
+      - name: Testar fila e motor Go
+        working-directory: work-v2m-r4p13
+        run: go test ./...
+
+      - name: Testar a interface e o botao Proximo
+        working-directory: work-v2m-r4p13
+        shell: pwsh
+        run: |
+          $tests = @(Get-ChildItem -File -Filter '*.test.cjs' | ForEach-Object { $_.FullName })
+          node --test @tests
+          if ($LASTEXITCODE -ne 0) { throw 'Testes da interface falharam' }
+
+      - name: Analise estatica
+        working-directory: work-v2m-r4p13
+        run: go vet -unsafeptr=false ./...
+
+      - name: Gerar EXE Windows
+        working-directory: work-v2m-r4p13
+        shell: pwsh
+        run: |
+          $env:GOOS = 'windows'
+          $env:GOARCH = 'amd64'
+          $env:CGO_ENABLED = '0'
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          go build -buildvcs=false -trimpath -ldflags='-s -w -H=windowsgui' -o dist/Catarina_Automacao_FM_R4P25_Windows.exe .
+          if ($LASTEXITCODE -ne 0) { throw 'Compilacao Go falhou' }
+
+      - name: Disponibilizar EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: Catarina_Automacao_FM_R4P25_Windows
+          path: work-v2m-r4p13/dist/Catarina_Automacao_FM_R4P25_Windows.exe
+          if-no-files-found: error
+          retention-days: 30
