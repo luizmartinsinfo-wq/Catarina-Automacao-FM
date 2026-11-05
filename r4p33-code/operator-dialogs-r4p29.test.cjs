@@ -56,5 +56,5 @@ test('todos os avisos do estúdio passam pelo componente personalizado',()=>{
  const html=fs.readFileSync(path.join(web,'index.html'),'utf8');
  assert.match(html,/studio-dialogs-r4p29\.js/);
  assert.match(html,/studio-dialogs-r4p29\.css/);
- assert.match(fs.readFileSync(path.join(web,'future-grade-operator-r4p5.js'),'utf8'),/await save\(block,updated\)/);
+ assert.match(fs.readFileSync(path.join(web,'future-grade-operator-r4p5.js'),'utf8'),/await save\(block,updated,choices\)/);
 });

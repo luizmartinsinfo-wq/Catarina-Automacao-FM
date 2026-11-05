@@ -21,7 +21,7 @@ test('future MAPA and GRADE have the same edit, drag, preview, remove and move a
  assert.match(operator,/source:block\.source/);
  assert.match(operator,/block\.source!==payload\.source/);
  assert.match(operator,/chosenTrackIds/);
- assert.match(addition,/data\.planMoveItem/);
+ assert.match(addition,/dataset\.planMoveItem/);
  assert.match(source('txt_editor.go'),/q\.Source != "GRADE" && q\.Source != "MAPA"/);
 });
 
