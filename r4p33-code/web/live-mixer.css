@@ -1,0 +1,61 @@
+/* Stand-alone movable audio module: individual program and output gains. */
+.studio-canvas:not(.layout-custom){display:grid;grid-template-columns:minmax(0,1.6fr) minmax(335px,.8fr);gap:12px;align-items:start}
+.studio-canvas:not(.layout-custom)>.playout-panel{grid-column:1;min-height:100%}
+.studio-canvas:not(.layout-custom)>.mixer-panel{grid-column:2}
+.studio-canvas:not(.layout-custom)>.console-layout{grid-column:1/-1}
+.mixer-panel{min-width:0;box-shadow:inset 0 2px 0 #468b7c}
+.mixer-panel>.panel-head{gap:8px;padding:12px 15px;border-bottom:1px solid #304650}
+.mixer-panel .panel-head h2{font-size:15px}
+.mixer-orientation-label{display:flex;align-items:center;gap:7px;color:#b2c1c6;font-size:10px;white-space:nowrap}
+.mixer-orientation-label select{padding:6px 8px;font-size:10px;min-width:0;max-width:120px}
+.live-mixer{padding:10px;min-width:0}
+.live-mixer-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+.live-mixer-strip{min-width:0;display:grid;gap:7px;padding:9px;border:1px solid #355065;border-radius:8px;background:linear-gradient(155deg,#1a2c38,#17222d 78%)}
+.live-mixer-strip[data-channel=official]{border-color:#528a7a;background:linear-gradient(155deg,#1a3835,#182b30 78%)}
+.live-mixer-strip-heading{display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:10px}
+.live-mixer-strip-heading strong{color:#d9e8ec;letter-spacing:.06em}
+.live-mixer-strip-heading output{font:600 12px Consolas,monospace;color:#a0f5e4;font-variant-numeric:tabular-nums}
+.mixer-meter{height:10px;background:#0e1920;border:1px solid #3b4c4e;border-radius:5px;overflow:hidden;box-shadow:inset 0 1px 3px #0008}
+.mixer-meter-bar{height:100%;width:0;transition:width 85ms linear;background:linear-gradient(90deg,#22d6ab 0%,#4bffbc 54%,#d7f363 72%,#ffbd56 85%,#ff5b6f 100%);box-shadow:0 0 8px rgba(75,255,188,.65)}
+.mixer-meter.has-signal{border-color:#4d9481;box-shadow:0 0 7px #28e2a84f,inset 0 1px 3px #0008}
+.mixer-fader-wrap{min-width:0;display:flex;align-items:center;justify-content:center}
+.mixer-fader-wrap input[type=range]{width:100%;margin:3px 0;accent-color:#4ee6cb;cursor:pointer}
+.mixer-strip-bottom{display:flex;align-items:center;gap:8px;min-width:0}
+.mixer-strip-bottom small{font-size:9px;line-height:1.3;color:#9cabb7;overflow:hidden;text-overflow:ellipsis}
+.mixer-mute{font-size:9px;font-weight:750;letter-spacing:.04em;padding:6px 9px;border-color:#67816f;color:#b8f6cb;background:#1b3c31;flex-shrink:0}
+.mixer-mute[aria-pressed=true]{background:#833b3f;color:#fff;border-color:#ff8693;box-shadow:0 0 9px #d8555560}
+.muted-channel{border-color:#bd5b65!important}
+.muted-channel .mixer-fader-wrap input{opacity:.5}
+.muted-channel .live-mixer-strip-heading output{color:#ff9eaa}
+.live-mixer-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 3px;color:#8da6b2;font-size:10px}
+.live-mixer-foot button{font-size:10px;padding:6px 8px;flex-shrink:0}
+.mixer-route-details{border-top:1px solid #30424b;margin:9px 0 0;padding-top:7px;color:#afc1c9;font-size:10px}
+.mixer-route-details summary{cursor:pointer;user-select:none}
+.live-mixer-devices{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
+.live-mixer-device{display:inline-flex;align-items:center;gap:5px;min-width:0;border:1px solid rgba(124,147,169,.2);border-radius:7px;padding:5px 7px}
+.live-mixer-device strong{font-size:10px;white-space:nowrap}
+.live-mixer-device small{max-width:155px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:#93a8bb}
+.mixer-led{width:7px;height:7px;flex-shrink:0;border-radius:50%;background:#8290a0}
+.live-mixer-device.ativa .mixer-led{background:#25d6a0;box-shadow:0 0 6px #25d6a0}
+.live-mixer-device.disponivel .mixer-led{background:#76c7e7}
+.live-mixer-device.ausente .mixer-led{background:#fa6e77;box-shadow:0 0 6px #fa6e77}
+.live-mixer-warning{margin:9px 0 0;padding:8px;border:1px solid rgba(245,164,74,.5);border-radius:7px;color:#ffcf8d;font-size:11px}
+.native-output-labels{margin:12px 0 4px;padding:9px;border:1px solid #456678;border-radius:7px}
+.native-output-labels>summary{cursor:pointer;font-size:12px;font-weight:650;color:#b6ece0}
+.native-output-label-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:9px;margin:10px 0}
+.native-output-label-grid label{font-size:11px;min-width:0}
+.native-output-label-grid input{width:100%;min-width:0;margin-top:4px}
+.native-output-labels>small{display:block;color:#9db2ba;font-size:10px}
+.live-mixer[data-orientation=vertical] .live-mixer-grid{grid-template-columns:repeat(5,minmax(70px,1fr));overflow-x:auto;gap:5px}
+.live-mixer[data-orientation=vertical] .live-mixer-strip{align-items:center;justify-items:center;gap:10px;padding:10px 5px}
+.live-mixer[data-orientation=vertical] .live-mixer-strip-heading{display:grid;justify-items:center;gap:4px;min-height:36px;text-align:center}
+.live-mixer[data-orientation=vertical] .live-mixer-strip-heading strong{font-size:9px}
+.live-mixer[data-orientation=vertical] .mixer-meter{width:75%;height:7px}
+.live-mixer[data-orientation=vertical] .mixer-fader-wrap{height:155px;width:44px}
+.live-mixer[data-orientation=vertical] .mixer-fader-wrap input[type=range]{writing-mode:vertical-lr;direction:rtl;width:25px;height:145px;min-width:0;min-height:0;margin:0}
+.live-mixer[data-orientation=vertical] .mixer-strip-bottom{display:grid;justify-items:center;text-align:center;gap:5px}
+.live-mixer[data-orientation=vertical] .mixer-strip-bottom small{font-size:8px;white-space:normal}
+.studio-canvas.layout-custom .mixer-panel .module-body{overflow:auto}
+.studio-canvas.layout-custom .mixer-panel .live-mixer{flex:1;min-height:0}
+@media(max-width:1160px){.studio-canvas:not(.layout-custom){grid-template-columns:minmax(0,1fr)}.studio-canvas:not(.layout-custom)>.playout-panel,.studio-canvas:not(.layout-custom)>.mixer-panel,.studio-canvas:not(.layout-custom)>.console-layout{grid-column:1}.studio-canvas:not(.layout-custom) .live-mixer-grid{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}}
+@media(max-width:520px){.mixer-panel>.panel-head{flex-wrap:wrap}.live-mixer-grid{grid-template-columns:1fr}}

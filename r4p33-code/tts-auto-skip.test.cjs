@@ -1,0 +1,12 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const source=fs.readFileSync('web/app.js','utf8');
+assert.match(source,/skipFailedSpeech:this\.automatic&&!crossfade/, 'apenas reprodução automática e sem crossfade solicita salto');
+const start=source.indexOf('if(result.skippedSpeech){');
+const end=source.indexOf('if(result.track?.kind',start);
+assert.ok(start>0&&end>start, 'a resposta de TTS pulado precisa ser tratada antes do áudio');
+const handler=source.slice(start,end);
+assert.match(handler,/this\.event\('erro'/, 'falha não pode ser silenciosa no histórico');
+assert.match(handler,/continue;/, 'o próximo item deve iniciar sem outro PLAY');
+console.log('PASS: falha de TTS no modo automatico e ignorada com registro, mantendo a sequencia.');

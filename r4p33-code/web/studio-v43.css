@@ -1,0 +1,65 @@
+/* Catarina v0.43 — faders adaptativos e menu de áudio. */
+.mixer-panel .live-mixer{container-type:inline-size;container-name:mixer-faders;min-width:0}
+.mixer-panel .live-mixer-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;min-width:0;overflow:visible}
+.studio-canvas:not(.layout-custom) .mixer-panel .live-mixer-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.mixer-panel .live-mixer-strip{min-width:0;padding:6px;gap:4px}
+.mixer-panel .live-mixer-strip-heading{min-width:0;gap:4px}
+.mixer-panel .live-mixer-strip-heading strong{font-size:9px;line-height:1.18;overflow-wrap:anywhere;letter-spacing:0}
+.mixer-panel .live-mixer-strip-heading output{font-size:10px;white-space:nowrap}
+.mixer-panel .mixer-meter{height:7px}
+.mixer-panel .mixer-strip-bottom{gap:3px;min-width:0;flex-wrap:wrap}
+.mixer-panel .mixer-strip-bottom small{font-size:8px}
+.mixer-panel .mixer-mute{font-size:8px;padding:4px 5px}
+.mixer-panel .live-mixer-foot{margin:6px 0 2px;flex-wrap:wrap;gap:4px}
+.mixer-panel .grade-fade-controls{display:flex;align-items:center;gap:7px;min-width:0;flex-wrap:wrap}
+.mixer-panel .grade-fade-button{background:#513328;border:1px solid #d48a49;color:#ffe2af;font-size:10px;font-weight:800;padding:7px 10px}
+.mixer-panel .grade-fade-button[aria-pressed="true"]{background:#215448;border-color:#4ed0a7;color:#e7fff4}
+.mixer-panel .grade-fade-controls label{display:flex;align-items:center;gap:5px;color:#abc2bf;white-space:nowrap;font-size:10px}
+.mixer-panel #mixFadeSeconds{padding:5px 4px;font-size:10px;min-width:56px;width:auto}
+.mixer-panel .mixer-foot-note{display:block;color:#819eaa;font-size:9px;line-height:1.35}
+.mixer-panel .live-mixer-strip[data-channel="grade"]{border-color:#c58456;background:linear-gradient(145deg,#3c2e2c,#222b31 80%)}
+.mixer-panel .live-mixer-strip[data-channel="grade"] .live-mixer-strip-heading strong{color:#ffd7a8}
+.mixer-panel .live-mixer[data-orientation="vertical"] .live-mixer-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;overflow:visible}
+.studio-canvas:not(.layout-custom) .mixer-panel .live-mixer[data-orientation="vertical"] .live-mixer-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+.mixer-panel .live-mixer[data-orientation="vertical"] .live-mixer-strip{padding:5px 3px;gap:3px;min-width:0}
+.mixer-panel .live-mixer[data-orientation="vertical"] .live-mixer-strip-heading{min-height:0;gap:2px}
+.mixer-panel .live-mixer[data-orientation="vertical"] .live-mixer-strip-heading strong{font-size:8px;line-height:1.1}
+.mixer-panel .live-mixer[data-orientation="vertical"] .mixer-fader-wrap{height:var(--mixer-fader-height,130px);width:100%;min-height:0}
+.mixer-panel .live-mixer[data-orientation="vertical"] .mixer-fader-wrap input[type="range"]{height:100%;width:22px;min-height:0;margin:0}
+.mixer-panel .live-mixer[data-orientation="vertical"] .mixer-strip-bottom{gap:3px;justify-items:center}
+.studio-canvas.layout-custom .mixer-panel>.module-body{overflow:hidden!important;min-height:0}
+.studio-canvas.layout-custom .mixer-panel .live-mixer{flex:1 1 auto;min-height:0;max-height:100%;overflow:hidden;display:flex;flex-direction:column}
+.studio-canvas.layout-custom .mixer-panel .live-mixer-grid{flex:1 1 auto;min-height:0;grid-auto-rows:minmax(0,1fr);overflow:hidden}
+.studio-canvas.layout-custom .mixer-panel .live-mixer-strip{min-height:0;overflow:hidden}
+.studio-canvas.layout-custom .mixer-panel .mixer-route-details{flex-shrink:0}
+.studio-canvas.layout-custom .mixer-panel .mixer-foot-note{flex-shrink:0}
+.studio-canvas.layout-custom .mixer-panel .live-mixer-foot{flex-shrink:0}
+.mixer-panel[data-density="compact"] .mixer-foot-note,.mixer-panel[data-density="ultra"] .mixer-foot-note{display:none}
+.mixer-panel[data-density="compact"] .mixer-strip-bottom small,.mixer-panel[data-density="ultra"] .mixer-strip-bottom small{display:none}
+.mixer-panel[data-density="ultra"] .mixer-route-details{display:none}
+.mixer-panel[data-density="ultra"] .live-mixer-strip{padding:3px}
+.mixer-panel[data-density="ultra"] .mixer-mute{padding:2px 4px}
+.mixer-panel[data-density="ultra"] .mixer-meter{height:4px}
+@container mixer-faders (max-width:520px){
+ .mixer-panel .live-mixer-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .mixer-panel .live-mixer[data-orientation="vertical"] .live-mixer-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .studio-canvas:not(.layout-custom) .mixer-panel .live-mixer[data-orientation="vertical"] .live-mixer-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container mixer-faders (max-width:365px){
+ .mixer-panel .live-mixer-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .mixer-panel .live-mixer[data-orientation="vertical"] .live-mixer-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .studio-canvas:not(.layout-custom) .mixer-panel .live-mixer-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .studio-canvas:not(.layout-custom) .mixer-panel .live-mixer[data-orientation="vertical"] .live-mixer-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.audio-context-menu{position:fixed;z-index:2100;width:min(275px,calc(100vw - 18px));padding:7px;background:#132430;color:#e9f8ff;border:1px solid #588d9b;border-radius:11px;box-shadow:0 12px 38px #000c;display:grid;gap:3px}
+.audio-context-menu[hidden]{display:none}
+.audio-context-menu .audio-context-title{padding:6px 9px 8px;color:#91dfd3;font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid #35505b}
+.audio-context-menu button{border:0;text-align:left;background:transparent;color:#e0f2f6;font-size:12px;padding:9px 10px;border-radius:6px;width:100%}
+.audio-context-menu button:hover,.audio-context-menu button:focus-visible{background:#2b5360;outline:none;color:#fff}
+.audio-context-menu button[disabled]{opacity:.4;cursor:not-allowed}
+.audio-context-menu .audio-context-cue{color:#a4f4d2}
+.audio-context-menu .audio-context-edit{color:#ffdab2}
+#editDialog.audio-edit-floating{position:fixed;margin:0;top:clamp(10px,5vh,58px);left:max(8px,calc((100vw - 820px)/2));width:min(820px,calc(100vw - 16px));max-height:88vh;overflow:auto;box-sizing:border-box}
+#editDialog.audio-edit-floating .dialog-head{cursor:grab;user-select:none;touch-action:none;border-bottom:1px solid #4b706d;position:sticky;top:0;z-index:3;background:#172a31;padding:9px 12px}
+#editDialog.audio-edit-floating .dialog-head:active{cursor:grabbing}
+@media(max-width:500px){.mixer-panel .grade-fade-controls{gap:4px}.mixer-panel .grade-fade-button{font-size:9px;padding:6px}.mixer-panel .mixer-foot-note{display:none}}

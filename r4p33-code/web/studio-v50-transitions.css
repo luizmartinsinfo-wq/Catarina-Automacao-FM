@@ -1,0 +1,27 @@
+/* Production editor only. The on-air studio layout is deliberately unchanged. */
+#chorusDialog.v50-production-editor{max-width:min(1180px,98vw)}
+#chorusDialog .v50-transitions{border:1px solid #3b5260;border-radius:10px;padding:14px;background:#10212b;display:grid;gap:11px}
+#chorusDialog .v50-section-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;color:#b4d9ed}
+#chorusDialog .v50-section-head small{font-size:11px;color:#91aabd}
+#chorusDialog .v50-entry-controls{margin:0;align-items:end}
+#chorusDialog .v50-entry-controls label{min-width:180px;flex:1 1 210px}
+#chorusDialog .v50-entry-controls input{width:100%;font-variant-numeric:tabular-nums}
+#chorusDialog .v50-actions{display:flex;flex-wrap:wrap;gap:8px}
+#chorusDialog .v50-transitions>small{color:#91a7b7;line-height:1.5}
+#chorusDialog #v50SaveStatus{color:#93d5c9}
+#chorusDialog #v50SaveStatus.v50-error{color:#ff9c9c}
+#chorusDialog .v50-advanced{border:1px solid #33424c;border-radius:9px;padding:8px 12px;background:#151d24}
+#chorusDialog .v50-advanced summary{cursor:pointer;color:#b7c9d4;font-weight:650;font-size:12px;padding:6px}
+#chorusDialog .v50-advanced .v48-edit-extras{margin-top:12px;border-top:1px solid #33424c;padding-top:12px}
+#chorusDialog.v50-no-refrain #chorusStart,
+#chorusDialog.v50-no-refrain #chorusLength{opacity:.5}
+#chorusDialog.v50-no-refrain #chorusStart:disabled,
+#chorusDialog.v50-no-refrain #chorusLength:disabled{cursor:not-allowed}
+#chorusDialog.v50-no-refrain #chorusStart:disabled~small{display:none}
+#chorusDialog.v50-no-refrain #chorusStart{pointer-events:none}
+#chorusDialog.v50-no-refrain #chorusStart{background:#1c252d}
+#chorusDialog.v50-no-refrain #chorusLength{background:#1c252d}
+#chorusDialog.v50-no-refrain .chorus-marker-modes #chorusModeRefrain{display:none}
+#chorusDialog button[hidden],#editDialog .broadcast-marker-row[hidden],#editDialog .form-row[hidden],#editDialog p[hidden]{display:none!important}
+#editDialog .v50-from-editor{margin:8px 0 4px;border-color:#478b8c;background:#19353b;color:#bcf0e8}
+@media(max-width:660px){#chorusDialog .v50-entry-controls{display:grid;grid-template-columns:1fr}#chorusDialog .v50-entry-controls label{min-width:0}}

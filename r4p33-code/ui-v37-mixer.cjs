@@ -1,0 +1,18 @@
+'use strict';
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const html=fs.readFileSync('web/index.html','utf8');
+const player=fs.readFileSync('web/app.js','utf8');
+const mixer=fs.readFileSync('web/live-mixer.js','utf8');
+assert.match(html,/live-mixer\.js/);
+assert.match(html,/live-mixer\.css/);
+for(const id of ['mixButtons','mixCue','mixVoice','mixBed','mixDetect'])assert.ok(mixer.includes(id),'missing mixer control '+id);
+assert.match(mixer,/engine\.applySettings\(\)/);
+assert.match(mixer,/api\('settings',snapshot\)/);
+assert.match(mixer,/PRÉ-ESCUTA usam o mesmo destino/);
+assert.match(player,/voiceLevel=this\.ctx\.createGain\(\)/);
+assert.match(player,/voiceLevel\.gain\.setTargetAtTime/);
+assert.match(player,/voiceLevel\.gain\.setValueAtTime/);
+assert.match(player,/this\.previewGain\.gain\.setTargetAtTime\(state\.settings\.cueVolume/);
+assert.match(player,/this\.overlayGain\.gain\.setTargetAtTime\(state\.settings\.buttonsVolume/);
+assert.match(player,/this\.bedGain\.gain\.setTargetAtTime\(state\.settings\.bed/);
+console.log('PASS v0.37: mixer wiring, separate TTS/bed gain, live controls, route safety warning.');

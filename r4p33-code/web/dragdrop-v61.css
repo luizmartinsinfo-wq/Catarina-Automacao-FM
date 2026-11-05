@@ -1,0 +1,8 @@
+/* A linha define o ponto de inserção. Nunca destacar o painel completo. */
+.queue-panel .queue-list .queue-item.drop-before::before,
+.queue-panel .queue-list .queue-item.drop-after::after{
+ height:4px;background:#70ffd6;border-radius:3px;z-index:7;
+ box-shadow:0 0 0 1px #053d2e,0 0 12px #58ffbd9c;
+ pointer-events:none;
+}
+.queue-panel .queue-list.audio-drop-empty{outline:2px dashed #70ffd6;outline-offset:-4px;background:#1d4b3c2b}

@@ -1,0 +1,60 @@
+.broadcast-marker-row { align-items: end; }
+.broadcast-marker-row button { align-self: end; white-space: nowrap; }
+.chorus-settings { margin-bottom: 18px; border: 1px solid rgba(57, 197, 165, .38); }
+.chorus-settings .form-row { align-items: end; margin-bottom: 12px; }
+.chorus-settings .form-row button { align-self: end; }
+#chorusDialog { width: min(840px, calc(100vw - 30px)); }
+#chorusDialog #chorusStatus { display: block; min-height: 1.5em; color: #37cca9; }
+#chorusDialog .audio-edit-buttons { flex-wrap: wrap; }
+#chorusDialog { max-height: min(94vh, 960px); overflow-y: auto; }
+#chorusDialog .chorus-drag-title { cursor: move; user-select: none; touch-action: none; }
+.chorus-wave-panel { padding: 14px; border: 1px solid #37616d; border-radius: 11px; background: #112630; }
+.chorus-wave-head,.chorus-wave-times { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.chorus-wave-head { font-size: 11px; color: #a7efe0; margin-bottom: 11px; }
+.chorus-wave-head span { font-size: 10px; color: #b9cbd1; font-weight: 400; }
+#chorusWave { display: block; width: 100%; height: 160px; cursor: crosshair; border: 1px solid #3e6470; border-radius: 7px; touch-action: none; }
+.chorus-wave-times { margin-top: 9px; color: #a9d6d1; font-size: 11px; font-variant-numeric: tabular-nums; }
+.chorus-wave-times strong { color: #ffca72; }
+#chorusSeek { width: 100%; display: block; margin: 11px 0; }
+.chorus-extra-buttons { display: flex; flex-wrap: wrap; }
+#chorusBatchStatus { display: block; margin: 9px 0 0; color: #c4dfdf; line-height: 1.5; }
+.queue-quick-pause { cursor: grab; user-select: none; touch-action: none; }
+.queue-quick-pause.is-dragging { background: #da903a; color: #171b19; }
+.pause-pointer-ghost { position: fixed; z-index: 2147483647; pointer-events: none; padding: 9px 13px; border-radius: 8px; border: 2px solid #efab52; color: #ffe0a6; background: #422713; box-shadow: 0 8px 22px #000a; font: 800 12px system-ui,sans-serif; white-space: nowrap; }
+.pause-pointer-ghost.is-valid { border-color: #59e4bc; color: #c9ffe8; background: #104a3c; }
+.quick-pause-dragging,.quick-pause-dragging * { cursor: grabbing!important; }
+.queue-list.pause-drop-active { outline: 2px dashed #5ce6c7; outline-offset: -3px; }
+.queue-list.pause-drop-empty { background: #134c3f3b; }
+.queue-list .queue-item.pause-drop-before { position: relative; box-shadow: inset 0 4px 0 #52f2be; }
+.queue-list .queue-item.pause-drop-last { position: relative; box-shadow: inset 0 -4px 0 #52f2be; }
+.pause-shelf-tile { display: flex; gap: 10px; align-items: center; padding: 11px; border: 1px dashed #edb16f; border-radius: 7px; color: #ffe0a4; background: #44301d; cursor: grab; user-select: none; }
+.pause-shelf-tile small { margin-left: auto; color: #d6b48c; font-size: 10px; }
+.pause-shelf-tile:active { cursor: grabbing; }
+/* A PAUSA is a safety-critical interruption: make it obvious even far down the queue. */
+.queue-list .queue-item[data-track="@PAUSA"] {
+ background: linear-gradient(115deg,#4e2c1b 0%,#67391f 55%,#4a2b1c 100%);
+ border: 2px solid #ecaf58;
+ border-left: 6px solid #ffe09b;
+ border-radius: 7px;
+ margin-top: 4px;
+ margin-bottom: 4px;
+ animation: queue-pause-attention 2.8s ease-in-out infinite;
+}
+.queue-list .queue-item[data-track="@PAUSA"] .queue-info strong { color: #ffe5a9; font-weight: 850; }
+.queue-list .queue-item[data-track="@PAUSA"] .queue-info small { color: #f6d4ae; }
+.queue-list .queue-item[data-track="@PAUSA"] .queue-duration {
+ color: #42240c;
+ background: #ffd078;
+ border: 1px solid #fff0ba;
+ border-radius: 5px;
+ padding: 4px 7px;
+ font-weight: 900;
+}
+.queue-list .queue-item[data-track="@PAUSA"] .kind-dot { background: #ffdc88; box-shadow: 0 0 8px #ffc66e; }
+@keyframes queue-pause-attention {
+ 0%,100% { border-color: #e5a24a; box-shadow: 0 0 0 1px #ffbf6519,0 0 6px #f5ae2333; }
+ 50% { border-color: #ffe6a3; box-shadow: 0 0 0 2px #ffdc795c,0 0 15px #ffcd755c; }
+}
+@media (prefers-reduced-motion: reduce) {
+ .queue-list .queue-item[data-track="@PAUSA"] { animation: none; box-shadow: 0 0 0 2px #ffdc795c; }
+}

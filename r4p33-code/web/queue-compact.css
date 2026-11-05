@@ -1,0 +1,33 @@
+/* v0.28: let the actual playlist occupy the queue panel. */
+.queue-panel .panel-head{padding:11px 14px;gap:8px}
+.queue-panel .panel-head h2{font-size:16px}
+.queue-panel .queue-insertion-status{padding:5px 9px}
+.queue-panel .txt-window-controls{padding:6px 10px;gap:4px;min-height:30px}
+.queue-panel .txt-window-controls>span{font-size:10px;min-width:0}
+.queue-panel .queue-footer{padding:5px 10px;min-height:34px}
+.queue-panel .queue-footer .drag-hint{display:none}
+.queue-panel .queue-head-actions{flex-wrap:nowrap!important}
+.queue-tools{position:relative;z-index:8}
+.queue-tools summary{list-style:none;cursor:pointer;border:1px solid #436779;background:#1a3340;border-radius:8px;padding:0;color:#c4e9ed;font-size:24px;font-weight:700;white-space:nowrap;width:39px;height:39px;display:flex;align-items:center;justify-content:center;line-height:1}
+.queue-tools summary::-webkit-details-marker{display:none}
+.queue-tools[open] summary{background:#265168;border-color:#7ac6e5}
+.queue-tools-menu{position:absolute;top:calc(100% + 7px);right:0;width:min(315px,80vw);max-height:55vh;overflow:auto;padding:12px;background:#152632;border:1px solid #5185a2;box-shadow:0 15px 35px #000b;border-radius:10px;display:flex;flex-direction:column;align-items:stretch;gap:7px}
+.queue-tools-menu>*{flex-shrink:0}
+.queue-tools-menu button,.queue-tools-menu a{width:100%;justify-content:flex-start;font-size:11px;padding:9px 10px}
+.queue-tools-menu label{display:flex;align-items:center;justify-content:space-between;font-size:11px}
+.queue-tools-menu select{padding:6px;max-width:140px}
+.queue-tools-menu .txt-refresh-countdown{font-size:10px;line-height:1.5}
+.queue-panel .queue-list{flex:1;min-height:90px}
+.queue-panel .queue-list{overflow-anchor:none;scroll-behavior:auto;scroll-snap-type:none;overscroll-behavior:contain}
+.queue-panel .queue-block-heading{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;padding:9px 10px;font-weight:800;font-size:10px;line-height:1.5}
+.queue-block-estimate{margin-left:auto;display:inline-block;letter-spacing:0;text-transform:none;font-size:10px;color:#eaf6fa;font-weight:600}
+.queue-eta,.planned-item-time,.planned-total{display:block!important;font-size:10px!important;line-height:1.5;color:#9ce3e1!important;font-variant-numeric:tabular-nums;letter-spacing:0}
+.planned-total{margin-top:5px;color:#ffdf9f!important}
+.planned-item-time{color:#a4cbdd!important}
+.queue-panel .queue-item{min-height:56px}
+.seek-track{height:12px!important;position:relative;border-radius:8px!important;box-shadow:0 0 0 1px #5c7979,0 0 16px #48d8bb22}
+#seekFill{background:linear-gradient(90deg,#20b997,#6af8ca)!important;box-shadow:0 0 8px #57ecc3;transition:width .1s linear}
+.seek .time-row{font-size:13px;font-weight:800;color:#b7f5e1;margin-top:9px}
+.playout-panel .now-block{padding-bottom:15px}
+.live-reading-actions #liveReadingBed{border-color:#4d9583;color:#c7ffea}
+@media(max-width:850px){.queue-tools-menu{right:-8px}.queue-block-estimate{margin-left:0;width:100%}.queue-panel .panel-head{flex-wrap:wrap}}

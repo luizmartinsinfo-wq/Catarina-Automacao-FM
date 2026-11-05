@@ -1,0 +1,28 @@
+/* 0.47.2: Deck A e Deck B elevados e centralizados no topo da reprodução. */
+.studio-canvas:not(.layout-custom)>.playout-panel .decks,
+.studio-canvas.layout-custom .playout-panel .decks{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+ position:relative;inset:auto;transform:none;left:auto;right:auto;top:auto;
+ width:min(760px,calc(100% - 34px));max-width:calc(100% - 34px);
+ margin:0 auto 8px;padding:0;gap:10px;align-self:center;
+}
+.studio-canvas>.playout-panel .deck{
+ min-width:0;padding:9px 12px;border-radius:8px;
+ box-shadow:inset 0 0 0 1px #ffffff08;
+}
+.studio-canvas>.playout-panel .deck strong{font-size:12px}
+.studio-canvas>.playout-panel .deck>span:first-child{font-size:9px}
+.studio-canvas>.playout-panel .now-block{padding-top:3px;padding-bottom:7px}
+.studio-canvas>.playout-panel .now-track-info{min-width:0;flex:1}
+.studio-canvas>.playout-panel .now-block h2{max-width:100%}
+.studio-canvas.layout-custom .playout-panel>.module-body{
+ grid-template-columns:minmax(0,1fr);
+ grid-template-areas:"decks" "now" "seek" "stamp" "transport";
+}
+.studio-canvas.layout-custom .playout-panel .decks{grid-area:decks}
+@container radio-module (max-width:470px){
+ .studio-canvas.layout-custom .playout-panel .decks{grid-template-columns:1fr;gap:5px;margin-top:5px}
+}
+@media(max-width:650px){
+ .studio-canvas:not(.layout-custom)>.playout-panel .decks{grid-template-columns:1fr;gap:5px}
+}

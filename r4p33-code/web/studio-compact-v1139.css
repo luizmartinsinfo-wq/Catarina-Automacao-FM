@@ -1,0 +1,127 @@
+/* Catarina Automação FM 1.13.9: mais área útil para operação ao vivo. */
+
+/* Os painéis de comandos e de áudio não precisam de títulos repetidos.
+   A alça de movimentação permanece disponível ao destravar o layout. */
+.studio-canvas .cart-panel,
+.studio-canvas .mixer-panel { position:relative; }
+.studio-canvas .cart-panel>.panel-head.module-title,
+.studio-canvas .mixer-panel>.panel-head.module-title {
+  position:absolute!important;top:0;left:0;right:0;z-index:9;
+  height:0!important;min-height:0!important;padding:0!important;
+  margin:0!important;border:0!important;background:transparent!important;
+  box-shadow:none!important;pointer-events:none;
+}
+.studio-canvas.layout-editing .cart-panel>.panel-head.module-title .module-grip,
+.studio-canvas.layout-editing .mixer-panel>.panel-head.module-title .module-grip {
+  display:flex;position:absolute;top:3px;right:3px;left:auto;
+  width:26px;height:26px;flex:0 0 26px;padding:2px;
+  border:1px solid #8ec7b6;border-radius:6px;background:#122b30;
+  z-index:12;pointer-events:auto;
+}
+
+/* Quatro abas ocupam a primeira linha e todos os títulos cabem nos botões. */
+.studio-canvas .cart-panel .studio-tool-tabs,
+.studio-canvas.layout-custom .cart-panel .studio-tool-tabs {
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.2fr) minmax(0,1fr) 29px;
+  padding:5px 6px 6px;gap:4px;align-items:stretch;
+}
+.studio-canvas .cart-panel .studio-tool-tabs button,
+.studio-canvas.layout-custom .cart-panel .studio-tool-tabs button {
+  min-height:30px;min-width:0;padding:4px 2px;font-size:9px;
+  font-weight:750;white-space:nowrap;letter-spacing:0;line-height:1.1;
+  overflow:hidden;text-overflow:clip;
+}
+.studio-canvas .cart-panel .studio-tool-tabs #configureCarts {
+  width:29px;min-width:29px;height:auto;min-height:30px;
+  padding:2px!important;font-size:16px!important;line-height:1;
+}
+.studio-canvas.layout-editing .cart-panel .studio-tool-tabs {padding-right:35px}
+
+/* Um, dois ou três botões por linha. Apenas o título escolhido é mostrado. */
+#studioButtonsPane[data-columns="1"] #carts,
+.studio-canvas.layout-custom #studioButtonsPane[data-columns="1"] #carts {
+  grid-template-columns:repeat(1,minmax(0,1fr));
+}
+#studioButtonsPane .cart-layout-bar>span {
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;
+}
+#studioButtonsPane .cart-layout-bar select {
+  width:47px;min-width:47px;max-width:47px;
+}
+#studioButtonsPane #carts .cart-slot {
+  position:relative;display:block;min-width:0;
+}
+#studioButtonsPane #carts .cart-slot>.cart,
+.studio-canvas.layout-custom #studioButtonsPane #carts .cart-slot>.cart {
+  position:relative;min-height:58px;height:58px;flex-basis:58px;
+  width:100%;margin:0;padding:5px 7px;gap:4px;
+}
+#studioButtonsPane[data-columns="3"] #carts .cart-slot>.cart,
+.studio-canvas.layout-custom #studioButtonsPane[data-columns="3"] #carts .cart-slot>.cart {
+  height:56px;min-height:56px;flex-basis:56px;padding:4px 5px;
+}
+#studioButtonsPane #carts .cart>strong {padding:0 1px;max-width:100%;}
+#studioButtonsPane #carts .cart-loop-led {
+  position:absolute;top:3px;right:3px;font-size:20px;line-height:1;
+  width:26px;height:25px;display:grid;place-items:center;
+  color:#fff;background:#663a91;border:1px solid #d6baff;border-radius:7px;
+  text-shadow:0 0 7px #c8a5ff;box-shadow:0 0 9px #af72e777;
+}
+#studioButtonsPane #carts .cart-loop-on {
+  box-shadow:inset 0 0 0 1px #c29cff;
+}
+#studioButtonsPane #carts .cart-loop-on>strong{padding-right:24px;}
+#studioButtonsPane #carts .cart .cart-next-indicator {
+  top:auto;right:4px;bottom:4px;font-size:9px;
+}
+
+/* Seis canais visíveis, sem título redundante ou lista de placas aberta. */
+.studio-canvas .mixer-panel .live-mixer { padding:6px; }
+.studio-canvas .mixer-panel .live-mixer-grid,
+.studio-canvas:not(.layout-custom) .mixer-panel .live-mixer-grid {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;
+}
+.studio-canvas .mixer-panel .live-mixer-strip {
+  display:grid;gap:3px;padding:6px;min-width:0;border-radius:6px;
+}
+.studio-canvas .mixer-panel .live-mixer-strip-heading {font-size:9px;gap:4px;}
+.studio-canvas .mixer-panel .live-mixer-strip-heading strong {letter-spacing:0;}
+.studio-canvas .mixer-panel .live-mixer-strip-heading output {font-size:10px;}
+.studio-canvas .mixer-panel .mixer-meter {height:6px;}
+.studio-canvas .mixer-panel .mixer-fader-wrap input[type=range] {margin:1px 0;}
+.studio-canvas .mixer-panel .mixer-mute {min-height:20px;padding:3px 6px;font-size:8px;}
+.studio-canvas .mixer-panel .mixer-strip-bottom small {display:none;}
+.studio-canvas .mixer-panel .live-mixer-foot {position:relative;margin:5px 1px 0;gap:6px;}
+.studio-canvas .mixer-panel .grade-fade-controls {min-width:0;display:flex;gap:5px;align-items:center;}
+.studio-canvas .mixer-panel .grade-fade-controls button {min-height:26px;padding:4px 7px;}
+.studio-canvas .mixer-panel .grade-fade-controls select {min-height:26px;padding:3px 6px;}
+.studio-canvas .mixer-panel .mixer-options {margin:0;position:relative;flex-shrink:0;}
+.studio-canvas .mixer-panel .mixer-options>summary {
+  display:grid;place-items:center;list-style:none;cursor:pointer;
+  width:29px;height:28px;padding:0;border:1px solid #426b68;
+  border-radius:6px;background:#213a42;color:#e3fcf2;font-size:17px;
+}
+.studio-canvas .mixer-panel .mixer-options>summary::-webkit-details-marker {display:none;}
+.studio-canvas .mixer-panel .mixer-options-body {
+  position:absolute;right:0;bottom:calc(100% + 5px);z-index:15;
+  width:min(315px,80vw);max-height:290px;overflow:auto;
+  display:grid;gap:10px;padding:11px;border:1px solid #55867b;
+  border-radius:8px;background:#172a31;box-shadow:0 8px 28px #000b;
+}
+.studio-canvas .mixer-panel .mixer-options .mixer-orientation-label {display:flex;justify-content:space-between;}
+.studio-canvas .mixer-panel .mixer-options .mixer-route-details {margin:0;padding:7px 0 0;}
+.studio-canvas .mixer-panel .mixer-options .mixer-route-details>strong {font-size:10px;}
+.studio-canvas .mixer-panel .mixer-options .mixer-foot-note {font-size:10px;line-height:1.4;}
+.studio-canvas .mixer-panel .mixer-options #mixDetect {font-size:10px;min-height:25px;}
+.studio-canvas.layout-editing .mixer-panel .live-mixer {padding-right:32px;}
+
+@container radio-module (min-width:530px) {
+  .studio-canvas .mixer-panel .live-mixer:not([data-orientation="vertical"]) .live-mixer-grid {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+}
+@container radio-module (max-width:330px) {
+  .studio-canvas .cart-panel .studio-tool-tabs button,
+  .studio-canvas.layout-custom .cart-panel .studio-tool-tabs button {font-size:8px;}
+  #studioButtonsPane .cart-layout-bar>span {font-size:9px;}
+}

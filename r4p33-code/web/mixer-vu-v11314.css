@@ -1,0 +1,29 @@
+/* v1.13.14 — VU com leitura imediata; escolha vertical nunca e revertida. */
+.studio-canvas .mixer-panel .mixer-meter-bar {
+  transition:width 35ms linear;
+}
+
+/* Faders verticais: no painel compacto sao 3 por linha, nao 2 ou 1. */
+@container mixer-faders (max-width:520px) {
+  .mixer-panel .live-mixer[data-orientation="vertical"] .live-mixer-grid,
+  .studio-canvas:not(.layout-custom) .mixer-panel .live-mixer[data-orientation="vertical"] .live-mixer-grid {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+}
+
+/* Se o painel for redimensionado muito baixo, permita rolagem SOMENTE
+   dentro da mesa vertical; a orientacao e os controles ficam acessiveis. */
+.studio-canvas.layout-custom .mixer-panel>.module-body:has(.live-mixer[data-orientation="vertical"]) {
+  overflow-y:auto!important;
+  overflow-x:hidden!important;
+}
+.studio-canvas.layout-custom .mixer-panel .live-mixer[data-orientation="vertical"] {
+  flex:0 0 auto;
+  max-height:none;
+  overflow:visible;
+}
+.studio-canvas.layout-custom .mixer-panel .live-mixer[data-orientation="vertical"] .live-mixer-grid {
+  flex:0 0 auto;
+  grid-auto-rows:auto;
+  overflow:visible;
+}

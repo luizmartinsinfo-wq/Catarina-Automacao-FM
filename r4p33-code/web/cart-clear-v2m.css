@@ -1,0 +1,6 @@
+.cart-clear-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:13px;margin-top:12px;border-top:1px solid #57727b}
+.cart-clear-actions>button {padding:8px 11px;background:#692f3b;color:#fff;border:1px solid #b46974;border-radius:6px;cursor:pointer}
+.cart-clear-actions>button:hover:not(:disabled) {background:#a33849}
+.cart-clear-actions>button:disabled {opacity:.45;cursor:default}
+.cart-clear-explain {flex:1;min-width:180px;color:#c1cbd4;font-size:11px;line-height:1.4}
+.cart-assignment .cart-mini-clear {font-size:11px;padding:5px 8px}

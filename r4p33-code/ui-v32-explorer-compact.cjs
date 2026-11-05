@@ -1,0 +1,63 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+
+const html=fs.readFileSync('web/index.html','utf8');
+const css=fs.readFileSync('web/explorer-compact.css','utf8');
+const settings=fs.readFileSync('web/folder-settings.js','utf8');
+const codes=fs.readFileSync('web/codes.js','utf8');
+const explorerSource=fs.readFileSync('web/explorer.js','utf8');
+
+assert.match(html,/id="explorerBack"/);
+assert.match(html,/id="explorerForward"/);
+assert.match(html,/id="explorerSearch"/);
+assert.match(html,/id="explorerRoots"/);
+assert.match(html,/id="explorerPreview"/);
+assert.match(html,/id="cueStop"/);
+assert.match(html,/id="cueTitle"/);
+assert.match(html,/class="explorer-actions explorer-cue-controls"/);
+assert.doesNotMatch(html,/id="explorerChoose"/);
+assert.doesNotMatch(html,/id="explorerFileCode"/);
+assert.doesNotMatch(html,/class="cue-bar"/);
+assert.doesNotMatch(html,/<h2>Pastas e áudios<\/h2>/);
+assert.doesNotMatch(html,/id="folderCodeCurrent"/);
+assert.doesNotMatch(html,/id="explorerKind"/);
+assert.match(css,/explorer-panel-head/);
+assert.match(settings,/id=\\?"explorerChoose/);
+assert.match(settings,/id=\\?"explorerFileCode/);
+assert.match(settings,/id=\\?"explorerKind/);
+assert.match(settings,/wrap\.append\(audioCatalog\)/,'catalog management lives with Settings');
+assert.match(codes,/settingsFileCodePath/);
+
+const elements=new Map();
+const $=id=>{if(!elements.has(id))elements.set(id,{value:'',textContent:'',innerHTML:'',disabled:false,className:'',selected:false});return elements.get(id)};
+const state={audioFolders:[],roots:[],tracks:[]};
+const sandbox={state,currentView:'studio',$,esc:x=>x,musicDisplayName:t=>t.title,renderAudioFolders:()=>{},document:{addEventListener:()=>{}},engine:{stopPreview:()=>{}},toast:()=>{},api:async(name,req)=>{if(req.path==='INVALID')throw Error('Não encontrada');return {path:req.path,parent:'',items:[]}}};
+vm.createContext(sandbox);
+vm.runInContext(explorerSource,sandbox);
+
+(async()=>{
+ const nav=path=>vm.runInContext(`browseFolder(${JSON.stringify(path)})`,sandbox);
+ const history=(path,mode)=>vm.runInContext(`browseFolder(${JSON.stringify(path)}, ${JSON.stringify(mode)})`,sandbox);
+ const status=()=>vm.runInContext('({path:explorer.path,back:[...explorer.back],forward:[...explorer.forward]})',sandbox);
+ await nav('C:/Radio/Musicas');
+ assert.deepEqual([...status().back],[]);
+ await nav('C:/Radio/Vinhetas');
+ assert.deepEqual([...status().back],['C:/Radio/Musicas']);
+ await history('C:/Radio/Musicas','back');
+ assert.deepEqual([...status().forward],['C:/Radio/Vinhetas']);
+ assert.equal($('explorerForward').disabled,false);
+ await history('C:/Radio/Vinhetas','forward');
+ assert.deepEqual([...status().back],['C:/Radio/Musicas']);
+ await history('C:/Radio/Musicas','back');
+ await nav('C:/Radio/Comerciais');
+ assert.deepEqual([...status().forward],[],'new navigation clears forward history');
+ assert.equal($('explorerForward').disabled,true);
+ const before=JSON.stringify(status());
+ await assert.rejects(nav('INVALID'),/Não encontrada/);
+ assert.equal(JSON.stringify(status()),before,'failed navigation leaves history untouched');
+ await history('C:/Radio/Comerciais','none');
+ assert.equal(JSON.stringify(status()),before,'refresh does not add history');
+ console.log('PASS v0.32: cleaner operator explorer, Settings-only registration, cue consolidation, back/forward history.');
+})().catch(e=>{console.error(e);process.exitCode=1});

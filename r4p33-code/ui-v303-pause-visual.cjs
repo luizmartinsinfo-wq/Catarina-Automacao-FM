@@ -1,0 +1,16 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const styles=fs.readFileSync('web/broadcast-tools.css','utf8');
+const tools=fs.readFileSync('web/broadcast-tools.js','utf8');
+const queue=fs.readFileSync('web/programming.js','utf8');
+assert.match(styles,/\.queue-list \.queue-item\[data-track="@PAUSA"\]/);
+assert.match(styles,/@keyframes queue-pause-attention/);
+assert.match(styles,/animation:\s*queue-pause-attention/);
+assert.match(styles,/prefers-reduced-motion:\s*reduce/);
+assert.match(styles,/\.queue-duration/);
+assert.doesNotMatch(tools,/pause-drag-handle|☷ ARRASTAR/);
+assert.doesNotMatch(styles,/\.pause-drag-handle/);
+assert.match(queue,/draggable="true" data-entry=/);
+assert.match(queue,/data-track="\$\{esc\(en\.trackId\)\}"/);
+console.log('PASS v0.30.3: PAUSA highlighted and gently pulsing, no extra ARRASTAR grip, row remains draggable.');

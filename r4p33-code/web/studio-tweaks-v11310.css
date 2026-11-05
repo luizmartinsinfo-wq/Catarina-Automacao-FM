@@ -1,0 +1,191 @@
+/* v1.13.10 - editor de vinhetas solto, painel TXT limpo e alcas luminosas. */
+
+/* O editor e uma janela nao modal, movivel e redimensionavel, independente
+   da pagina de ajustes e da edicao musical. */
+dialog.jingle-floating-window {
+  position:fixed;
+  width:min(690px,94vw);
+  height:min(510px,85vh);
+  min-width:min(325px,92vw);
+  min-height:310px;
+  max-width:96vw;
+  max-height:94vh;
+  margin:0;
+  padding:0;
+  resize:both;
+  overflow:auto;
+  z-index:120;
+  border:2px solid #3fcbab;
+  border-radius:11px;
+  background:#15282e;
+  box-shadow:0 10px 40px #000c,0 0 0 1px #66ffd744,0 0 22px #25dca733;
+}
+dialog.jingle-floating-window::backdrop {display:none}
+dialog.jingle-floating-window .form-stack {padding:12px 17px 16px;gap:11px}
+dialog.jingle-floating-window .jingle-drag-title {
+  position:sticky;top:-12px;z-index:3;
+  display:flex;justify-content:space-between;align-items:center;gap:10px;
+  margin:-12px -17px 0;padding:12px 15px;
+  cursor:grab;touch-action:none;user-select:none;
+  background:linear-gradient(90deg,#18403c,#1b303c);
+}
+dialog.jingle-floating-window .jingle-drag-title:active {cursor:grabbing}
+dialog.jingle-floating-window .jingle-window-actions {display:flex;align-items:center;gap:4px}
+dialog.jingle-floating-window .jingle-window-actions button {
+  display:inline-grid;place-items:center;
+  width:29px;height:29px;min-width:29px;padding:2px;
+  border:1px solid #508a83;border-radius:5px;
+  background:#24434a;font-size:19px;color:#e8fff4;
+}
+dialog.jingle-floating-window .jingle-window-actions button:hover {
+  border-color:#72ffd2;background:#32635a;
+}
+dialog.jingle-floating-window.jingle-maximized {
+  top:8px!important;left:8px!important;right:auto!important;bottom:auto!important;
+  width:calc(100vw - 16px)!important;height:calc(100vh - 16px)!important;
+  min-width:0;max-width:none;max-height:none;resize:none;
+}
+@media(max-width:560px){
+ dialog.jingle-floating-window .form-row {grid-template-columns:1fr}
+ dialog.jingle-floating-window .form-stack {padding:10px}
+ dialog.jingle-floating-window .jingle-drag-title {margin:-10px -10px 0;padding:10px}
+ dialog.jingle-floating-window .jingle-drag-title h2 {font-size:15px}
+}
+
+/* Quando os paineis sao destravados, as bordas para aumentar/diminuir
+   ficam claramente iluminadas, sem cobrir as areas de clique dos audios. */
+.studio-canvas.layout-editing .module-resize.resize-e::after,
+.studio-canvas.layout-editing .module-resize.resize-w::after {
+  content:"";position:absolute;inset:15px 2px;
+  border-radius:8px;background:linear-gradient(#37a987,#8ffff0,#37a987);
+  box-shadow:0 0 5px #8ffff0,0 0 11px #42e5bc;
+  pointer-events:none;
+}
+.studio-canvas.layout-editing .module-resize.resize-n::after,
+.studio-canvas.layout-editing .module-resize.resize-s::after {
+  content:"";position:absolute;inset:2px 15px;
+  border-radius:8px;background:linear-gradient(90deg,#37a987,#8ffff0,#37a987);
+  box-shadow:0 0 5px #8ffff0,0 0 11px #42e5bc;
+  pointer-events:none;
+}
+.studio-canvas.layout-editing .module-resize.resize-ne::after,
+.studio-canvas.layout-editing .module-resize.resize-nw::after,
+.studio-canvas.layout-editing .module-resize.resize-sw::after {
+  content:"";position:absolute;inset:3px;border:2px solid #81ffe1;
+  border-radius:4px;box-shadow:0 0 9px #2ce7b9;
+  pointer-events:none;
+}
+.studio-canvas.layout-editing .module-resize.resize-se::after {
+  border-color:#8ffff0;box-shadow:2px 2px 8px #40e9c9;
+}
+.studio-canvas.layout-editing .module-resize:hover::after {
+  filter:brightness(1.4);box-shadow:0 0 13px #8ffff0;
+}
+
+/* Barras de rolagem claras nas areas operacionais, inclusive Leituras TXT. */
+.studio-canvas .studio-tools-pane,
+.studio-canvas .studio-prompt-shelf,
+.studio-canvas .module-body {
+  scrollbar-color:#51dfbc #172c35;
+  scrollbar-width:thin;
+}
+.studio-canvas .studio-tools-pane::-webkit-scrollbar,
+.studio-canvas .studio-prompt-shelf::-webkit-scrollbar,
+.studio-canvas .module-body::-webkit-scrollbar {width:9px;height:9px}
+.studio-canvas .studio-tools-pane::-webkit-scrollbar-thumb,
+.studio-canvas .studio-prompt-shelf::-webkit-scrollbar-thumb,
+.studio-canvas .module-body::-webkit-scrollbar-thumb {
+  border-radius:9px;border:2px solid #172c35;
+  background:#55dcb9;box-shadow:0 0 8px #3ed9b9;
+}
+
+/* O Estudio ocupa somente o espaco que existe na janela do aplicativo.
+   As listas rolam por dentro dos modulos; a pagina inteira nao aumenta. */
+body[data-view="studio"] {height:100dvh;overflow:hidden}
+body[data-view="studio"] .workspace {
+  display:flex;flex-direction:column;height:100dvh;min-height:0;overflow:hidden;
+}
+body[data-view="studio"] .topbar {
+  flex:0 0 auto;height:auto;min-height:0;max-height:35dvh;overflow-y:auto;
+}
+body[data-view="studio"] main {
+  display:flex;flex-direction:column;flex:1 1 auto;
+  width:100%;min-width:0;min-height:0;overflow:hidden;
+  padding:8px 12px;
+}
+body[data-view="studio"] #view-studio {
+  display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0;overflow:hidden;
+}
+body[data-view="studio"] #studioCanvas {
+  flex:1 1 auto;min-width:0;min-height:0;height:auto!important;overflow:hidden;
+}
+body[data-view="studio"] #view-studio>.footnote {display:none}
+
+/* O layout padrao tambem respeita a altura disponivel, mesmo antes
+   de o operador destravar os paineis e salvar um layout personalizado. */
+body[data-view="studio"] .studio-canvas:not(.layout-custom) {
+  display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,.9fr);
+  grid-template-rows:minmax(0,35fr) minmax(0,65fr);
+  gap:8px;align-items:stretch;
+}
+body[data-view="studio"] .studio-canvas:not(.layout-custom)>.playout-panel {
+  grid-column:1;grid-row:1;margin:0;min-height:0;height:100%;max-height:100%;
+}
+body[data-view="studio"] .studio-canvas:not(.layout-custom)>.mixer-panel {
+  grid-column:2;grid-row:1;min-height:0;height:100%;max-height:100%;
+}
+body[data-view="studio"] .studio-canvas:not(.layout-custom)>.console-layout {
+  display:grid;grid-column:1/-1;grid-row:2;
+  grid-template-columns:minmax(0,.95fr) minmax(0,1.1fr) minmax(0,.8fr);
+  gap:8px;min-height:0;max-height:100%;align-items:stretch;
+}
+body[data-view="studio"] .studio-canvas:not(.layout-custom) .module-panel,
+body[data-view="studio"] .studio-canvas:not(.layout-custom) #explorerPanel {
+  display:flex;flex-direction:column;min-width:0;min-height:0;
+  height:100%;max-height:100%;margin:0;overflow:hidden;
+}
+body[data-view="studio"] .studio-canvas:not(.layout-custom) .module-body {
+  display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0;
+  overflow:auto;overscroll-behavior:contain;
+}
+body[data-view="studio"] .studio-canvas:not(.layout-custom) .queue-panel>.module-body,
+body[data-view="studio"] .studio-canvas:not(.layout-custom) .cart-panel>.module-body,
+body[data-view="studio"] .studio-canvas:not(.layout-custom) #explorerPanel>.module-body {
+  overflow:hidden;
+}
+body[data-view="studio"] .studio-canvas:not(.layout-custom) .queue-list {
+  flex:1 1 auto;min-height:0;overflow:auto;
+}
+body[data-view="studio"] .studio-canvas:not(.layout-custom) #explorerStudioMount {
+  min-width:0;min-height:0;height:100%;overflow:hidden;
+}
+body[data-view="studio"] .studio-canvas:not(.layout-custom) .explorer-body {
+  flex:1 1 auto;min-height:0;overflow:hidden;
+}
+body[data-view="studio"] .studio-canvas:not(.layout-custom) #carts {
+  flex:1 1 auto;min-height:0;overflow:auto;align-content:start;
+}
+body[data-view="studio"] .studio-canvas:not(.layout-custom) .bed-bar {flex:0 0 auto}
+@media(max-width:900px){
+  body[data-view="studio"] .studio-canvas:not(.layout-custom)>.console-layout {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    grid-template-rows:minmax(0,1.2fr) minmax(0,.8fr);
+  }
+  body[data-view="studio"] .studio-canvas:not(.layout-custom)>.console-layout>.cart-panel {
+    grid-column:1/-1;
+  }
+}
+@media(max-width:560px){
+  body[data-view="studio"] .studio-canvas:not(.layout-custom) {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr) minmax(0,.8fr) minmax(0,1.5fr);
+  }
+  body[data-view="studio"] .studio-canvas:not(.layout-custom)>.playout-panel {grid-column:1;grid-row:1}
+  body[data-view="studio"] .studio-canvas:not(.layout-custom)>.mixer-panel {grid-column:1;grid-row:2}
+  body[data-view="studio"] .studio-canvas:not(.layout-custom)>.console-layout {
+    display:grid;grid-column:1;grid-row:3;
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:repeat(3,minmax(0,1fr));
+  }
+  body[data-view="studio"] .studio-canvas:not(.layout-custom)>.console-layout>.cart-panel {grid-column:1}
+}

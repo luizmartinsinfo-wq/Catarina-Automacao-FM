@@ -1,0 +1,22 @@
+/* Selecao de icone individual no proprio dialogo Editar botao. */
+.cart-icon-picker{display:block;padding:9px 0 5px;}
+.cart-icon-picker>strong{display:block;font-size:12px;margin-bottom:8px;color:#d6e7ee;}
+.cart-icon-choice-list{
+ display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;
+ max-height:278px;overflow-y:auto;overflow-x:hidden;
+ padding:5px;scrollbar-width:thin;scrollbar-color:#72b5a1 #162b34;
+ border:1px solid #344d59;border-radius:9px;background:#101f28;
+}
+.cart-icon-choice{
+ min-width:0;min-height:63px;display:flex;flex-direction:column;
+ align-items:center;justify-content:center;gap:4px;
+ background:linear-gradient(150deg,#203b46,#192b36);border:1px solid #446675;border-radius:9px;
+ color:#d9eaf0;cursor:pointer;padding:6px 2px;transition:background .15s,border-color .15s;
+}
+.cart-icon-choice svg{display:block;width:27px;height:27px;stroke-width:1.9;filter:drop-shadow(0 1px 2px #0008);}
+.cart-icon-choice span{max-width:100%;font-size:10px;line-height:1.2;text-align:center;font-weight:650;}
+.cart-icon-choice:hover{border-color:#80c9b5;background:#27463e;}
+.cart-icon-choice:focus-visible{outline:2px solid #9df5d5;outline-offset:1px;}
+.cart-icon-choice[aria-pressed="true"]{
+ color:#baffdf;background:#1c5546;border:2px solid #70e2bc;
+}

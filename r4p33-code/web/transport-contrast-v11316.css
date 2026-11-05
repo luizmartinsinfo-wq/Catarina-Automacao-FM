@@ -1,0 +1,43 @@
+/* v1.13.16 — cinco comandos com a mesma presenca visual, em qualquer tema.
+   A PAUSA NA GRADE e um marcador arrastavel, nao o botao ativo do transporte. */
+html body .queue-panel .queue-transport-v56 > button.v56-command {
+  border-width:1px!important;
+  border-style:solid!important;
+  border-radius:8px!important;
+  box-shadow:inset 0 1px #ffffff2b,0 3px 9px #0006!important;
+  opacity:1!important;
+  outline-offset:2px;
+}
+html body .queue-panel .queue-transport-v56 > button.v56-command-play,
+html.catarina-theme-active body .queue-panel .queue-transport-v56 > button.v56-command-play {
+  background:#256958!important;border-color:#6adac0!important;color:#f1fff9!important;
+}
+html body .queue-panel .queue-transport-v56 > button.v56-command-next,
+html.catarina-theme-active body .queue-panel .queue-transport-v56 > button.v56-command-next {
+  background:#71512f!important;border-color:#e2b375!important;color:#fff8e6!important;
+}
+html body .queue-panel .queue-transport-v56 > button#queueQuickPause,
+html.catarina-theme-active body .queue-panel .queue-transport-v56 > button#queueQuickPause {
+  /* Sem a borda dupla nem o brilho amarelo exclusivo da PAUSA. */
+  background:#58466d!important;border-color:#bca4db!important;color:#f7eeff!important;
+  border-width:1px!important;
+  box-shadow:inset 0 1px #ffffff2b,0 3px 9px #0006!important;
+  outline:none!important;
+}
+html body .queue-panel .queue-transport-v56 > button.v56-command-center,
+html.catarina-theme-active body .queue-panel .queue-transport-v56 > button.v56-command-center {
+  background:#275b78!important;border-color:#79c9ec!important;color:#f0fbff!important;
+}
+html body .queue-panel .queue-transport-v56 > button.v56-command-stop,
+html.catarina-theme-active body .queue-panel .queue-transport-v56 > button.v56-command-stop {
+  background:#754050!important;border-color:#f09da9!important;color:#fff1f3!important;
+}
+html body .queue-panel .queue-transport-v56 > button.v56-command:enabled:is(:hover,:focus-visible){
+  filter:brightness(1.13)!important;
+  box-shadow:inset 0 1px #ffffff36,0 0 0 1px #ffffff1b,0 4px 12px #0007!important;
+}
+html body .queue-panel .queue-transport-v56 > button.v56-command:disabled {
+  opacity:.5!important;
+  filter:saturate(.6)!important;
+  box-shadow:none!important;
+}

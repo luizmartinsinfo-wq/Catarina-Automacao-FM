@@ -1,0 +1,41 @@
+/* 0.47.3: reposicionamento EXCLUSIVO dos dois decks no cabeçalho.
+   O espaço antigo permanece reservado, preservando a posição do título,
+   forma de onda, tempos e transportes do player. */
+.studio-canvas>.playout-panel .decks,
+.studio-canvas:not(.layout-custom)>.playout-panel .decks,
+.studio-canvas.layout-custom .playout-panel .decks{
+ position:absolute;
+ top:0;
+ left:34.5%;
+ right:auto;
+ bottom:auto;
+ inset:0 auto auto 34.5%;
+ transform:none;
+ width:35%;
+ max-width:35%;
+ margin:0;
+ padding:0;
+ gap:5px;
+ z-index:4;
+ align-self:auto;
+}
+.studio-canvas>.playout-panel .now-block{margin-top:69px}
+/* A âncora da posição é o painel, inclusive no modo de módulos soltos. */
+.studio-canvas.layout-custom .playout-panel>.module-body{position:static}
+/* Painéis estreitos mantêm a apresentação compacta anterior. */
+@container radio-module (max-width:650px){
+ .studio-canvas.layout-custom .playout-panel .decks{
+  position:relative;inset:auto;left:auto;top:auto;right:auto;
+  width:calc(100% - 28px);max-width:calc(100% - 28px);
+  margin:0 auto 8px;grid-template-columns:repeat(2,minmax(0,1fr));
+ }
+ .studio-canvas.layout-custom .playout-panel .now-block{margin-top:0}
+}
+@media(max-width:720px){
+ .studio-canvas:not(.layout-custom)>.playout-panel .decks{
+  position:relative;inset:auto;left:auto;top:auto;right:auto;
+  width:calc(100% - 28px);max-width:calc(100% - 28px);
+  margin:0 auto 8px;grid-template-columns:repeat(2,minmax(0,1fr));
+ }
+ .studio-canvas:not(.layout-custom)>.playout-panel .now-block{margin-top:0}
+}

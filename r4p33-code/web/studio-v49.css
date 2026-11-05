@@ -1,0 +1,55 @@
+/* 0.49.0: three small indicators in the approved top position. Keep the
+   player, waveform, VU, transport and queue coordinates unchanged. */
+.studio-canvas:not(.layout-custom)>.playout-panel .decks,
+.studio-canvas.layout-custom .playout-panel .decks{
+ display:grid;
+ grid-template-columns:minmax(0,1fr) minmax(0,.70fr) minmax(0,1fr);
+ gap:5px;
+ align-items:center;
+}
+.studio-canvas>.playout-panel .deck{min-width:0;overflow:hidden}
+.studio-canvas>.playout-panel #deckB{
+ padding:6px 7px;
+ align-self:center;
+ border-color:#745738;
+ background:#32291f;
+}
+.studio-canvas>.playout-panel #deckB>span:first-child{color:#f2c084;font-size:8px}
+.studio-canvas>.playout-panel #deckB strong{font-size:10px}
+.studio-canvas>.playout-panel #deckB small{font-size:8px;color:#c8a986}
+.studio-canvas>.playout-panel #deckB.active{
+ border-color:#f6b765;
+ background:#543719;
+ box-shadow:0 0 0 1px #ffc57544,inset 0 0 0 1px #ffffff08;
+}
+.studio-canvas>.playout-panel #deckC{
+ border-color:#41596d;
+ background:#1a2b3b;
+}
+.studio-canvas>.playout-panel #deckC>span:first-child{color:#96cfff}
+@media (min-width:721px){
+ .studio-canvas:not(.layout-custom)>.playout-panel .decks{
+  top:8px;left:25%;right:auto;inset:8px auto auto 25%;
+  width:51%;max-width:51%;
+ }
+}
+@container radio-module (min-width:651px){
+ .studio-canvas.layout-custom .playout-panel .decks{
+  top:8px;left:25%;right:auto;inset:8px auto auto 25%;
+  width:51%;max-width:51%;
+ }
+}
+@container radio-module (max-width:650px){
+ .studio-canvas.layout-custom .playout-panel .decks{
+  position:relative;inset:auto;left:auto;top:auto;right:auto;
+  width:calc(100% - 28px);max-width:calc(100% - 28px);
+  margin:0 auto 8px;grid-template-columns:minmax(0,1fr) minmax(0,.7fr) minmax(0,1fr);
+ }
+}
+@media(max-width:720px){
+ .studio-canvas:not(.layout-custom)>.playout-panel .decks{
+  position:relative;inset:auto;left:auto;top:auto;right:auto;
+  width:calc(100% - 28px);max-width:calc(100% - 28px);
+  margin:0 auto 8px;grid-template-columns:minmax(0,1fr) minmax(0,.7fr) minmax(0,1fr);
+ }
+}

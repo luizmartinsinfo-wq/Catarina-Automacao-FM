@@ -1,0 +1,116 @@
+/* LAB 2L: playlist-style vertical musical/commercial rails. */
+/* Preserve the old settings node for compatibility, but remove its obsolete
+   ability to fill an empty GRADE with an independent shuffle. */
+label:has(> #setAutoFill),label:has(> #setInterleave) {display:none!important}
+.studio-canvas .queue-panel .queue-list>.queue-lateral-group {
+ display:grid;grid-template-columns:25px minmax(0,1fr);gap:0;
+ margin:1px 0 3px;border:1px solid #345466;border-radius:4px;
+ overflow:visible;background:#172b35;min-width:0;
+}
+.studio-canvas .queue-panel .queue-lateral-group.block-kind-commercial {border-color:#96692c;background:#30281d}
+.studio-canvas .queue-panel .queue-lateral-group.block-kind-speech {border-color:#567caa;background:#1a293a}
+.queue-lateral-group>.queue-block-heading {display:none!important}
+.queue-lateral-rail {grid-column:1;min-width:0;align-self:stretch;display:flex;min-height:0}
+.queue-lateral-open {
+ width:100%;height:100%;min-height:39px;padding:3px 0;
+ border:0;border-radius:3px 0 0 3px;display:flex;flex-direction:column;
+ align-items:center;justify-content:center;gap:4px;
+ background:#11554c;color:#e1fff4;cursor:pointer;font-size:10px;font-weight:800;
+}
+.block-kind-commercial .queue-lateral-open {background:#895618;color:#fff1d6}
+.block-kind-speech .queue-lateral-open {background:#345d8c;color:#edf6ff}
+.queue-lateral-open:hover,.queue-lateral-open:focus-visible {filter:brightness(1.18);outline:2px solid #daffec;outline-offset:-2px}
+.queue-lateral-type,.queue-lateral-type-short {writing-mode:vertical-rl;transform:rotate(180deg);letter-spacing:.35px;line-height:1.1}
+.queue-lateral-type-short {display:none}
+.queue-lateral-single .queue-lateral-type {display:none}
+.queue-lateral-single .queue-lateral-type-short {display:inline}
+.queue-lateral-dots {font-size:13px;line-height:9px;writing-mode:horizontal-tb}
+.queue-lateral-items {grid-column:2;min-width:0;display:flex;flex-direction:column;gap:0}
+.studio-canvas .queue-panel .queue-list .queue-lateral-items>.queue-item,
+.studio-canvas .queue-panel .queue-list .queue-lateral-items>.queue-item.next-highlight {
+ min-height:37px!important;min-width:0;padding:3px 5px!important;margin:0!important;
+ gap:4px;border:0!important;border-bottom:1px solid #45647655!important;
+ border-radius:0!important;box-shadow:none!important;background:transparent;
+}
+.studio-canvas .queue-panel .queue-list .queue-lateral-items>.queue-item:last-child {border-bottom:0!important}
+.studio-canvas .queue-panel .queue-list .queue-lateral-items>.queue-item.queue-tone-1 {background:#ffffff07}
+.studio-canvas .queue-panel .queue-list .queue-lateral-items>.queue-item.next-highlight {
+ min-height:41px!important;background:#275575!important;box-shadow:inset 3px 0 #70c4f7!important;
+}
+.studio-canvas .queue-panel .queue-list .queue-lateral-items>.queue-item.next-highlight.block-kind-commercial {background:#6a4923!important;box-shadow:inset 3px 0 #ffcf79!important}
+.studio-canvas .queue-panel .queue-list .queue-lateral-items>.queue-item.queue-selected {outline:2px solid #9cd3ff!important;outline-offset:-2px}
+.studio-canvas .queue-panel .queue-list .queue-lateral-items>.queue-item.queue-awaiting-choice {background:#58402633!important}
+.studio-canvas .queue-panel .queue-list .queue-lateral-items>.queue-item.queue-awaiting-choice .queue-info strong {color:#ffce8b!important}
+.queue-lateral-items .queue-item .queue-info {min-width:0;overflow:hidden}
+.studio-canvas .queue-panel .queue-lateral-items .queue-item .queue-info strong {
+ display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+ font-size:11px!important;line-height:1.17!important;
+}
+.studio-canvas .queue-panel .queue-lateral-items .queue-item .queue-info>small:not(.queue-eta) {display:none!important}
+.studio-canvas .queue-panel .queue-lateral-items .queue-item .queue-eta {
+ display:block!important;font-size:9px!important;line-height:1.16!important;
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#a4d8e0!important;
+}
+.queue-inline-clock {display:inline-block;margin-right:5px;padding:0 4px;border-radius:2px;background:#496c7d;color:#fff;font-size:9px;font-weight:800;line-height:1.3}
+.queue-lateral-items .queue-item .up-next-label {display:inline!important;font-size:9px!important;margin:0 4px 0 0;padding:1px 3px}
+.queue-lateral-items .queue-command-badge {display:inline-flex;vertical-align:baseline;max-width:100%;margin:0 3px 0 0;padding:1px 2px!important;font-size:0!important}
+.queue-lateral-items .queue-command-badge>span {font-size:12px!important}
+.queue-lateral-items .queue-number {font-size:9px!important;flex:0 0 16px!important;width:16px!important}
+.queue-lateral-items .kind-dot {flex:0 0 6px;width:6px;height:6px}
+.queue-lateral-items .queue-item .catarina-queue-icon {width:17px;min-width:17px;flex-basis:17px;height:23px;font-size:17px}
+.queue-lateral-items .queue-duration {font-size:9px!important;min-width:0;white-space:nowrap}
+.queue-lateral-items .queue-actions {display:flex;flex-shrink:0;align-items:center;gap:2px!important}
+.studio-canvas .queue-panel .queue-lateral-items .queue-actions .mini,
+.studio-canvas .queue-panel .queue-lateral-items .queue-actions .queue-cue-button {min-height:23px;min-width:20px;padding:2px 4px!important;font-size:10px!important}
+.queue-lateral-items .speech-prepare {min-width:26px!important;padding:3px 4px!important;font-size:0!important}
+.queue-lateral-items .speech-prepare svg {width:15px;height:15px}
+.queue-lateral-items .speech-prepare>span {display:none}
+.queue-lateral-items .planned-block.operator-inline-disabled {margin:3px 2px}
+
+/* Details remain readable, including permission-locked buttons, in a modal
+   outside the scrolling grade; the vertical rail opens these on demand. */
+.queue-lateral-dialog {border:1px solid #7cc4a9;border-radius:9px;background:#152b34;color:#edfafa;
+ max-width:min(530px,94vw);padding:0;box-shadow:0 20px 65px #000b}
+.queue-lateral-dialog::backdrop {background:#050d14b8}
+.queue-lateral-dialog-top {display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 15px;border-bottom:1px solid #3b6970}
+.queue-lateral-dialog-top>button {padding:6px 9px;background:#294d58;color:#fff;border:1px solid #4e8b92;border-radius:5px;cursor:pointer}
+.queue-lateral-dialog-body {padding:12px 15px}
+.queue-lateral-dialog .queue-block-heading {display:flex;flex-wrap:wrap;gap:9px;align-items:center;padding:0!important;margin:0!important;background:transparent!important;border:0!important;color:#d4fcf2;font-size:12px;line-height:1.4}
+.queue-lateral-dialog .queue-block-estimate {display:block;flex-basis:100%;font-size:11px}
+.queue-lateral-dialog .operator-block-actions {display:flex;justify-content:flex-start;margin:3px 0 0;width:100%;gap:7px}
+.queue-lateral-dialog .operator-block-button {padding:8px 10px;font-size:11px}
+
+/* Future TXT hours stay editable but have a much smaller, single-line bar. */
+.studio-canvas .queue-panel .queue-list .planned-block {position:relative;padding-left:25px!important;margin:3px 0!important;border-radius:4px}
+.queue-panel .planned-block::before {content:'MUSICAL';position:absolute;top:0;bottom:0;left:0;width:24px;
+ display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;transform:rotate(180deg);
+ border-radius:0 3px 3px 0;background:#125c50;color:#d8fff0;letter-spacing:.5px;font-size:9px;font-weight:800}
+.queue-panel .planned-block.block-kind-commercial::before {content:'COMERCIAL';background:#906225;color:#fff0d1}
+.studio-canvas .queue-panel .queue-list .planned-block-head {min-height:30px!important;padding:4px 5px!important;margin:0!important;gap:4px!important;flex-wrap:nowrap!important}
+.queue-panel .planned-block-head .planned-time {min-width:48px}
+.queue-panel .planned-block-head .planned-time strong {font-size:11px}
+.queue-panel .planned-block-head .planned-time small {font-size:9px}
+.queue-panel .planned-block-head .queue-info {min-width:0;flex:1}
+.queue-panel .planned-block-head .queue-info strong {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px}
+.queue-panel .planned-block-head .queue-info>small,.queue-panel .planned-block-head .planned-total {display:none!important}
+.queue-panel .planned-block-head .planned-badge {display:none}
+.queue-panel .planned-block-head .planned-edit {min-height:22px;padding:2px 6px;font-size:10px}
+.queue-planned-actions {position:relative;flex:0 0 auto;z-index:5}
+.queue-planned-actions>summary {display:grid;place-items:center;list-style:none;cursor:pointer;border:1px solid #547c85;background:#25434b;color:#f2ffff;border-radius:4px;width:24px;height:23px;font-size:18px;font-weight:800}
+.queue-planned-actions>summary::-webkit-details-marker {display:none}
+.queue-planned-actions[open]>.operator-block-actions {position:absolute;top:calc(100% + 3px);right:0;z-index:6;
+ width:min(270px,64vw);padding:9px;display:flex;flex-direction:column;align-items:stretch;
+ background:#162b38;border:1px solid #719bab;border-radius:6px;box-shadow:0 8px 18px #000b}
+.queue-planned-actions>.operator-block-actions {display:none}
+.queue-planned-actions[open]>.operator-block-actions button {width:100%;margin:0}
+.studio-canvas .queue-panel .queue-list .planned-code-row {min-height:34px!important;padding:3px 5px!important;gap:4px!important}
+.studio-canvas .queue-panel .queue-list .planned-code-row .queue-info strong {font-size:10px!important;line-height:1.12!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.studio-canvas .queue-panel .queue-list .planned-code-row .queue-info small {display:none!important}
+.studio-canvas .queue-panel .queue-list .planned-item-time {display:block!important;font-size:9px!important;line-height:1.12!important}
+.studio-canvas .queue-panel .queue-list .planned-code-row button {min-height:22px;padding:2px 4px;font-size:10px}
+@container radio-module (max-width:400px) {
+ .studio-canvas .queue-panel .queue-list>.queue-lateral-group {grid-template-columns:22px minmax(0,1fr)}
+ .queue-lateral-items .queue-item .catarina-queue-icon {display:none}
+ .queue-lateral-items .queue-number {display:none}
+ .studio-canvas .queue-panel .queue-lateral-items .queue-actions .mini {padding:2px!important;min-width:18px}
+}

@@ -1,0 +1,90 @@
+/* Destaque exclusivo para gerar TTS direto na lista da GRADE/MAPA. */
+.queue-panel .queue-item .speech-prepare {
+  min-width: 110px;
+  min-height: 33px;
+  padding: 7px 11px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid #a68bff;
+  border-radius: 9px;
+  background: linear-gradient(115deg,#583b9f 0%,#634bb4 55%,#426eb7 100%);
+  color: #fff;
+  font-size: 10px;
+  line-height: 1.1;
+  letter-spacing: .12px;
+  font-weight: 850;
+  text-transform: none;
+  box-shadow: inset 0 1px 0 #ffffff3d,0 2px 10px #614dbe40;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+.queue-panel .queue-item .speech-prepare .speech-prepare-icon {
+  width: 17px;
+  height: 17px;
+  color: #eee3ff;
+  stroke: currentColor;
+  flex-shrink: 0;
+}
+.queue-panel .queue-item .speech-prepare:hover:not(:disabled) {
+  background: linear-gradient(115deg,#7050c0,#7460da 52%,#5289d4);
+  border-color: #d0bfff;
+  box-shadow: 0 0 0 1px #b8a0ff40,0 0 15px #8a71ec77;
+  transform: translateY(-1px);
+}
+.queue-panel .queue-item .speech-prepare:active:not(:disabled) {transform: translateY(0)}
+.queue-panel .queue-item .speech-prepare:focus-visible {outline: 2px solid #f2e4ff;outline-offset: 2px}
+.queue-panel .queue-item .speech-prepare.is-generating {
+  opacity: 1;
+  color: #f0e8ff;
+  background: #534e78;
+  border-color: #a49bdf;
+  cursor: progress;
+}
+.queue-panel .queue-item .speech-prepare.is-generating .speech-prepare-icon {
+  animation: catarinaTTSIconPulse 1.1s ease-in-out infinite;
+}
+@keyframes catarinaTTSIconPulse {50% {opacity: .45;transform: scale(.88)}}
+@media(max-width:1200px) {
+  .queue-panel .queue-item .speech-prepare {min-width: 100px;padding: 6px 8px !important;font-size: 9px;gap: 5px}
+}
+@media(prefers-reduced-motion: reduce) {
+  .queue-panel .queue-item .speech-prepare.is-generating .speech-prepare-icon {animation: none}
+  .queue-panel .queue-item .speech-prepare:hover:not(:disabled) {transform: none}
+}
+/* Todos os comandos e drops sao identificados antes do operador dar PLAY. */
+.queue-panel .queue-item[class*="queue-special-"]{
+  position:relative;
+  border-radius:9px;
+  border:1px solid color-mix(in srgb,var(--command-color) 52%,#30404d);
+  border-left:4px solid var(--command-color);
+  background:linear-gradient(90deg,color-mix(in srgb,var(--command-color) 16%,#101a26) 0%,#16222b 85%);
+  margin:5px 2px;
+  padding-left:7px;
+}
+.queue-panel .queue-item.queue-special-tts{--command-color:#a58aff}
+.queue-panel .queue-item.queue-special-drop{--command-color:#83c9ff}
+.queue-panel .queue-item.queue-special-generated{--command-color:#be97ff}
+.queue-panel .queue-item.queue-special-refrao{--command-color:#ffce6d}
+.queue-panel .queue-item.queue-special-pausa{--command-color:#ffae6c}
+.queue-panel .queue-item.queue-special-clock{--command-color:#73e9d1}
+.queue-panel .queue-item.queue-special-auto{--command-color:#86b6fe}
+.queue-panel .queue-item.queue-special-reading{--command-color:#75ddb5}
+.queue-panel .queue-item.queue-special-folder{--command-color:#a8c4d6}
+.queue-panel .queue-item .queue-command-badge{
+ display:inline-flex;align-items:center;gap:4px;width:max-content;max-width:100%;
+ font-size:9px;line-height:1.3;font-weight:850;letter-spacing:.65px;
+ border-radius:5px;padding:3px 7px;margin:0 0 4px;
+ border:1px solid color-mix(in srgb,var(--command-color) 65%,transparent);
+ color:var(--command-color);background:#0c1823cf;
+}
+.queue-panel .queue-item.next-highlight[class*="queue-special-"]{
+ box-shadow:0 0 0 1px var(--command-color),0 0 18px color-mix(in srgb,var(--command-color) 22%,transparent);
+}
+.queue-panel .queue-item.queue-special-drop .speech-prepare{
+ background:linear-gradient(120deg,#3059a4,#3173aa,#237d98);border-color:#7acaff;
+}
+.queue-panel .queue-item.queue-special-tts .speech-prepare{
+ background:linear-gradient(120deg,#6340ac,#6850c4,#4f75bb);
+}

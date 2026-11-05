@@ -1,0 +1,86 @@
+/* Catarina Automacao FM v1.13.8: 12 botoes em 2 ou 3 colunas, sem desperdiçar altura. */
+#studioButtonsPane .cart-layout-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  flex:0 0 auto;min-height:29px;padding:2px 9px 6px;
+  color:#b3d7cd;font-size:10px;
+}
+#studioButtonsPane .cart-layout-bar>span{font-weight:650;white-space:nowrap}
+#studioButtonsPane .cart-layout-bar label{display:inline-flex;align-items:center;gap:6px;font-size:10px;color:#c3d4d5}
+#studioButtonsPane .cart-layout-bar select{
+  width:48px;min-width:48px;max-width:48px;height:26px;min-height:26px;
+  padding:2px 6px;font-size:11px;line-height:1;
+}
+#studioButtonsPane #carts,
+.studio-canvas.layout-custom #studioButtonsPane #carts{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:6px;align-content:start;overflow:auto;overscroll-behavior:contain;
+  flex:1 1 auto;min-height:42px;margin:0;padding:0 8px 7px;
+}
+#studioButtonsPane[data-columns="3"] #carts,
+.studio-canvas.layout-custom #studioButtonsPane[data-columns="3"] #carts{
+  grid-template-columns:repeat(3,minmax(0,1fr));
+}
+#studioButtonsPane #carts .cart-slot{gap:3px;min-width:0}
+#studioButtonsPane #carts .cart-slot>.cart,
+.studio-canvas.layout-custom #studioButtonsPane #carts .cart-slot>.cart{
+  min-width:0;width:100%;height:69px;min-height:69px;flex:0 0 69px;
+  padding:6px 7px;gap:3px;border-radius:7px;
+}
+#studioButtonsPane[data-columns="3"] #carts .cart-slot>.cart,
+.studio-canvas.layout-custom #studioButtonsPane[data-columns="3"] #carts .cart-slot>.cart{
+  height:63px;min-height:63px;flex-basis:63px;padding:5px 6px;
+}
+#studioButtonsPane #carts .cart>small{font-size:9px;line-height:1.1;white-space:nowrap}
+#studioButtonsPane #carts .cart>strong{
+  font-size:11px;line-height:1.15;font-weight:700;
+  overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;
+  -webkit-line-clamp:2;-webkit-box-orient:vertical;
+}
+#studioButtonsPane[data-columns="3"] #carts .cart>strong{font-size:10px}
+#studioButtonsPane #carts .cart-audio-name{
+  max-width:100%;font-size:9px;line-height:1.1;color:#bed0d6;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+#studioButtonsPane #carts .cart .cart-next-indicator{
+  top:20px;right:4px;bottom:auto;padding:1px 3px;font-size:9px;
+}
+#studioButtonsPane #carts .cart-tools{gap:4px}
+#studioButtonsPane #carts .cart-tools button{
+  min-width:0;height:23px;min-height:23px;padding:1px 4px;
+  font-size:14px;line-height:1.1;
+}
+#studioButtonsPane #carts .cart-tools button:last-child{min-width:26px;width:26px;font-size:13px}
+#studioButtonsPane #carts .cart-tools button[data-cart-loop]{
+  border-color:#34454f;color:#8698a4;background:#18232a;
+}
+#studioButtonsPane #carts .cart-tools button[data-cart-loop].loop-on{
+  border-color:#54b891;color:#b2ffdf;background:#17503b;
+  box-shadow:inset 0 0 0 1px #b9ffdf21;
+}
+#studioButtonsPane #carts .cart-tools button[data-cart-loop].loop-on::after{
+  content:'●';font-size:9px;margin-left:3px;color:#a5ffd7;
+}
+#studioButtonsPane .bed-bar,
+.studio-canvas.layout-custom #studioButtonsPane .bed-bar{
+  display:flex;flex-wrap:nowrap;align-items:center;gap:6px;
+  flex:0 0 auto;min-height:36px;margin:0;padding:5px 8px;
+}
+#studioButtonsPane .bed-bar label{flex:0 0 auto;white-space:nowrap;width:auto;font-size:10px}
+#studioButtonsPane .bed-bar select,
+.studio-canvas.layout-custom #studioButtonsPane .bed-bar select{
+  flex:1 1 auto;min-width:0;max-width:none;width:0;
+  height:27px;min-height:27px;padding:3px 7px;font-size:11px;
+}
+#studioButtonsPane .bed-bar #bedToggle{
+  flex:0 0 32px;width:32px;min-width:32px;height:28px;min-height:28px;
+  padding:1px 3px;font-size:15px;line-height:1;
+}
+#studioButtonsPane .bed-bar #bedToggle.bed-active{
+  color:#bbffe3;background:#21553d;border-color:#56c295;
+}
+@container radio-module (max-width:330px){
+  #studioButtonsPane .cart-layout-bar{padding-left:6px;padding-right:6px}
+  #studioButtonsPane #carts,.studio-canvas.layout-custom #studioButtonsPane #carts{gap:4px;padding-left:5px;padding-right:5px}
+  #studioButtonsPane .bed-bar{gap:4px;padding-left:5px;padding-right:5px}
+  #studioButtonsPane .bed-bar label{font-size:9px}
+}

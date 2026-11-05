@@ -1,0 +1,9 @@
+#chorusDialog .v52-editor-tabs{display:flex;gap:8px;flex-wrap:wrap;position:sticky;top:0;background:#122632;padding:8px;border:1px solid #3b5867;border-radius:9px;z-index:2}
+#chorusDialog .v52-editor-tabs button{flex:1;min-width:130px;min-height:37px}
+#chorusDialog .v52-editor-tabs button.active{background:#177c70;color:#fff;border-color:#58d0ba;font-weight:700}
+#chorusDialog .v52-edit-scope{padding:9px 12px;margin:4px 0;background:#1d3945;border-left:4px solid #44c4af;border-radius:5px;font-weight:600}
+#chorusDialog .v52-locked-selection select{pointer-events:none;opacity:.85}
+#chorusDialog .v52-tab-off{display:none!important}
+#chorusDialog .chorus-wave-panel{min-width:0}
+#chorusDialog .v50-transitions{padding:10px 0}
+.v52-batch-settings .v48-edit-extras{margin-top:12px}

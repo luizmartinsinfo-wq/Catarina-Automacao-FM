@@ -1,0 +1,45 @@
+/* LAB 2L: the title bar and X must not scroll away in edit dialogs.
+   The dialog is the scroll container; the form stays overflow:visible. */
+dialog:has(>form.form-stack>.dialog-head):not(.audio-edit-floating):not(.jingle-floating-window) {
+ padding:0!important;overflow-y:auto;overscroll-behavior:contain;
+ max-height:min(90dvh,930px);
+}
+/* Also cover simple windows whose heading sits directly inside <dialog>. */
+dialog:has(>.dialog-head):not(.audio-edit-floating):not(.jingle-floating-window) {
+ overflow-y:auto;overscroll-behavior:contain;max-height:min(90dvh,930px);
+}
+dialog:has(>.dialog-head):not(.audio-edit-floating):not(.jingle-floating-window)>.dialog-head {
+ position:sticky!important;top:0!important;z-index:22;
+ padding:12px 16px!important;margin:-20px -20px 12px!important;
+ background:linear-gradient(105deg,#205066,#1b3e4b);border-bottom:1px solid #54847f;
+ box-shadow:0 4px 15px #06151dbb;
+}
+dialog:has(>form.form-stack>.dialog-head):not(.audio-edit-floating):not(.jingle-floating-window)>form.form-stack {
+ padding:0 20px 22px!important;overflow:visible!important;
+}
+dialog:has(>form.form-stack>.dialog-head):not(.audio-edit-floating):not(.jingle-floating-window)>form.form-stack>.dialog-head {
+ position:sticky!important;top:0!important;z-index:22;
+ display:flex;align-items:center;justify-content:space-between;gap:10px;
+ flex-shrink:0;min-height:57px;
+ margin:0 -20px 0!important;padding:11px 17px!important;
+ border-bottom:1px solid #54847f;
+ background:linear-gradient(105deg,#205066,#1b3e4b);
+ box-shadow:0 4px 15px #06151dbb;
+}
+dialog:has(>form.form-stack>.dialog-head)>form.form-stack>.dialog-head h2 {
+ font-size:17px!important;line-height:1.25;margin:0;overflow-wrap:anywhere;
+}
+dialog:has(>form.form-stack>.dialog-head)>form.form-stack>.dialog-head>button[data-close] {
+ position:relative;flex:0 0 34px;min-height:34px;width:34px;
+ padding:0!important;display:grid;place-items:center;
+ background:#294f62;color:#fff;font-size:23px;
+ border:1px solid #6cabb1;border-radius:6px;cursor:pointer;
+}
+dialog:has(>form.form-stack>.dialog-head)>form.form-stack>.dialog-head>button[data-close]:hover,
+dialog:has(>form.form-stack>.dialog-head)>form.form-stack>.dialog-head>button[data-close]:focus-visible {
+ background:#a74246;border-color:#ff9c9f;color:white;
+}
+@media(max-width:560px){
+ dialog:has(>form.form-stack>.dialog-head):not(.audio-edit-floating):not(.jingle-floating-window)>form.form-stack {padding:0 12px 16px!important}
+ dialog:has(>form.form-stack>.dialog-head):not(.audio-edit-floating):not(.jingle-floating-window)>form.form-stack>.dialog-head {margin:0 -12px!important;padding:9px 12px!important}
+}

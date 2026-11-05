@@ -1,0 +1,20 @@
+/* Catarina v0.44: two independent sets of timeline markers. */
+#chorusDialog .chorus-wave-panel{display:grid;gap:8px}
+#chorusDialog .chorus-audio-marks{display:grid;gap:9px;padding:12px;border:1px solid #a94453;border-radius:9px;background:linear-gradient(130deg,#321f2a,#251f2c);box-shadow:inset 3px 0 0 #ff5366}
+#chorusDialog .chorus-audio-mark-title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#chorusDialog .chorus-audio-mark-title strong{font-size:12px;color:#ff8f9a}
+#chorusDialog .chorus-audio-mark-title small{font-size:10px;color:#f3bcc2}
+#chorusDialog .chorus-audio-mark-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+#chorusDialog .chorus-audio-mark-inputs label{color:#ffd9dc;font-size:11px;min-width:0}
+#chorusDialog .chorus-audio-mark-inputs input{display:block;width:100%;margin-top:6px;box-sizing:border-box;min-width:0;border:1px solid #a84d59;background:#14202b;color:#ffeaec;font-variant-numeric:tabular-nums}
+#chorusDialog .chorus-audio-mark-actions{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+#chorusDialog .chorus-audio-mark-actions button{font-size:10px;padding:7px 10px;min-width:0}
+#chorusDialog #chorusSaveAudioMarks{background:#a63848;border-color:#eb6675;color:#fff7f7}
+#chorusDialog #chorusAudioMarkStatus{font-size:10px;color:#ffd7dc;min-height:14px;line-height:1.35}
+#chorusDialog .chorus-marker-modes{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:2px}
+#chorusDialog .chorus-marker-modes span{color:#aacbd1;font-size:10px;font-weight:800;letter-spacing:.5px;margin-right:4px}
+#chorusDialog .chorus-marker-modes button{font-size:10px;padding:7px 10px;border-radius:6px;opacity:.74}
+#chorusDialog #chorusModeRefrain[aria-pressed="true"]{background:#786025;border-color:#ffd36b;color:#fff2c0;opacity:1;box-shadow:inset 0 0 0 1px #cda548}
+#chorusDialog #chorusModeAudio[aria-pressed="true"]{background:#8c2e40;border-color:#ff6275;color:#ffe3e7;opacity:1;box-shadow:inset 0 0 0 1px #d94b64}
+#chorusDialog #chorusWave.editing-audio{cursor:ew-resize;border-color:#ff6574;box-shadow:0 0 0 1px #ff657438}
+@media(max-width:650px){#chorusDialog .chorus-audio-mark-inputs{gap:7px}#chorusDialog .chorus-audio-mark-title small{display:block;width:100%}#chorusDialog .chorus-audio-mark-actions button{flex:1}}

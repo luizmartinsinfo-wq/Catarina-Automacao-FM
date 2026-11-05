@@ -1,0 +1,14 @@
+.operator-block-actions{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:5px;margin-left:auto;max-width:100%}
+.operator-block-button{border:1px solid rgba(139,159,189,.42);border-radius:7px;padding:4px 7px;font-size:11px;line-height:1.2;white-space:nowrap;background:rgba(20,35,57,.87);color:#e7effb;cursor:pointer}
+.operator-block-button:hover,.operator-block-button:focus-visible{border-color:#8dcff8;color:white;outline-offset:1px}
+.operator-block-button:disabled{opacity:.5;cursor:wait}
+.operator-plan-disabled{opacity:.83;filter:saturate(.18)}
+.planned-block.operator-plan-disabled{border:2px dashed #8595a9;border-left:6px solid #a3b0c1;background:#26313f;box-shadow:0 0 0 1px rgba(142,156,174,.12)}
+.planned-block.operator-plan-disabled .planned-block-head{background:#394452}
+.planned-block.operator-plan-disabled .operator-block-state{color:#e2e9f1}
+.planned-block.operator-inline-disabled{opacity:.95}
+.operator-plan-disabled .planned-code-row{opacity:.7}
+.operator-plan-disabled .planned-code-row button,.operator-plan-disabled .planned-edit,.operator-plan-disabled .planned-row-edit,.operator-plan-disabled .planned-row-remove{display:none}
+.operator-block-state{display:inline-block;margin-top:3px;margin-left:8px;color:#d6e3f3;font-size:11px;letter-spacing:.07em}
+.queue-block-heading{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.planned-block-head{flex-wrap:wrap;gap:6px}

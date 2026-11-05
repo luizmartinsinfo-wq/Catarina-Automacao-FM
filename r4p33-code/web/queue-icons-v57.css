@@ -1,0 +1,14 @@
+/* Small, easily recognized folder/category symbol next to each song or voice. */
+.queue-list .catarina-queue-icon{
+ display:inline-flex;justify-content:center;align-items:center;flex:0 0 25px;
+ width:25px;height:30px;min-width:25px;font-size:22px;line-height:1;
+ filter:drop-shadow(0 1px 2px #0007);user-select:none;
+}
+.queue-list .queue-item .catarina-queue-icon{margin:0 1px}
+.queue-list .played-item .catarina-queue-icon{opacity:.8;filter:grayscale(.18) drop-shadow(0 1px 2px #0007)}
+.queue-list .current-program-item .catarina-queue-icon{width:29px;flex-basis:29px;font-size:26px}
+.queue-list .planned-code-row .catarina-queue-icon{width:22px;height:27px;flex-basis:22px;font-size:19px}
+@container radio-module (max-width:420px){
+ .studio-canvas.layout-custom .queue-list .catarina-queue-icon{width:20px;min-width:20px;flex-basis:20px;font-size:18px}
+}
+@media(max-width:690px){.queue-list .catarina-queue-icon{width:21px;min-width:21px;flex-basis:21px;font-size:19px}}

@@ -1,0 +1,27 @@
+/* 0.47.5: ajustes visuais pontuais aprovados pelo operador. */
+/* Os decks conservam largura/altura. Apenas descem para liberar a borda superior. */
+@media (min-width:721px){
+ .studio-canvas:not(.layout-custom)>.playout-panel .decks{
+  top:8px;inset:8px auto auto 34.5%;
+ }
+}
+@container radio-module (min-width:651px){
+ .studio-canvas.layout-custom .playout-panel .decks{
+  top:8px;inset:8px auto auto 34.5%;
+ }
+}
+/* Controles originais de centralizacao, agora junto a PAUSA na cabeca da grade. */
+.queue-panel .queue-head-actions>.queue-center-controls{
+ flex-wrap:nowrap;white-space:nowrap;gap:5px;
+}
+.queue-panel .queue-head-actions>.queue-center-controls>button{
+ padding:7px 8px;
+}
+.queue-panel .queue-head-actions>.queue-center-controls select{
+ width:86px;
+}
+.queue-panel .panel-head{flex-wrap:wrap}
+.queue-panel .queue-head-actions{gap:7px;flex-wrap:wrap!important}
+.queue-panel .queue-footer:has(>.drag-hint:only-child){display:none}
+/* O grupo desce para uma 2a linha somente quando a propria grade for estreita. */
+.queue-panel .queue-head-actions{max-width:100%;min-width:0}

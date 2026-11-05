@@ -1,0 +1,19 @@
+.reading-tile{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:10px;background:var(--panel,#16202c);border:1px solid rgba(106,213,205,.28);cursor:grab;min-width:0}
+.reading-tile div{display:flex;flex-direction:column;min-width:0;gap:4px}
+.reading-tile small{color:#77e4da;letter-spacing:.06em;font-size:11px}
+.reading-tile strong{font-size:14px;white-space:normal;overflow-wrap:anywhere}
+.reading-tile button{flex-shrink:0}
+.live-reading-dialog{border:2px solid #24cbb6;border-radius:16px;background:#101820;color:#f5f9fd;width:min(1100px,94vw);height:min(88vh,900px);max-width:94vw;max-height:92vh;padding:0;box-shadow:0 12px 80px #000d;overflow:hidden;flex-direction:column}
+.live-reading-dialog[open]{display:flex}
+.live-reading-dialog::backdrop{background:rgba(0,0,0,.77)}
+.live-reading-header{display:flex;justify-content:space-between;align-items:center;gap:16px;background:#182b36;padding:20px 24px;border-bottom:1px solid #355a61}
+.live-reading-header h2{font-size:clamp(22px,2.2vw,32px);margin:6px 0}
+.live-reading-header small{color:#acced4}
+.live-reading-badge{font-weight:800;color:#fff;background:#b42338;border-radius:10px;padding:10px 14px;white-space:nowrap;animation:readingPulse 1.6s infinite}
+@keyframes readingPulse{50%{background:#ec4255}}
+.live-reading-body{flex:1;overflow-y:auto;white-space:pre-wrap;overflow-wrap:break-word;line-height:1.65;font-size:30px;font-weight:520;padding:26px 38px;user-select:text}
+.live-reading-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px;padding:16px 22px;background:#182b36;border-top:1px solid #355a61}
+.live-reading-actions label{display:flex;align-items:center;gap:8px;font-size:13px;margin-right:auto}
+.live-reading-actions input{width:110px}
+.live-reading-actions .primary{font-size:16px;min-height:50px}
+@media(max-width:700px){.live-reading-dialog{width:98vw;max-width:98vw;height:96vh;max-height:96vh}.live-reading-header{padding:12px;flex-wrap:wrap}.live-reading-body{padding:18px}.live-reading-actions{padding:12px;justify-content:center}.live-reading-actions label{width:100%}}

@@ -1,0 +1,17 @@
+/* v0.42: VUs diretamente na faixa ao lado de ESTÚDIO. */
+.topbar>.vu-topbar-dock{display:flex;flex:0 1 238px;min-width:175px;max-width:238px;margin:0 8px 0 8px;padding:0;align-items:center;justify-content:center}
+.topbar>.vu-topbar-dock:empty{display:none}
+.topbar>.vu-topbar-dock>.analog-vu-pair{display:grid;flex:0 1 auto;width:214px;max-width:214px;min-width:150px}
+.topbar>.live-timers{max-width:930px;margin-left:0}
+@media(min-width:1301px) and (max-width:1800px){
+ .topbar .timer-card>strong{font-size:clamp(13px,.88vw,18px);white-space:normal;overflow-wrap:break-word;line-height:1.08;min-height:29px;letter-spacing:-.5px}
+ .topbar .timer-card>span{white-space:normal;line-height:1.2;min-height:18px}
+}
+/* O cartão TOCANDO AGORA fica no alto da área visível da grade.
+   Itens JÁ TOCOU continuam acima dele, acessíveis só rolando para cima. */
+.queue-panel .queue-list.queue-has-current .played-heading{position:static}
+.queue-panel .queue-list.queue-has-current::after{height:var(--queue-trailing-space,26px)!important}
+@media(max-width:1450px){.topbar>.vu-topbar-dock{flex-basis:214px;max-width:214px;margin-left:2px;margin-right:0}.topbar>.vu-topbar-dock>.analog-vu-pair{width:193px;max-width:193px}}
+@media(max-width:1300px){.topbar>.vu-topbar-dock{order:1;flex:0 1 240px;max-width:240px}.topbar>.top-right{order:2}.topbar>.live-timers{order:3;flex-basis:100%;max-width:100%}}
+@media(max-width:950px){.topbar>.vu-topbar-dock{display:flex;max-width:218px;min-width:155px}.topbar>.vu-topbar-dock>.analog-vu-pair{display:grid;width:193px;max-width:193px}}
+@media(max-width:700px){.topbar>.vu-topbar-dock{flex-basis:195px;min-width:145px;margin-left:0}.topbar>.vu-topbar-dock>.analog-vu-pair{width:180px;max-width:180px}}

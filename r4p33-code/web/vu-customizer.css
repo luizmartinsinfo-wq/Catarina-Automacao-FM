@@ -1,0 +1,41 @@
+/* VUs compactos e fixos, com modelos alternáveis nas configurações. */
+.studio-canvas:not(.layout-custom)>.playout-panel .now-block>div:last-child{max-width:none}
+.playout-panel .now-track-info{max-width:none!important;flex:1 1 auto}
+.playout-panel .now-block{padding-bottom:12px;min-height:72px;gap:15px}
+.vu-topbar-dock{flex:0 0 auto;display:flex;justify-content:center;align-items:center;max-width:280px}
+.analog-vu-pair{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;min-width:0;width:264px;max-width:264px;flex:none;align-self:auto}
+.analog-vu{border-radius:5px;border-width:1px;padding:2px 3px 1px;min-height:0;box-shadow:inset 0 0 0 1px #fff6d7,0 2px 7px #0008}
+.analog-vu .vu-top{font-size:8px;margin:0 3px;line-height:11px;min-height:11px}
+.analog-vu .vu-top span{font-size:8px}
+.analog-vu .vu-top{justify-content:center}
+.analog-vu .vu-dial{height:43px;min-height:43px;max-height:43px;width:100%;filter:none;overflow:visible}
+.analog-vu .vu-foot{font-size:7px;line-height:11px;margin:0 3px;padding-top:0}
+.analog-vu .vu-foot strong{font-size:8px}
+.analog-vu .vu-needle{transition:transform 24ms linear}
+.analog-vu .vu-needle line{stroke-width:3.1}
+.analog-vu .vu-label{font-size:11px}
+.analog-vu .vu-led{display:none;height:22px;margin:4px 1px 6px;background:repeating-linear-gradient(90deg,#0b1d25 0 5px,#213b49 5px 6px);border:1px solid #45606f;border-radius:3px;overflow:hidden}
+.analog-vu .vu-led-fill{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--vu-led-a,#61e7b8) 0%,var(--vu-led-b,#d5f387) 70%,#ed6754 100%);box-shadow:0 0 8px var(--vu-glow,#ffcd61);transition:width 35ms linear}
+.analog-vu-pair[data-model="led"] .analog-vu{background:linear-gradient(140deg,#0d1c26,#253848);border-color:#456779;color:#d6eef2;padding:6px 6px 4px}
+.analog-vu-pair[data-model="led"] .vu-dial{display:none}
+.analog-vu-pair[data-model="led"] .vu-led{display:block}
+.analog-vu-pair[data-model="led"] .vu-top span,.analog-vu-pair[data-model="led"] .vu-foot strong{color:#b7f5eb}
+.analog-vu-pair[data-model="dark"] .analog-vu{background:linear-gradient(145deg,#243342,#3a4c5a 50%,#141d29);border-color:#506273;color:#d1e7ef;box-shadow:inset 0 0 0 1px #8da3b330,0 2px 7px #0009}
+.analog-vu-pair[data-model="dark"] .vu-arc,.analog-vu-pair[data-model="dark"] .vu-tick{stroke:#b4cbd2}
+.analog-vu-pair[data-model="dark"] .vu-label{fill:#e4f1f4}
+.analog-vu-pair[data-model="dark"] .vu-top span,.analog-vu-pair[data-model="dark"] .vu-foot strong{color:#a8eadc}
+.analog-vu-pair[data-palette="amber"]{--vu-led-a:#ffc14f;--vu-led-b:#ffdf8d;--vu-glow:#ffcc50;--vu-needle:#c33726}
+.analog-vu-pair[data-palette="green"]{--vu-led-a:#26bda1;--vu-led-b:#99ff7c;--vu-glow:#49ffa7;--vu-needle:#178f69}
+.analog-vu-pair[data-palette="blue"]{--vu-led-a:#3c82d6;--vu-led-b:#7bf5fb;--vu-glow:#48bcff;--vu-needle:#237dc3}
+.analog-vu-pair[data-palette="red"]{--vu-led-a:#e25c4e;--vu-led-b:#ffa27d;--vu-glow:#ef5d59;--vu-needle:#c33726}
+.analog-vu-pair .vu-needle line{stroke:var(--vu-needle)}
+.analog-vu-pair .analog-vu.has-signal{box-shadow:inset 0 0 0 1px #fff6d759,0 0 7px var(--vu-glow),0 2px 9px #0009}
+.vu-topbar-dock .analog-vu-pair{width:218px;max-width:218px}
+.vu-settings-panel{margin-top:20px}
+.vu-settings-panel .form-stack>p{max-width:720px}
+.vu-settings-panel label>strong{color:#8af3d6}
+@container (max-width:580px){.analog-vu-pair{width:235px;max-width:235px}.playout-panel .now-block{flex-wrap:nowrap}}
+@container (max-width:360px){.analog-vu-pair{width:198px;max-width:198px}}
+@media(max-width:1250px){.vu-topbar-dock{max-width:225px}.vu-topbar-dock .analog-vu-pair{width:195px;max-width:195px}}
+@media(max-width:950px){.vu-topbar-dock{display:none}.vu-topbar-dock .analog-vu-pair{display:none}}
+@media(prefers-reduced-motion:reduce){.analog-vu .vu-needle,.analog-vu .vu-led-fill{transition:none}}

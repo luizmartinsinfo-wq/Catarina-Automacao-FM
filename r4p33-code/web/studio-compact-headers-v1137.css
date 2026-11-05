@@ -1,0 +1,178 @@
+/* v1.13.7 - Compact module headings without moving or recreating audio widgets.
+   Keep the drag grip available while layout editing is unlocked. */
+
+/* Commands and mixer now use a single title line instead of a tall eyebrow + title. */
+.studio-canvas.layout-custom .cart-panel .module-title,
+.studio-canvas.layout-custom .mixer-panel .module-title {
+  min-height:38px;
+  padding:5px 9px!important;
+  gap:6px!important;
+  flex-wrap:nowrap!important;
+  align-items:center;
+}
+.studio-canvas.layout-custom .cart-panel .module-title>div:first-of-type,
+.studio-canvas.layout-custom .mixer-panel .module-title>div:first-of-type {
+  min-width:0;
+  flex:1 1 auto;
+  display:flex;
+  align-items:center;
+}
+.studio-canvas.layout-custom .cart-panel .module-title .eyebrow,
+.studio-canvas.layout-custom .mixer-panel .module-title .eyebrow {
+  display:none;
+}
+.studio-canvas.layout-custom .cart-panel .module-title h2,
+.studio-canvas.layout-custom .mixer-panel .module-title h2 {
+  min-width:0;
+  margin:0!important;
+  font-size:14px;
+  line-height:1.2;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.studio-canvas.layout-custom .cart-panel #configureCarts {
+  flex:0 0 auto;
+  width:31px;
+  min-width:31px;
+  height:29px;
+  min-height:29px;
+  padding:3px!important;
+  font-size:18px!important;
+  line-height:1;
+}
+#configureClockCommand {
+  min-width:31px;
+  width:31px;
+  min-height:29px;
+  padding:3px 5px;
+  font-size:19px;
+  line-height:1;
+}
+
+/* The playback header no longer consumes any vertical space. Its status badge
+   floats over the waveform, while the drag grip remains usable when unlocked. */
+.studio-canvas .playout-panel>.panel-head.module-title {
+  position:absolute!important;
+  inset:0 0 auto 0;
+  z-index:6;
+  width:100%;
+  height:0;
+  min-height:0;
+  padding:0!important;
+  margin:0;
+  background:transparent!important;
+  border:0!important;
+  box-shadow:none!important;
+  pointer-events:none;
+}
+.studio-canvas .playout-panel>.panel-head.module-title>.eyebrow {
+  display:none!important;
+}
+.studio-canvas .playout-panel #playStatus {
+  position:absolute;
+  top:10px;
+  right:12px;
+  z-index:7;
+  margin:0;
+  padding:5px 8px;
+  border:1px solid #669387;
+  background:#122a28dd;
+  box-shadow:0 2px 9px #0005;
+  font-size:10px;
+  line-height:1.1;
+  pointer-events:none;
+}
+.studio-canvas .playout-panel #playStatus.playing {
+  background:#163e33e8;
+  border-color:#3cae87;
+}
+.studio-canvas .playout-panel #playStatus.paused {
+  background:#49351fe8;
+  border-color:#b58b46;
+}
+.studio-canvas.layout-editing .playout-panel>.panel-head.module-title .module-grip {
+  display:flex;
+  position:absolute;
+  top:8px;
+  left:8px;
+  width:24px;
+  height:24px;
+  padding:2px;
+  border:1px solid #719789;
+  border-radius:6px;
+  background:#142e31e8;
+  pointer-events:auto;
+}
+
+/* Volume controls stay in the header, but no longer force a second tall row. */
+.studio-canvas.layout-custom .mixer-panel .mixer-orientation-label {
+  flex:0 0 auto;
+  display:flex;
+  flex-direction:row;
+  align-items:center;
+  gap:5px;
+  margin:0;
+  font-size:10px;
+}
+.studio-canvas.layout-custom .mixer-panel #mixerOrientation {
+  width:auto;
+  min-width:92px;
+  min-height:27px;
+  padding:4px 7px;
+  font-size:11px;
+  line-height:1.1;
+}
+
+/* The Explorer only shows its title strip while modules can be dragged. */
+.studio-canvas.layout-editing .explorer-panel .explorer-panel-head {
+  min-height:25px;
+  padding:2px 8px!important;
+  gap:4px;
+}
+.studio-canvas.layout-editing .explorer-panel-head .eyebrow {
+  font-size:9px;
+  line-height:1.2;
+  letter-spacing:1px;
+}
+.studio-canvas.layout-editing .cart-panel .module-grip,
+.studio-canvas.layout-editing .mixer-panel .module-grip,
+.studio-canvas.layout-editing .explorer-panel .module-grip {
+  height:24px;
+  width:20px;
+  flex-basis:20px;
+}
+
+/* Reclaim vertical space above the quick-fire buttons as well. */
+.studio-canvas.layout-custom .cart-panel .studio-tool-tabs {
+  padding:0 8px 6px;
+  gap:4px;
+}
+.studio-canvas.layout-custom .cart-panel .studio-tool-tabs button {
+  min-height:29px;
+  padding:5px 4px;
+  font-size:10px;
+  line-height:1.15;
+}
+
+@container radio-module (max-width:340px) {
+  .studio-canvas.layout-custom .cart-panel .module-title,
+  .studio-canvas.layout-custom .mixer-panel .module-title {
+    gap:3px!important;
+    padding:4px 6px!important;
+  }
+  .studio-canvas.layout-custom .cart-panel .module-title h2,
+  .studio-canvas.layout-custom .mixer-panel .module-title h2 {
+    font-size:12px;
+  }
+  .studio-canvas.layout-custom .mixer-panel .mixer-orientation-label {
+    font-size:0;
+  }
+  .studio-canvas.layout-custom .mixer-panel #mixerOrientation {
+    min-width:80px;
+    font-size:10px;
+  }
+  .studio-canvas.layout-custom .cart-panel .studio-tool-tabs button {
+    font-size:9px;
+  }
+}

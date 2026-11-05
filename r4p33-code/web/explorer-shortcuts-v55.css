@@ -1,0 +1,39 @@
+/* v0.55: operator root is a categorized, large-icon folder dashboard. */
+.explorer-panel .explorer-shortcut-root {
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(110px,1fr));
+  gap:7px 12px;
+  padding:10px 14px 18px;
+  align-content:start;
+}
+.explorer-panel .explorer-shortcut-root .explorer-root-section {
+  grid-column:1/-1;
+  min-width:0;
+  margin:10px 0 1px;
+  padding:6px 2px 5px;
+  border-bottom:1px solid #34505a;
+  color:#92b8bd;
+  font-size:9px;
+  font-weight:750;
+  letter-spacing:1.1px;
+}
+.explorer-panel .explorer-shortcut-root .explorer-root-section:first-child {margin-top:0;}
+.explorer-panel .explorer-shortcut-root .file-item {
+  min-height:111px;
+  padding:10px 5px 7px;
+  gap:6px;
+}
+.explorer-panel .explorer-shortcut-root .file-icon svg {width:65px;height:52px;}
+.explorer-panel .explorer-shortcut-root .file-icon .catarina-file-glyph {width:66px;height:53px;font-size:47px;}
+.explorer-panel .explorer-shortcut-root .file-name {font-size:10px;font-weight:700;line-height:1.35;}
+.explorer-panel .explorer-shortcut-root .file-duration {display:none;}
+.explorer-panel .folder-tree .explorer-group-label {
+  margin:10px 5px 4px;
+  padding:7px 1px 4px;
+  border-top:1px solid #31444e;
+  color:#86a5ab;
+  font-size:7px;
+  font-weight:750;
+  letter-spacing:.7px;
+}
+.explorer-panel .folder-tree .explorer-group-label + button {margin-top:2px;}

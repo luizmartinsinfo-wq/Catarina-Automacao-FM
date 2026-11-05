@@ -1,0 +1,43 @@
+/* v1.13.15 — todos os comandos disponiveis devem parecer acionaveis.
+   O destaque amarelo permanente da PAUSA NA GRADE era somente decorativo,
+   mas fazia os outros quatro botoes parecerem desabilitados. */
+.queue-panel .queue-transport-v56>.v56-command {
+  border-width:1px!important;
+  box-shadow:inset 0 1px #ffffff22,0 3px 9px #0005!important;
+  opacity:1;
+}
+.queue-panel .queue-transport-v56>.v56-command-play {
+  background:#246755!important;
+  border-color:#5ed3b3!important;
+  color:#e7fff7!important;
+}
+.queue-panel .queue-transport-v56>.v56-command-next {
+  background:#75502c!important;
+  border-color:#e2a75e!important;
+  color:#fff3dc!important;
+}
+.queue-panel .queue-transport-v56>#queueQuickPause {
+  background:#64502d!important;
+  border-color:#d5a45e!important;
+  color:#fff0d2!important;
+}
+.queue-panel .queue-transport-v56>.v56-command-center {
+  background:#275b76!important;
+  border-color:#65bae2!important;
+  color:#e2f8ff!important;
+}
+.queue-panel .queue-transport-v56>.v56-command-stop {
+  background:#723a49!important;
+  border-color:#e58c9d!important;
+  color:#ffe8ed!important;
+}
+.queue-panel .queue-transport-v56>.v56-command:enabled:hover,
+.queue-panel .queue-transport-v56>.v56-command:enabled:focus-visible {
+  filter:brightness(1.15);
+  box-shadow:inset 0 1px #ffffff35,0 0 0 2px #ffffff20,0 4px 12px #0006!important;
+}
+.queue-panel .queue-transport-v56>.v56-command:disabled {
+  opacity:.46;
+  filter:saturate(.45);
+  box-shadow:none!important;
+}

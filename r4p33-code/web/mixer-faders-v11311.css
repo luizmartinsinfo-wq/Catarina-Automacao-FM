@@ -1,0 +1,45 @@
+/* Catarina 1.13.11: cursores fisicos alinhados a trilhas de volume visiveis.
+   A barra fina colorida acima e um VU; o fader abaixo controla o ganho. */
+.studio-canvas .mixer-panel .mixer-fader-wrap {
+  display:flex;align-items:center;justify-content:center;min-height:30px;width:100%;
+}
+.studio-canvas .mixer-panel .mixer-fader-wrap input[type="range"] {
+  -webkit-appearance:none;appearance:none;display:block;flex-shrink:0;
+  box-sizing:border-box;border:0;padding:0;margin:0;width:100%;height:30px;
+  background:transparent;accent-color:#4ee6cb;cursor:ew-resize;
+}
+.studio-canvas .mixer-panel .mixer-fader-wrap input[type="range"]::-webkit-slider-runnable-track {
+  height:8px;border:1px solid #527772;border-radius:999px;
+  background:linear-gradient(90deg,#36d0b1 var(--fader-fill,100%),#172c34 var(--fader-fill,100%));
+  box-shadow:inset 0 1px 3px #061b1f;
+}
+.studio-canvas .mixer-panel .mixer-fader-wrap input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance:none;appearance:none;width:16px;height:26px;margin-top:-10px;
+  border:2px solid #d4fff0;border-radius:7px;
+  background:linear-gradient(90deg,#2b997e,#72ffe0 50%,#2b997e);
+  box-shadow:0 0 0 1px #0d3434,0 0 7px #4decc4aa;
+}
+.studio-canvas .mixer-panel .mixer-fader-wrap input[type="range"]::-moz-range-track {
+  height:8px;border:1px solid #527772;border-radius:999px;
+  background:linear-gradient(90deg,#36d0b1 var(--fader-fill,100%),#172c34 var(--fader-fill,100%));
+}
+.studio-canvas .mixer-panel .mixer-fader-wrap input[type="range"]::-moz-range-thumb {
+  width:16px;height:24px;border:2px solid #d4fff0;border-radius:7px;background:#4be1bd;
+}
+.studio-canvas .mixer-panel .mixer-fader-wrap input[type="range"]:focus-visible {
+  outline:2px solid #c4ffed;outline-offset:2px;border-radius:8px;
+}
+.studio-canvas .mixer-panel .mixer-meter {height:5px;opacity:.85}
+.studio-canvas .mixer-panel .live-mixer[data-orientation="vertical"] .mixer-fader-wrap {
+  min-height:var(--mixer-fader-height,116px);height:var(--mixer-fader-height,116px);
+  width:100%;overflow:visible;
+}
+.studio-canvas .mixer-panel .live-mixer[data-orientation="vertical"] .mixer-fader-wrap input[type="range"] {
+  writing-mode:horizontal-tb;direction:ltr;transform:rotate(-90deg);
+  transform-origin:center;width:var(--mixer-fader-height,116px);height:30px;
+  min-height:30px;min-width:0;margin:0;cursor:ns-resize;
+}
+.studio-canvas .mixer-panel .live-mixer[data-orientation="horizontal"] .mixer-fader-wrap {
+  height:30px;
+}
+.studio-canvas .mixer-panel .live-mixer-strip {overflow:hidden}

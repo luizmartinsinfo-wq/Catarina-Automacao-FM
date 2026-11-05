@@ -1,0 +1,39 @@
+/* Looping background tracks have a distinct violet on-air identity.
+   The red TOCANDO AGORA label stays red, so live/paused safety is preserved. */
+.queue-panel .queue-list .current-program-item.current-bed-loop{
+ background:linear-gradient(115deg,#432963 0%,#292347 62%,#1d2e47 100%);
+ border:1px solid #af8bfc;border-left:6px solid #dbc6ff;
+ box-shadow:inset 0 0 0 1px #d7b5ff24,0 0 19px #9763db65;
+}
+.queue-panel .current-program-item.current-bed-loop .current-indicator{color:#d6b7ff}
+.queue-panel .current-program-item.current-bed-loop .queue-info strong{color:#fff4ff!important}
+.queue-panel .current-program-item.current-bed-loop .queue-info small{color:#d3c3f1}
+.queue-panel .current-program-item .bed-loop-badge{
+ display:inline-flex;align-items:center;gap:8px;max-width:100%;margin:2px 0 8px 7px;
+ padding:7px 12px;border:2px solid #dbc5ff;border-radius:8px;
+ background:#693e91;color:#fff;font-size:13px;font-weight:900;letter-spacing:.7px;
+ box-shadow:0 0 16px #ac81ffa0;vertical-align:middle;
+}
+.queue-panel .current-program-item .bed-loop-badge svg{width:26px;height:26px;flex:0 0 26px;animation:bed-loop-rotate 3.5s linear infinite}
+.queue-panel .current-program-item.catarina-current-paused .bed-loop-badge svg{animation-play-state:paused}
+.queue-panel .current-program-item.current-bed-loop .catarina-current-progress{
+ background:#12142980;box-shadow:inset 0 1px 3px #050812a8;
+}
+.queue-panel .current-program-item.current-bed-loop .catarina-current-progress-fill{
+ background:linear-gradient(90deg,#9e80e7,#e3ceff);box-shadow:0 0 9px #c79cff99;
+}
+.studio-canvas>.playout-panel #deckA.deck-bed-loop{
+ border-color:#b993ff;background:linear-gradient(135deg,#462b65,#232b4c);
+ box-shadow:0 0 0 1px #d4b6ff40,0 0 12px #9d65d555;
+}
+.studio-canvas>.playout-panel #deckA.deck-bed-loop>span:first-child{color:#e9d3ff}
+.studio-canvas>.playout-panel #deckA.deck-bed-loop small{color:#ddc8ff}
+.playout-panel.playout-bed-loop #nowKind{
+ display:inline-block;padding:8px 13px;border:2px solid #d1b1ff;border-radius:8px;
+ background:#50336f;color:#fff;font-size:13px;font-weight:900;letter-spacing:1px;
+ box-shadow:0 0 12px #9f6bff66;
+}
+.playout-panel.playout-bed-loop #disc{border-color:#bc93ff;box-shadow:0 0 14px #9b61d455}
+.playout-panel.playout-bed-loop #disc span{color:#e4c8ff}
+@keyframes bed-loop-rotate{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.queue-panel .current-program-item .bed-loop-badge svg{animation:none}}

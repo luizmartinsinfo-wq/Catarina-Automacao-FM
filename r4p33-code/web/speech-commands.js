@@ -1,0 +1,85 @@
+'use strict';
+const SPEECH_EXAMPLES={hora:'{{hora}}',tempo:'Em São João do Sul, {{temperatura}}, com {{condicao}}. A mínima prevista para hoje é {{minima}}, e a máxima é {{maxima}}.',noticia:'{{noticia}}',texto:'Você está na Rádio Catarina FM. {{hora}}'};
+let voiceRulesDraft=[],voiceTimetableDirty=false;
+function speechCommandTrack(ref){const c=state?.speechCommands?.find(c=>'@TTS:'+c.id===ref);return c?{id:ref,code:c.code,title:c.name,kind:c.deliveryMode==='text'?'reading':c.type==='noticia'?'news':'voice',artist:'Comando TTS · '+(c.deliveryMode==='manual'?'manual':c.deliveryMode==='text'?'leitura ao vivo':c.presetId?'voz fixa':'locutor do horário')}:null}
+function speechCommandTracks(){return (state?.speechCommands||[]).map(c=>speechCommandTrack('@TTS:'+c.id))}
+function speechEntryTrack(en){const t=speechCommandTrack(en?.trackId);if(!t)return null;const audio=track(en.speech?.trackId);return {...t,duration:audio?.duration||0}}
+function speechPresetOptions(empty){return `<option value="">${esc(empty)}</option>`+(state?.ttsPresets||[]).map(p=>`<option value="${esc(p.id)}">${esc(p.name)} · ${esc(p.voice)} (${esc(providerName(p.provider))})</option>`).join('')}
+function commandVoiceLabel(c){if(c.deliveryMode==='text')return 'Texto para leitura ao vivo';const p=state.ttsPresets.find(p=>p.id===c.presetId);return (p?'Voz fixa · '+p.voice+' · '+p.name:'Locutor definido por horário')+(c.deliveryMode==='manual'?' · gerar manualmente':' · gerar automaticamente')}
+function speechCommandDeliveryUI(){
+ if($('speechCommandDelivery'))return;
+ const label=document.createElement('label');label.innerHTML='Como executar este comando<select id="speechCommandDelivery"><option value="auto">Gerar TTS automaticamente</option><option value="manual">Gerar TTS quando eu clicar</option><option value="text">Somente texto · abrir para leitura ao vivo</option></select><small>É uma escolha de cada comando. O modo manual não bloqueia a grade se você ainda não gerou a voz.</small>';
+ $('speechCommandType').closest('.form-row').after(label);
+}
+function renderSpeechCommands(){
+ if(!state||!$('speechCommandCards'))return;const list=state.speechCommands||[];
+ $('speechCommandCount').textContent=list.length;
+ $('speechCommandShelf').innerHTML=list.slice(0,12).map(c=>`<button draggable="true" data-drag-command="${esc('@TTS:'+c.id)}" data-speech-add="${esc(c.id)}" title="${esc(commandVoiceLabel(c))} · 2 cliques para inserir após a seleção ou arraste para a fila"><b>≋ ${esc(c.code)}</b><small>${esc(c.name)}</small><i>＋</i></button>`).join('')+(list.length>12?'<small>Todos os comandos e prompts também ficam na aba Prompts de TTS.</small>':'');
+ $('speechCommandCards').innerHTML=list.map(c=>`<article class="speech-command-card"><div class="speech-command-title" draggable="true" data-drag-command="${esc('@TTS:'+c.id)}"><code>${esc(c.code)}</code><h3>${esc(c.name)}</h3><small>${esc(commandVoiceLabel(c))}</small></div><p>${esc(c.text)}</p><div class="speech-command-actions"><button data-speech-add="${esc(c.id)}">＋ Inserir comando</button><button data-speech-edit="${esc(c.id)}">Editar</button><button data-speech-preview="${esc(c.id)}">Ver texto / voz</button>${c.deliveryMode==='text'?'':`<button data-speech-generate="${esc(c.id)}">Gerar áudio</button>`}<button data-speech-schedule="${esc(c.id)}">Agendar</button><button class="danger" data-speech-remove="${esc(c.id)}">Excluir</button></div></article>`).join('')||'<div class="empty-state">Crie seu primeiro comando de locução.</div>';
+ const cfg=state.speechAutomation||{rules:[]},p=state.ttsPresets.find(p=>p.id===cfg.defaultPresetId);$('speechVoiceSummary').textContent=p?' · '+p.voice+' · '+cfg.rules.length+' faixa(s)':' · configure o locutor';
+ if(!voiceTimetableDirty){$('speechDefaultPreset').innerHTML=speechPresetOptions('Escolha a instrução e a voz padrão…');$('speechDefaultPreset').value=cfg.defaultPresetId||'';voiceRulesDraft=structuredClone(cfg.rules||[]);renderSpeechVoiceRules();if(!p)$('speechTimetable').open=true}
+}
+function collectSpeechVoiceRules(){
+ voiceRulesDraft=[...$('speechVoiceRules').querySelectorAll('[data-voice-rule]')].map(el=>({id:el.dataset.voiceRule,name:el.querySelector('[data-rule-name]').value,from:el.querySelector('[data-rule-from]').value,until:el.querySelector('[data-rule-until]').value,presetId:el.querySelector('[data-rule-preset]').value,days:[...el.querySelectorAll('[data-rule-day]:checked')].map(n=>Number(n.value))}));return voiceRulesDraft;
+}
+function renderSpeechVoiceRules(){
+ $('speechVoiceRules').innerHTML=voiceRulesDraft.map(r=>`<fieldset class="speech-voice-rule" data-voice-rule="${esc(r.id)}"><legend>Faixa de locutor</legend><div class="speech-rule-fields"><label>Programa / faixa<input data-rule-name value="${esc(r.name)}" maxlength="120" required placeholder="Manhã Catarina"></label><label>Das<input data-rule-from type="time" value="${esc(r.from)}" required></label><label>Até<input data-rule-until type="time" value="${esc(r.until)}" required></label><label>Voz e instrução<select data-rule-preset required>${speechPresetOptions('Selecione…')}</select></label><button type="button" data-remove-voice-rule="${esc(r.id)}" class="danger" aria-label="Remover faixa">×</button></div><div class="days">${dayNames.map((n,d)=>`<label><input type="checkbox" data-rule-day value="${d}" ${r.days.includes(d)?'checked':''}>${n}</label>`).join('')}</div></fieldset>`).join('');for(const r of voiceRulesDraft)$('speechVoiceRules').querySelector(`[data-voice-rule="${CSS.escape(r.id)}"] [data-rule-preset]`).value=r.presetId;
+}
+function speechNewsVisibility(){const need=$('speechCommandType').value==='noticia'||$('speechCommandText').value.includes('{{noticia}}');$('speechNewsFields').hidden=!need;const rss=$('speechNewsMode').value==='rss';$('speechNewsManualLabel').hidden=rss;$('speechNewsRSSFields').hidden=!rss}
+function openSpeechCommand(id=''){
+ speechCommandDeliveryUI();
+ const c=state.speechCommands.find(c=>c.id===id);$('speechCommandID').value=c?.id||'';$('speechCommandName').value=c?.name||'';$('speechCommandCode').value=c?.code||'';$('speechCommandType').value=c?.type||'hora';$('speechCommandText').value=c?.text||SPEECH_EXAMPLES.hora;
+	$('speechCommandCode').required=false;$('speechCommandCode').placeholder='Código automático · ou personalize';
+ $('speechCommandDelivery').value=c?.deliveryMode||'auto';
+ $('speechCommandPreset').innerHTML=speechPresetOptions('Usar o locutor definido para o horário');$('speechCommandPreset').value=c?.presetId||'';$('speechCommandBed').innerHTML=bedOptions(true);$('speechCommandBed').value=c?.bedId||'';
+ $('speechNewsMode').value=c?.newsMode||'manual';$('speechNewsText').value=c?.newsText||'';$('speechNewsURL').value=c?.feedUrl||'';$('speechNewsSource').value=c?.sourceName||'';$('speechNewsMaxAge').value=c?.maxAgeHours||24;speechNewsVisibility();$('speechCommandDialogTitle').textContent=c?'Editar comando de locução':'Criar comando de locução';$('speechCommandDialog').showModal();
+}
+async function previewSavedSpeech(id){
+ const result=await api('speech-command/preview',{id});$('speechCommandResult').hidden=false;$('speechCommandResult').innerHTML=`<div class="speech-script-preview"><span class="eyebrow">TEXTO PREENCHIDO · SEM GERAR ÁUDIO</span><h3>${result.voice?esc(result.voice)+' · '+esc(result.presetName):'Texto para leitura ao vivo'}</h3><p>${esc(result.text)}</p>${result.source?`<small>${esc(result.source)}</small>`:''}<small>Dados consultados agora. O comando prepara os dados novamente para a execução.</small></div>`;$('speechCommandResult').scrollIntoView({block:'nearest'});
+}
+async function generateSavedSpeech(id){
+ const result=await api('speech-command/generate',{id});await refresh();const t=result.track;$('speechCommandResult').hidden=false;$('speechCommandResult').innerHTML=`<div class="speech-script-preview"><span class="eyebrow">ÁUDIO FIXO SALVO NO ACERVO</span><h3>${esc(t.title)}</h3><p>${esc(result.text)}</p><div class="inline"><button data-preview="${esc(t.id)}">▶ Pré-escuta</button><button data-add="${esc(t.id)}">＋ Áudio fixo na fila</button><a class="button" href="/api/media/${encodeURIComponent(t.id)}?download=1" download>↓ Baixar áudio</a></div><small>${esc(result.note)}</small></div>`;$('speechCommandResult').scrollIntoView({block:'nearest'});toast('Locução gerada com nome e salva no acervo.');
+}
+class SpeechQueuePreparation {
+ constructor(){this.busy=false;this.statuses=new Map();this.retry=new Map()}
+ status(en){if(!en.trackId?.startsWith('@TTS:')&&!en.trackId?.startsWith('@SMART:'))return '';const mode=queueSpeechDelivery(en.trackId),s=this.statuses.get(en.id);if(s?.type==='preparing')return mode==='text'?'PREPARANDO TEXTO…':'GERANDO…';if(s?.type==='error')return 'FALHA · TENTAR NOVAMENTE';if(en.speech&&new Date(en.speech.validUntil)>new Date()){if(mode==='text')return 'TEXTO PRONTO';const t=track(en.speech.trackId);return 'ÁUDIO PRONTO'+(t?.speech?.voice?' · '+t.speech.voice:'')}return mode==='text'?'LEITURA AO VIVO':mode==='manual'?'GERAR MANUALMENTE':'GERAR AUTOMATICAMENTE'}
+ async prepare(entryId,at=new Date(),manual=false){
+  if(this.busy){if(manual)toast('Uma locução já está em preparação. Aguarde.');return}this.busy=true;this.statuses.set(entryId,{type:'preparing'});renderQueue();
+  try{await api('speech-command/prepare',{entryId,at:at.toISOString()});this.statuses.delete(entryId);this.retry.set(entryId,Date.now()+10000);await refresh();if(manual)toast(queueSpeechDelivery(state.queue?.find(e=>e.id===entryId)?.trackId)==='text'?'Texto preparado para leitura ao vivo.':'Áudio preparado. O comando permanece na sua posição da fila.')}
+  catch(e){this.statuses.set(entryId,{type:'error',message:e.message});this.retry.set(entryId,Date.now()+30000);if(manual)toast(e.message,true);renderQueue()}
+  finally{this.busy=false}
+ }
+ async pump(){
+  if(!state||!leaseReady||this.busy||engine.busy||!engine.automatic||engine.mode!=='playing'||state.pauseHold)return;
+  const line=queueTimeline(engine,state);if(line.looping)return;
+  const row=line.rows.find(r=>(r.entry.trackId.startsWith('@TTS:')||r.entry.trackId.startsWith('@SMART:'))&&queueSpeechDelivery(r.entry.trackId)!=='manual');if(!row||row.blocked||row.manual||row.missing||row.seconds>90||(this.retry.get(row.entry.id)||0)>Date.now())return;
+  // Do not estimate across another TTS command whose duration is not ready.
+  const at=new Date(Date.now()+Math.max(0,row.seconds)*1000),p=row.entry.speech;
+  const script=state.smartScripts?.find(s=>'@SMART:'+s.id===row.entry.trackId),tts=state.speechCommands?.find(c=>'@TTS:'+c.id===row.entry.trackId);
+  const needsMinute=(script?.policy!=='reuse'&&(script?.text.includes('{{hora}}')||(script?.mode==='prompt'&&/hor[aá]rio|hora atual|horas são|diga a hora/i.test(script?.text||''))))||tts?.text.includes('{{hora}}');
+  if(p&&new Date(p.validUntil)>at&&(!needsMinute||Math.floor(new Date(p.forTime).getTime()/60000)===Math.floor(at.getTime()/60000)))return;
+  await this.prepare(row.entry.id,at);
+ }
+}
+const speechQueue=new SpeechQueuePreparation();
+document.addEventListener('input',e=>{if(e.target.closest('#speechVoiceForm'))voiceTimetableDirty=true;if(e.target.id==='speechCommandText')speechNewsVisibility()});
+document.addEventListener('change',e=>{if(e.target.closest('#speechVoiceForm'))voiceTimetableDirty=true;if(e.target.id==='speechNewsMode')speechNewsVisibility();if(e.target.id==='speechCommandType'){$('speechCommandText').value=SPEECH_EXAMPLES[e.target.value];speechNewsVisibility()}});
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('button');if(!b)return;try{
+  if(b.id==='manageSpeechCommands'){await showView('voices');$('speechCommandsPanel').scrollIntoView({block:'start'});return}
+  if(b.id==='newSpeechCommand'){openSpeechCommand();return}
+  if(b.dataset.speechEdit){openSpeechCommand(b.dataset.speechEdit);return}
+  if(b.dataset.speechAdd){if(b.closest('#studioCommandsPane')||e.detail>1)return;if(Date.now()-(window.lastAudioDropAt||0)<400)return;await insertQueueReferences(['@TTS:'+b.dataset.speechAdd]);toast('Comando TTS inserido na programação.');return}
+  if(b.dataset.speechSchedule){openSchedule();$('scheduleName').value=state.speechCommands.find(c=>c.id===b.dataset.speechSchedule).name;blockTracks=['@TTS:'+b.dataset.speechSchedule];renderBlock();return}
+  if(b.dataset.speechPreview){await busy(b,()=>previewSavedSpeech(b.dataset.speechPreview));return}
+  if(b.dataset.speechGenerate){await busy(b,()=>generateSavedSpeech(b.dataset.speechGenerate));return}
+  if(b.dataset.speechRemove){if(await appConfirm('Excluir este comando de locução? Os áudios já gerados ficam no acervo.',{title:'Excluir comando TTS',danger:true,confirmLabel:'Excluir'}))await change('speech-command',{command:{id:b.dataset.speechRemove},remove:true});return}
+  if(b.dataset.speechPrepare){await speechQueue.prepare(b.dataset.speechPrepare,new Date(),true);return}
+  if(b.id==='addSpeechVoiceRule'){collectSpeechVoiceRules();voiceRulesDraft.push({id:crypto.randomUUID(),name:'',from:'06:00',until:'12:00',days:[0,1,2,3,4,5,6],presetId:''});voiceTimetableDirty=true;renderSpeechVoiceRules();return}
+  if(b.dataset.removeVoiceRule){collectSpeechVoiceRules();voiceRulesDraft=voiceRulesDraft.filter(r=>r.id!==b.dataset.removeVoiceRule);voiceTimetableDirty=true;renderSpeechVoiceRules();return}
+ }catch(e){toast(e.message,true)}
+});
+document.addEventListener('submit',async e=>{
+ if(e.target.id==='speechCommandForm'){e.preventDefault();await busy(e.submitter,async()=>{await change('speech-command',{command:{id:$('speechCommandID').value,name:$('speechCommandName').value,code:$('speechCommandCode').value,type:$('speechCommandType').value,deliveryMode:$('speechCommandDelivery').value,text:$('speechCommandText').value,presetId:$('speechCommandPreset').value,bedId:$('speechCommandBed').value,newsMode:$('speechNewsMode').value,newsText:$('speechNewsText').value,feedUrl:$('speechNewsURL').value,sourceName:$('speechNewsSource').value,maxAgeHours:Number($('speechNewsMaxAge').value)||24}});$('speechCommandDialog').close();speechQueue.retry.clear();toast('Comando salvo para arrastar, inserir ou agendar.');})}
+ if(e.target.id==='speechVoiceForm'){e.preventDefault();await busy(e.submitter,async()=>{await api('speech-automation',{defaultPresetId:$('speechDefaultPreset').value,rules:collectSpeechVoiceRules()});voiceTimetableDirty=false;speechQueue.retry.clear();await refresh();toast('Voz padrão e horários dos locutores salvos.');})}
+});

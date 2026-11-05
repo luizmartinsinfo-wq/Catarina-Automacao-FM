@@ -1,0 +1,96 @@
+'use strict';
+// Edit future GRADE rows directly (drag and Delete), using the same guarded
+// TXT writer/automatic backup as the full block editor. MAPA remains read-only.
+(()=>{
+ const box=document.getElementById('queue');if(!box)return;
+ const dragType='application/x-catarina-future-grade';
+ let dragging=null,busy=false;
+ const blockFor=index=>txtPlanWindow?.blocks?.[index];
+ const canEdit=block=>block?.source==='GRADE'&&!block.disabled&&!block.removed&&Date.parse(block.at)>Date.now();
+ const isSharedFile=block=>!/^\d{2}-\d{2}-\d{4}\.txt$/i.test(String(block?.file||'').split(/[\\/]/).at(-1));
+ async function confirmChange(block,verb){
+  const name=new Date(block.at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  const shared=isSharedFile(block)?' ATENÇÃO: este TXT é compartilhado e a mudança valerá para os demais dias que usam o mesmo arquivo.':'';
+  return appConfirm(verb+' na GRADE das '+name+'? O TXT será atualizado, com backup automático.'+shared,{title:'Editar programação',confirmLabel:'Confirmar alteração'});
+ }
+ async function save(block,updated,chosenTrackIds){
+  if(busy)throw Error('Aguarde a edição anterior terminar.');
+  if(!canEdit(block))throw Error('Este horário já entrou em execução ou não está disponível para edição.');
+  if(!block.revision||!Array.isArray(block.codes)||!Array.isArray(updated)||updated.length>250)throw Error('Atualize a GRADE antes de editar este horário.');
+  busy=true;
+  try{
+   await api('plan-block/edit',{source:'GRADE',at:block.at,revision:block.revision,codes:updated,hardStart:!!block.hardStart,...(chosenTrackIds?{chosenTrackIds}:{})});
+   if(selectedPlanAnchor?.source==='GRADE'&&selectedPlanAnchor.at===block.at){selectedPlanAnchor=null;selectedQueueID=''}
+   await refreshPlanWindow();
+   await refreshTextPlan();
+   toast('GRADE futura atualizada. TXT salvo com backup.');
+  }finally{busy=false}
+ }
+ async function remove(index,position){
+  const block=blockFor(index);
+  if(!canEdit(block))throw Error('A remoção direta está disponível apenas nos próximos horários da GRADE.');
+  if(position<0||position>=block.codes.length)throw Error('O áudio mudou de posição. Atualize a grade.');
+  const code=block.codes[position];
+  if(!await confirmChange(block,'Remover “'+code+'”'))return;
+  const updated=[...block.codes];updated.splice(position,1);
+  await save(block,updated);
+ }
+ function clearDrag(){dragging=null;for(const row of box.querySelectorAll('.future-grade-drag-target'))row.classList.remove('future-grade-drag-target')}
+ box.addEventListener('dragstart',event=>{
+  if(event.target.closest('button,input,select,textarea'))return;
+  const row=event.target.closest('.planned-code-row[draggable="true"]');
+  if(!row)return;
+  const index=Number(row.dataset.planRow),position=Number(row.dataset.planPosition),block=blockFor(index);
+  if(!canEdit(block)||position>=block.codes.length){event.preventDefault();return}
+  dragging={source:'GRADE',at:block.at,revision:block.revision,position,code:block.codes[position]};
+  event.dataTransfer.setData(dragType,JSON.stringify(dragging));
+  event.dataTransfer.effectAllowed='move';
+  // Keep the live queue DOM stable while a future item is being dragged.
+  window.catarinaQueueDragging=true;
+ });
+ box.addEventListener('dragover',event=>{
+  if(!Array.from(event.dataTransfer.types||[]).includes(dragType))return;
+  const row=event.target.closest('.planned-code-row[data-plan-row]');
+  for(const highlighted of box.querySelectorAll('.future-grade-drag-target'))highlighted.classList.remove('future-grade-drag-target');
+  const block=row&&blockFor(Number(row.dataset.planRow));
+  if(!dragging||!row||!canEdit(block)||block.at!==dragging.at){event.dataTransfer.dropEffect='none';return}
+  event.preventDefault();event.dataTransfer.dropEffect='move';row.classList.add('future-grade-drag-target');
+ });
+ box.addEventListener('drop',async event=>{
+  if(!Array.from(event.dataTransfer.types||[]).includes(dragType))return;
+  const row=event.target.closest('.planned-code-row[data-plan-row]'),payload=dragging;
+  clearDrag();
+  if(!row||!payload)return;
+  const block=blockFor(Number(row.dataset.planRow)),position=Number(row.dataset.planPosition);
+  if(!canEdit(block)||block.at!==payload.at)return;
+  event.preventDefault();event.stopPropagation();
+  window.lastAudioDropAt=Date.now();
+  try{
+   if(block.revision!==payload.revision||block.codes[payload.position]!==payload.code)throw Error('A GRADE mudou durante o arraste. Atualize e tente novamente.');
+   if(position===payload.position)return;
+   // Reordering is a normal playlist operation. Save the TXT and its backup
+   // without a blocking confirmation or a needless extra click.
+   const updated=[...block.codes];const [code]=updated.splice(payload.position,1);updated.splice(position,0,code);
+   // Each displayed title belongs to a concrete selection. Move that choice
+   // with its TXT reference; the backend persists this date's assignment.
+   const choices=[...block.chosenTrackIds];const [chosen]=choices.splice(payload.position,1);choices.splice(position,0,chosen);
+   await save(block,updated,choices);
+  }catch(error){toast(error.message,true)}
+ });
+ box.addEventListener('dragend',clearDrag);
+ document.addEventListener('click',async event=>{
+  const button=event.target.closest?.('[data-plan-remove-item]');if(!button)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  const [index,position]=button.dataset.planRemoveItem.split(':').map(Number);
+  try{await remove(index,position)}catch(error){toast(error.message,true)}
+ },true);
+ document.addEventListener('keydown',async event=>{
+  if(event.key!=='Delete'||event.repeat||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||currentView!=='studio'||document.querySelector('dialog[open]'))return;
+  if(event.target.closest?.('input,textarea,select,button,[contenteditable]'))return;
+  const info=selectedPlanInfo?.();
+  if(!info||!canEdit(info.block))return;
+  if(!box.contains(event.target)&&event.target!==document.body&&event.target!==document.documentElement)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  try{await remove(info.index,info.position)}catch(error){toast(error.message,true)}
+ },true);
+})();

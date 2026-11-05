@@ -1,0 +1,15 @@
+/* Editor e padrões de vinhetas separados da edição musical. */
+.jingle-settings-v1139{border:1px solid #28836f;border-radius:12px;background:linear-gradient(130deg,#102d31,#10212a);padding:14px;display:grid;gap:9px}
+.jingle-settings-v1139 h3{margin:0;color:#a9efe1}
+.jingle-settings-v1139 p{margin:0;color:#b3d4d5;font-size:13px;line-height:1.5}
+.jingle-settings-v1139 .transition-profile-row{border-top:1px solid #39676b;padding:12px 0}
+.jingle-settings-v1139 .jingle-settings-actions{display:flex;justify-content:flex-start;gap:8px}
+.jingle-settings-v1139 .jingle-settings-actions button{background:#1c5e5b;border-color:#3ea79a;color:#e5fff7}
+.jingle-editor-dialog{max-width:min(720px,96vw)}
+.jingle-editor-dialog .form-stack{gap:12px}
+.jingle-editor-dialog .dialog-head{background:#15393a;border-bottom:1px solid #31665e}
+.jingle-editor-dialog .dialog-head h2{color:#b8efdf}
+.jingle-editor-dialog label{min-width:170px}
+.jingle-editor-dialog .form-row{align-items:end}
+.jingle-editor-dialog #jingleEditorStatus{color:#97e5cb}
+.jingle-editor-dialog #jingleEditorStatus.jingle-error{color:#ffafae}

@@ -1,0 +1,3 @@
+/* A posicao visivel da grade e restaurada por um unico codigo. Impede que
+   o scroll anchoring do Chromium a desloque uma segunda vez apos render. */
+#queue { overflow-anchor:none; }

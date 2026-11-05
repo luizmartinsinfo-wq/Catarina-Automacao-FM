@@ -1,0 +1,94 @@
+/* Catarina FM v1.13.7: editable colors, kept separate from the audio engine.
+   Semantic playback/error status colors are intentionally not overridden. */
+/* One compact gear opens the main settings/navigation dialog. */
+.studio-header-actions #studioMenuToggle { width:43px;min-width:43px;height:39px;padding:4px!important; }
+.studio-header-actions #studioMenuToggle>span:last-child { display:none!important; }
+.appearance-settings .form-stack { gap:14px; }
+.appearance-settings .theme-presets { display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px; }
+.appearance-settings .theme-preset { flex-direction:column;align-items:flex-start;min-width:0;gap:5px;padding:11px;white-space:normal;text-align:left; }
+.appearance-settings .theme-preset[aria-pressed="true"] { outline:2px solid #5de3c0;outline-offset:1px; }
+.appearance-settings .theme-preview { display:flex;gap:4px;width:100%; }
+.appearance-settings .theme-preview i { width:22%;height:13px;border:1px solid #ffffff38;border-radius:4px; }
+.appearance-settings .theme-color-group { border:1px solid #4b626a;border-radius:9px;padding:11px 13px; }
+.appearance-settings .theme-color-group legend { padding:0 6px;font-weight:700; }
+.appearance-settings .theme-color-fields { display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px; }
+.appearance-settings .theme-color-fields label { display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:10px; }
+.appearance-settings input[type="color"] { flex-shrink:0;width:47px;height:32px;padding:2px;cursor:pointer;border:1px solid #819198;border-radius:6px;background:transparent; }
+.appearance-settings .theme-actions { display:flex;gap:8px;flex-wrap:wrap;align-items:center; }
+.appearance-settings .theme-actions input { flex:1 1 140px;min-width:120px; }
+.appearance-settings .theme-actions select { flex:1 1 150px;min-width:140px; }
+
+html.catarina-theme-active body { background:var(--theme-bg)!important;color:var(--theme-text)!important; }
+html.catarina-theme-active .workspace,
+html.catarina-theme-active .studio-canvas { background:var(--theme-bg); }
+html.catarina-theme-active .sidebar,
+html.catarina-theme-active .topbar { background:var(--theme-chrome)!important;border-color:var(--theme-line)!important; }
+html.catarina-theme-active .panel,
+html.catarina-theme-active .module-panel,
+html.catarina-theme-active .settings-hub .settings-hub-nav,
+html.catarina-theme-active .settings-hub .settings-hub-pane { background:var(--theme-panel);border-color:var(--theme-line); }
+html.catarina-theme-active .panel-head,
+html.catarina-theme-active .module-title,
+html.catarina-theme-active .explorer-panel-head { background:var(--theme-header)!important;border-color:var(--theme-line); }
+html.catarina-theme-active .panel h2,
+html.catarina-theme-active .panel h3,
+html.catarina-theme-active .settings-hub h2,
+html.catarina-theme-active .settings-hub h3,
+html.catarina-theme-active .form-stack label { color:var(--theme-text); }
+html.catarina-theme-active .muted,
+html.catarina-theme-active .eyebrow,
+html.catarina-theme-active .table-note { color:var(--theme-muted); }
+html.catarina-theme-active input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+html.catarina-theme-active select,
+html.catarina-theme-active textarea { background:var(--theme-input);color:var(--theme-text);border-color:var(--theme-line); }
+html.catarina-theme-active button:not(.danger):not(.primary):not(.cart):not(.v56-command),
+html.catarina-theme-active a.button { border-color:var(--theme-line); }
+html.catarina-theme-active button.primary { background:var(--theme-accent);border-color:var(--theme-accent);color:var(--theme-on-accent); }
+html.catarina-theme-active .nav.active { background:var(--theme-header);color:var(--theme-accent); }
+html.catarina-theme-active .panel:not(.playout-panel):not(.queue-panel):not(.cart-panel):not(.mixer-panel) .pill { border-color:var(--theme-accent); }
+
+/* Each studio module can use its own accent, independently of the theme. */
+html.catarina-theme-active .studio-canvas .queue-panel { border-color:var(--theme-queue)!important; }
+html.catarina-theme-active .studio-canvas .cart-panel { border-color:var(--theme-carts)!important; }
+html.catarina-theme-active .studio-canvas .mixer-panel { border-color:var(--theme-mixer)!important; }
+html.catarina-theme-active .studio-canvas .explorer-panel,
+html.catarina-theme-active .studio-canvas #explorerStudioMount { border-color:var(--theme-files)!important; }
+html.catarina-theme-active .studio-canvas .queue-panel { background:color-mix(in srgb,var(--theme-queue) 9%,var(--theme-panel))!important; }
+html.catarina-theme-active .studio-canvas .cart-panel { background:color-mix(in srgb,var(--theme-carts) 9%,var(--theme-panel))!important; }
+html.catarina-theme-active .studio-canvas .mixer-panel { background:color-mix(in srgb,var(--theme-mixer) 9%,var(--theme-panel))!important; }
+html.catarina-theme-active .studio-canvas .explorer-panel { background:color-mix(in srgb,var(--theme-files) 9%,var(--theme-panel))!important; }
+html.catarina-theme-active .studio-canvas .queue-panel>.module-title { border-bottom-color:var(--theme-queue)!important;background:color-mix(in srgb,var(--theme-queue) 23%,var(--theme-header))!important; }
+html.catarina-theme-active .studio-canvas .cart-panel>.module-title { border-bottom-color:var(--theme-carts)!important;background:color-mix(in srgb,var(--theme-carts) 23%,var(--theme-header))!important; }
+html.catarina-theme-active .studio-canvas .mixer-panel>.module-title { border-bottom-color:var(--theme-mixer)!important;background:color-mix(in srgb,var(--theme-mixer) 23%,var(--theme-header))!important; }
+
+/* The five transport commands stay distinct. STOP and panic keep safety red. */
+html.catarina-theme-active .queue-panel .queue-transport-v56 .v56-command-play { background:var(--theme-play)!important;border-color:var(--theme-play)!important;color:var(--theme-on-play)!important; }
+html.catarina-theme-active .queue-panel .queue-transport-v56 .v56-command-next { background:var(--theme-next)!important;border-color:var(--theme-next)!important;color:var(--theme-on-next)!important; }
+html.catarina-theme-active .queue-panel .queue-transport-v56 .v56-command-pause { background:var(--theme-pause)!important;border-color:var(--theme-pause)!important;color:var(--theme-on-pause)!important; }
+html.catarina-theme-active .queue-panel .queue-transport-v56 .v56-command-center { background:var(--theme-center)!important;border-color:var(--theme-center)!important;color:var(--theme-on-center)!important; }
+
+.settings-hub { display:flex;flex-direction:column;gap:14px; }
+.settings-hub .settings-hub-nav { display:flex;flex-wrap:wrap;gap:7px;padding:11px;border:1px solid #40575f;border-radius:12px;background:#17242b; }
+.settings-hub .settings-hub-nav button { flex:1 1 auto;min-height:37px;padding:8px 11px;font-size:12px;white-space:normal; }
+.settings-hub .settings-hub-nav button[aria-selected="true"] { background:#227059;color:#eefff8;border-color:#69d6b3;font-weight:750; }
+.settings-hub .settings-hub-pane { display:flex;flex-direction:column;gap:15px;min-width:0; }
+.settings-hub .settings-hub-pane[hidden] { display:none!important; }
+.settings-hub .settings-hub-intro { margin:0;padding:12px 15px;background:#1a3133;border:1px solid #395c5c;border-radius:9px; }
+.settings-hub .settings-hub-intro h2 { font-size:16px;margin:0 0 4px; }
+.settings-hub .settings-hub-intro p { margin:0;font-size:11px;color:#b9d0cc; }
+.settings-hub #folderSettingsSection { margin-top:0; }
+.settings-hub .settings-grid { margin:0; }
+.settings-hub .settings-grid:empty { display:none; }
+.settings-hub .folder-admin-nav { display:flex;gap:6px;flex-wrap:wrap; }
+.settings-hub .folder-admin-nav button { min-height:35px;padding:7px 10px;font-size:11px; }
+.settings-hub .folder-admin-nav button[aria-selected="true"] { background:#207159;border-color:#70d6b8;color:#f3fffa; }
+.settings-hub .folder-admin-pane[hidden] { display:none!important; }
+.settings-hub .folder-admin-explain { color:#9fcdc0;font-size:11px;margin:0; }
+.settings-hub .settings-link-actions { display:flex;gap:8px;flex-wrap:wrap; }
+html.catarina-theme-active[data-catarina-theme="claro"] { color-scheme:light; }
+html.catarina-theme-active .settings-hub .settings-hub-nav button[aria-selected="true"],
+html.catarina-theme-active .settings-hub .folder-admin-nav button[aria-selected="true"] { background:var(--theme-accent);color:var(--theme-on-accent);border-color:var(--theme-accent); }
+html.catarina-theme-active .appearance-settings .theme-preset[aria-pressed="true"] { outline-color:var(--theme-accent); }
+html.catarina-theme-active .settings-hub .settings-hub-intro { background:color-mix(in srgb,var(--theme-accent) 12%,var(--theme-panel));border-color:var(--theme-line); }
+html.catarina-theme-active .settings-hub .settings-hub-intro p { color:var(--theme-muted); }
+@media(max-width:750px){.settings-hub .settings-hub-nav button { flex:1 1 42%; }.settings-hub .settings-grid { display:block; }.settings-hub .settings-grid>.panel { margin:0 0 13px; }}

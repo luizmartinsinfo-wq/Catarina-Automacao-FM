@@ -1,0 +1,5 @@
+.grade-rules-panel .check-row{padding:12px 14px;border:1px solid rgba(139,178,206,.3);border-radius:10px;background:rgba(23,39,56,.22);align-items:flex-start}
+.grade-rules-panel .check-row input{margin-top:4px}
+.grade-rules-panel .check-row span{display:grid;gap:4px}
+.grade-rules-panel .check-row small{font-size:12px;opacity:.8;line-height:1.45}
+.grade-rules-panel .form-stack{gap:13px}

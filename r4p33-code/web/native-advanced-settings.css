@@ -1,0 +1,11 @@
+.native-advanced-settings{margin:18px 0 24px;border:1px solid #485566;background:#151d24}
+.native-advanced-settings>summary{cursor:pointer;color:#b9f3e2;font-weight:700;letter-spacing:.5px;padding:7px 0;list-style-position:inside}
+.native-advanced-settings[open]>summary{margin-bottom:10px}
+.native-advanced-intro{font-size:12px;margin:0 0 14px}
+.native-advanced-channels{display:grid;gap:9px}
+.native-advanced-channel{border:1px solid #354453;border-radius:8px;background:#19242d;padding:10px 12px}
+.native-advanced-channel>summary{cursor:pointer;font-weight:650;color:#dcebe8;padding:4px 0}
+.native-advanced-channel[open]>summary{margin-bottom:10px;color:#66e9c6}
+.native-advanced-description{font-size:12px;margin:0 0 12px}
+.native-advanced-channel>.panel{margin:8px 0;padding:12px;border:1px solid #3a4c59}
+.native-advanced-channel>.native-grade-studio-rehearsal{background:#212932}

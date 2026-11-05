@@ -1,0 +1,36 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+
+const app=fs.readFileSync('web/app.js','utf8');
+const styles=fs.readFileSync('web/safe-shutdown-v60.css','utf8');
+const html=fs.readFileSync('web/index.html','utf8');
+const categories=fs.readFileSync('web/folder-settings.js','utf8');
+assert.match(html,/href="\/safe-shutdown-v60\.css"/);
+assert.match(categories,/jingle:\{crossfade:0,fadeIn:0,fadeOut:0\}/);
+assert.match(styles,/\.sidebar nav \.nav-quit/);
+const sidebar=html.match(/<nav aria-label="Navegação principal">([\s\S]*?)<\/nav>/);
+assert(sidebar,'navegação lateral deve existir');
+const settings=sidebar[1].indexOf('data-view="settings"');
+const quit=sidebar[1].indexOf('id="quit"');
+assert(settings>=0&&quit>settings,'Encerrar deve aparecer após Ajustes na lista');
+assert.equal((html.match(/id="quit"/g)||[]).length,1,'um único botão Encerrar');
+assert.match(sidebar[1],/class="nav nav-quit" id="quit"/,'Encerrar mantém o estilo dos outros botões');
+assert.doesNotMatch(html,/src="\/safe-shutdown-v60\.js"/,'sem realocação tardia do botão');
+
+let confirmUnload;
+const beforeUnload=app.match(/window\.addEventListener\('beforeunload',e=>\{[^\n]+\}\);/);
+assert(beforeUnload,'proteção do X deve estar instalada mesmo sem áudio tocando');
+const context={exitConfirmed:false,window:{addEventListener(event,callback){assert.equal(event,'beforeunload');confirmUnload=callback}}};
+vm.runInNewContext(beforeUnload[0],context);
+const event={prevented:false,preventDefault(){this.prevented=true},returnValue:undefined};
+confirmUnload(event);
+assert.equal(event.prevented,true,'X deve exigir confirmação mesmo com reprodução parada');
+assert.equal(event.returnValue,'');
+context.exitConfirmed=true;
+const approved={prevented:false,preventDefault(){this.prevented=true}};
+confirmUnload(approved);
+assert.equal(approved.prevented,false,'após encerramento confirmado, fechar não deve pedir de novo');
+assert.match(app,/case 'quit':if\(confirm\(/,'botão Encerrar precisa confirmar antes de interromper os áudios');
+console.log('PASS: Encerrar logo após Ajustes, proteção do X e vinhetas secas por padrão.');

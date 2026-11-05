@@ -1,0 +1,84 @@
+/* 0.47.1 — navegação fixa à esquerda; conteúdo real das abas à direita. */
+html body .sidebar{
+ width:min(1280px,calc(100vw - 32px));height:min(900px,calc(100dvh - 28px));
+ max-height:calc(100dvh - 28px);padding:0;gap:0;overflow:hidden;
+ display:flex;flex-direction:column;
+}
+html body .sidebar .studio-menu-heading{
+ position:relative;top:auto;left:auto;right:auto;flex:0 0 auto;
+ padding:14px 20px;background:#192b30;border-bottom:1px solid #466960;
+}
+html body .sidebar .studio-menu-split{
+ display:grid;grid-template-columns:minmax(210px,250px) minmax(0,1fr);
+ min-height:0;flex:1;overflow:hidden;
+}
+html body .sidebar .studio-menu-navpane{
+ min-width:0;min-height:0;overflow:auto;padding:13px 13px 18px;
+ border-right:1px solid #3b625b;background:linear-gradient(#17292e,#111e27);
+ scrollbar-color:#416f66 #17292e;
+}
+html body .sidebar .studio-menu-navpane .brand{margin:1px 0 7px;padding:0 5px}
+html body .sidebar .studio-menu-navpane .brand img{width:35px;height:35px}
+html body .sidebar .studio-menu-navpane .brand span{font-size:23px}
+html body .sidebar .studio-menu-navpane .station{margin:4px 5px 13px;max-width:none}
+html body .sidebar .studio-menu-navpane nav{display:flex;flex-direction:column;gap:6px;overflow:visible}
+html body .sidebar .studio-menu-navpane .nav{
+ display:flex;align-items:center;min-height:46px;padding:9px 10px;
+ font-size:12px;border-radius:8px;flex:0 0 auto;
+}
+html body .sidebar .studio-menu-navpane .nav span{font-size:18px;flex:0 0 23px}
+html body .sidebar .studio-menu-navpane .nav em{margin-left:auto}
+html body .sidebar .studio-menu-navpane .sidebar-layout{margin:16px 0 0}
+html body .sidebar .studio-menu-navpane .sidebar-layout .layout-tools{grid-template-columns:1fr}
+html body .sidebar .studio-menu-navpane .sidebar-bottom{
+ margin-top:16px;padding:11px 2px 0;display:flex;flex-direction:column;align-items:stretch;gap:7px;
+}
+html body .sidebar .studio-menu-navpane .sidebar-bottom>p{display:none}
+html body .sidebar .studio-menu-navpane .studio-menu-status{display:flex;margin-top:8px}
+html body .sidebar .studio-menu-navpane .studio-menu-status .footnote{padding:4px 0}
+html body .sidebar .studio-menu-content{
+ min-width:0;min-height:0;display:flex;flex-direction:column;
+ background:linear-gradient(150deg,#19262c,#111a22);overflow:hidden;
+}
+html body .sidebar .studio-menu-content-top{
+ flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;
+ gap:12px;padding:14px 18px;background:#1e3035;border-bottom:1px solid #34554e;
+}
+html body .sidebar .studio-menu-content-title small{display:block;color:#a2c5b8;font-size:9px;letter-spacing:1.3px;margin-bottom:5px}
+html body .sidebar .studio-menu-content-title h2{font-size:20px;color:#e8fff4;margin:0}
+html body .sidebar .studio-menu-history-actions{display:flex;gap:7px;align-items:center}
+html body .sidebar .studio-menu-history-actions button{font-size:11px;padding:7px 9px}
+html body .sidebar .studio-menu-history-actions button:disabled{opacity:.35}
+html body .sidebar .studio-menu-content-body{
+ flex:1;min-width:0;min-height:0;overflow:auto;padding:16px 18px 26px;
+ scrollbar-color:#4b8073 #15262b;
+}
+html body .sidebar .studio-menu-content-body>.view{min-width:0;width:100%;max-width:100%;margin:0}
+html body .sidebar .studio-menu-content-body .panel{max-width:100%}
+html body .sidebar .studio-menu-content-body .table-scroll{overflow-x:auto}
+html body .sidebar .studio-menu-content-body .form-row,
+html body .sidebar .studio-menu-content-body .routing-grid{min-width:0}
+html body .sidebar .studio-menu-content-body input,
+html body .sidebar .studio-menu-content-body select,
+html body .sidebar .studio-menu-content-body textarea{max-width:100%}
+@media(max-width:850px){
+ html body .sidebar .studio-menu-split{grid-template-columns:minmax(174px,208px) minmax(0,1fr)}
+ html body .sidebar .studio-menu-navpane{padding:10px}
+ html body .sidebar .studio-menu-content-body{padding:10px 12px 22px}
+ html body .sidebar .studio-menu-content-top{padding:10px 12px}
+ html body .sidebar .studio-menu-history-actions{flex-wrap:wrap;justify-content:flex-end}
+}
+@media(max-width:580px){
+ html body .sidebar{width:calc(100vw - 14px);height:calc(100dvh - 16px);max-height:calc(100dvh - 16px)}
+ html body .sidebar .studio-menu-split{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+ html body .sidebar .studio-menu-navpane{overflow-x:auto;overflow-y:hidden;white-space:nowrap;max-height:99px;padding:4px 8px}
+ html body .sidebar .studio-menu-navpane nav{flex-direction:row;min-height:45px;gap:5px}
+ html body .sidebar .studio-menu-navpane .nav{min-height:38px;padding:6px 8px}
+ html body .sidebar .studio-menu-navpane .brand,
+ html body .sidebar .studio-menu-navpane .station,
+ html body .sidebar .studio-menu-navpane .sidebar-layout,
+ html body .sidebar .studio-menu-navpane .sidebar-bottom{display:none}
+ html body .sidebar .studio-menu-content{border-top:1px solid #3b625b}
+ html body .sidebar .studio-menu-heading{padding:10px 12px}
+ html body .sidebar #studioMenuClose{font-size:10px;padding:7px}
+}

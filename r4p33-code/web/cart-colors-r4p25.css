@@ -1,0 +1,33 @@
+/* R4P25: o tom escolhido pelo locutor preenche TODO o cartao de disparo.
+   A borda e os indicadores (TOCANDO / LOOP / GRADE) seguem independentes. */
+#studioButtonsPane #carts .cart-slot > .cart.cart-visual.cart-colored,
+.studio-canvas.layout-custom #studioButtonsPane #carts .cart-slot > .cart.cart-visual.cart-colored {
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--cart-tone) 72%, #223241),
+    color-mix(in srgb, var(--cart-tone) 56%, #101e2c)
+  ) !important;
+  color: #fff;
+}
+
+#studioButtonsPane #carts .cart-slot > .cart.cart-visual.cart-colored:hover,
+.studio-canvas.layout-custom #studioButtonsPane #carts .cart-slot > .cart.cart-visual.cart-colored:hover {
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--cart-tone) 80%, #273847),
+    color-mix(in srgb, var(--cart-tone) 66%, #142536)
+  ) !important;
+}
+
+/* Os nomes devem continuar legiveis inclusive em tons claros. */
+#studioButtonsPane #carts .cart-visual.cart-colored > strong,
+#studioButtonsPane #carts .cart-visual.cart-colored > small,
+#studioButtonsPane #carts .cart-visual.cart-colored .cart-v-time {
+  color: #fff;
+  text-shadow: 0 1px 3px #07121cbb;
+}
+
+#studioButtonsPane #carts .cart-visual.cart-colored .cart-v-wave-base {
+  color: #e5f5ff;
+  opacity: .7;
+}

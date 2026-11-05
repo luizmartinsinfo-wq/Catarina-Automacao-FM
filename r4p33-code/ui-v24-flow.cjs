@@ -1,0 +1,24 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const html=fs.readFileSync('web/index.html','utf8');
+assert.match(html,/id="txtBlockHard"/);
+const elements=new Map();
+function $(id){if(!elements.has(id))elements.set(id,{value:'',checked:false,textContent:'',innerHTML:'',scrollTop:0,clientHeight:650,style:{setProperty(){}},classList:{toggle(){}},dataset:{},showModal(){this.open=true},close(){this.open=false},focus(){},addEventListener(){},querySelector(){return null},querySelectorAll(){return []}});return elements.get(id)}
+const block={source:'GRADE',kind:'musical',at:'2026-10-25T22:30:00-03:00',file:'GRADE.txt',revision:'abc',codes:['M87','HC'],trackIds:['@PASTA:music-folder','@HC'],chosenTrackIds:['song-A',''],hardStart:true};
+const state={tracks:[{id:'song-A',code:'M0001',title:'ARTISTA - Música escolhida',kind:'music'}],queue:[{id:'queued',trackId:'@PASTA:music-folder',selectedTrackId:'song-A',source:'GRADE TXT',blockId:'one',blockName:'Grade musical',scheduledAt:block.at}],played:[],audioFolders:[],speechCommands:[],smartScripts:[],settings:{mapPlanEnabled:false,textPlanEnabled:true}};
+const ctx={state,$,txtPlanWindow:{hours:24,blocks:[block],warnings:[]},document:{addEventListener(){}},engine:{active:null,mode:'stopped'},COMMANDS:{'@HC':{title:'Hora certa',kind:'voice'}},entryTrack:e=>state.tracks.find(t=>t.id===e.selectedTrackId)||{title:'Hora certa',kind:'voice'},codedTitle:t=>t?.title||'Inexistente',trackDuration:()=>180,duration:()=> '03:00',programLoop:()=>false,esc:s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;'),normalizeQueueSelection(){},updateQueueSelectionStatus(){},metadataProbe:null,queueGroupKey:()=> 'block',queueBlockHeading:()=>'<div>Grade musical</div>',entryBlockKind:()=> 'musical',queueSelectionClass:()=>'',queueSelectButton:()=>'',speechQueueNote:()=>'',speechQueueActions:()=>'',requestAnimationFrame:()=>0,cancelAnimationFrame(){},toast(){}};
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync('web/programming.js','utf8'),ctx);
+vm.runInContext('renderProgramQueue()',ctx);
+const listing=$('queue').innerHTML;
+assert.match(listing,/ARTISTA - Música escolhida/);
+assert.doesNotMatch(listing,/PASTA ·/);
+assert.match(listing,/HORA FIXA/);
+assert.match(listing,/ÁUDIO JÁ ESCOLHIDO/);
+vm.runInContext(fs.readFileSync('web/txt-block-editor.js','utf8'),ctx);
+vm.runInContext('openTXTBlockEditor(0)',ctx);
+assert.equal($('txtBlockHard').checked,true);
+assert.match(fs.readFileSync('web/queue-cue.js','utf8'),/en\.selectedTrackId\|\|en\.trackId/);
+console.log('PASS v0.24: real preselected song visible in queue and future block; hard start checkbox and cue selected.');

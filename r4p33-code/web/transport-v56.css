@@ -1,0 +1,46 @@
+/* Catarina Automação FM — compact five-command transport */
+.queue-panel .v56-queue-head{display:flex!important;align-items:center!important;gap:6px;padding:5px 10px!important;flex-wrap:wrap!important;min-height:60px}
+.queue-panel .v56-queue-title{display:none}
+.queue-panel .v56-queue-count{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:29px;color:#8cb0bd;font-weight:800;font-size:8px;letter-spacing:.7px;flex-shrink:0}
+.queue-panel .v56-queue-count .count{margin-left:0;min-width:25px;text-align:center;font-size:12px;padding:1px 4px}
+.queue-panel .queue-transport-v56{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;flex:1 1 500px;min-width:0;order:1}
+.queue-panel .v56-queue-head>.queue-head-actions{order:2;flex:0 0 auto;min-width:0!important;max-width:100%;justify-content:flex-end}
+.queue-panel .v56-queue-head>.v56-queue-count{order:3}
+.queue-panel .queue-transport-v56>.v56-command{position:relative;min-width:0!important;min-height:52px;padding:4px 3px!important;border-radius:8px;display:flex;flex-direction:column;gap:1px;justify-content:center;align-items:center;font-size:9px!important;line-height:1.15;font-weight:800;letter-spacing:.15px;white-space:normal;box-shadow:inset 0 1px #ffffff10,0 3px 8px #0004;transition:filter .12s,background .12s}
+.queue-panel .queue-transport-v56>.v56-command:hover{filter:brightness(1.22)}
+.queue-panel .queue-transport-v56>.v56-command:active{transform:translateY(1px)}
+.queue-panel .queue-transport-v56 .v56-icon{height:27px;width:27px;flex:0 0 27px;display:block}
+.queue-panel .queue-transport-v56 .v56-command-name{text-align:center;max-width:100%;white-space:normal;overflow-wrap:normal}
+.queue-panel .v56-command-play{background:#173a34!important;border:1px solid #389c86!important;color:#73ffda!important}
+.queue-panel .v56-command-next{background:#392d22!important;border:1px solid #a47950!important;color:#ffd18e!important}
+.queue-panel .v56-command-pause{background:#30273d!important;border:1px solid #846ca5!important;color:#dac6ff!important;cursor:grab!important;touch-action:none}
+.queue-panel .queue-transport-v56>#queueQuickPause{background:#513817!important;border:2px solid #f6c259!important;color:#fff0c7!important;box-shadow:0 0 0 2px #f6c25933,0 2px 12px #f8a72c33!important}
+.queue-panel .queue-transport-v56>#queueQuickPause .v56-command-name{font-size:9px!important;font-weight:900!important;letter-spacing:.2px}
+.queue-panel .v56-command-pause:active{cursor:grabbing!important}
+.queue-panel .v56-command-pause .v56-icon{width:29px;height:29px;flex-basis:29px;pointer-events:none}
+.queue-panel .v56-command-center{background:#1e3642!important;border:1px solid #4d8399!important;color:#8de0ff!important}
+.queue-panel .v56-command-stop{background:#3a222c!important;border:1px solid #a55d67!important;color:#ffb5bc!important}
+.v56-icons-only .queue-panel .v56-command-name{display:none!important}
+.queue-panel .program-hold{animation:catarinaPauseHoldPulse 1.3s ease-in-out infinite}
+.queue-panel .queue-item[data-track="@PAUSA"].next-highlight{animation:catarinaPauseHoldPulse 1.3s ease-in-out infinite}
+@keyframes catarinaPauseHoldPulse{50%{border-color:#ffe699;box-shadow:0 0 15px #f4b74f77}}
+@media(prefers-reduced-motion:reduce){.queue-panel .program-hold,.queue-panel .queue-item[data-track="@PAUSA"].next-highlight{animation:none}}
+.v56-icons-only .queue-panel .queue-transport-v56>.v56-command{width:100%;max-width:94px;min-height:46px;aspect-ratio:auto;justify-self:center}
+.v56-icons-only .queue-panel .queue-transport-v56 .v56-icon{width:30px;height:30px;flex-basis:30px}
+.v56-icons-only .queue-panel .v56-command-pause .v56-icon{width:31px;height:31px;flex-basis:31px}
+.queue-tools-menu .v56-auto-switch{margin:3px 0 5px!important;padding:10px;border:1px solid #376c67;border-radius:7px;background:#16342f;color:#c3f7e8;justify-content:flex-start!important;gap:8px!important;font-size:11px!important}
+.queue-tools-menu .v56-auto-switch .v56-icon{width:22px;height:22px;flex:0 0 22px;color:#70e8c4}
+.queue-tools-menu .v56-auto-switch input{order:2;margin-left:auto}
+.playout-panel .v56-transport-empty{display:none!important}
+.playout-panel .player-controls-row:has(>.v56-transport-empty){padding-bottom:3px}
+.explorer-panel .explorer-tools>.explorer-nav-buttons{gap:5px;flex-wrap:nowrap}
+.explorer-panel .explorer-nav-buttons button.v56-nav-button{min-width:37px!important;width:37px!important;height:39px!important;min-height:39px!important;flex:0 0 37px!important;padding:5px!important;border-radius:8px;background:#203645;border-color:#43657b;color:#b1e9ff}
+.explorer-panel .explorer-nav-buttons button.v56-nav-button:hover{background:#30546c;color:white;border-color:#81bee0}
+.explorer-panel .explorer-nav-buttons button.v56-nav-button:disabled{opacity:.35}
+.explorer-panel .v56-nav-button .v56-icon{width:25px;height:25px;display:block}
+.v56-appearance-setting{padding:14px 16px;margin:8px 0 18px;background:#152832;border:1px solid #3a5765;border-radius:10px;display:flex;flex-direction:column;gap:10px}
+.v56-appearance-setting h3{font-size:13px;margin:0;color:#b9efdf}
+.v56-appearance-setting .check-row{color:#d9ece8;font-size:12px}
+.v56-appearance-setting>small{font-size:10px;color:#9fb7c2;line-height:1.5}
+@container radio-module (max-width:580px){.studio-canvas.layout-custom .queue-panel .queue-transport-v56{flex-basis:100%;order:0;gap:3px}.studio-canvas.layout-custom .queue-panel .v56-queue-head>.queue-head-actions{order:1}.studio-canvas.layout-custom .queue-panel .queue-transport-v56>.v56-command{min-height:48px;font-size:8px!important}.studio-canvas.layout-custom .queue-panel .queue-transport-v56 .v56-icon{height:25px;width:25px;flex-basis:25px}}
+@media(max-width:680px){.queue-panel .queue-transport-v56{flex-basis:100%;gap:3px}.queue-panel .queue-transport-v56>.v56-command{font-size:8px!important;min-height:48px}.queue-panel .queue-transport-v56 .v56-icon{height:26px;width:26px;flex-basis:26px}.explorer-panel .explorer-nav-buttons button.v56-nav-button{width:33px!important;min-width:33px!important;flex-basis:33px!important;height:36px!important;min-height:36px!important}}

@@ -1,0 +1,19 @@
+/* Focused real-WAV test: node ui-v11-runner.cjs /path/to/linux-test-binary */
+const {chromium}=require('playwright'),{spawn}=require('child_process');
+const fs=require('fs'),os=require('os'),path=require('path'),assert=require('assert');
+async function run(){
+ const profile=fs.mkdtempSync(path.join(os.tmpdir(),'catarina-v11-')),proc=spawn(process.argv[2],['--no-browser','--port','18793','--data',profile]);let browser,stdout='';proc.stdout.on('data',d=>stdout+=d);
+ try{
+  const address=await new Promise((resolve,reject)=>{const timer=setInterval(()=>{const m=stdout.match(/http:\/\/127[^\s]+/);if(m){clearInterval(timer);resolve(m[0])}},30);setTimeout(()=>{clearInterval(timer);reject(new Error('startup timeout'))},10000).unref()});
+  browser=await chromium.launch({headless:true,executablePath:process.env.CATARINA_CHROME||undefined,args:['--no-sandbox','--autoplay-policy=no-user-gesture-required']});const context=await browser.newContext({viewport:{width:1680,height:1100}});let pageErrors=[];
+  await context.addInitScript(()=>{const outputs=['official','buttons','cue'].map(device=>({deviceId:'test-'+device,kind:'audiooutput',label:device,groupId:device}));Object.defineProperty(navigator.mediaDevices,'enumerateDevices',{value:async()=>outputs,configurable:true});HTMLMediaElement.prototype.setSinkId=async function(id){Object.defineProperty(this,'sinkId',{value:id,configurable:true})}});
+  await context.route('**/api/weather',route=>route.fulfill({contentType:'application/json',body:JSON.stringify({city:'São João do Sul · SC',source:'Open-Meteo',status:'unavailable'})}));
+  const page=await context.newPage();page.on('pageerror',e=>pageErrors.push(e.message));await page.goto(address);await page.waitForFunction(()=>state&&leaseReady);await page.evaluate(async()=>{await change('demo',{});await change('queue',{action:'clear'});await change('settings',{...state.settings,officialDevice:'test-official',buttonsDevice:'test-buttons',cueDevice:'test-cue'})});
+  const filesRoot=path.join(profile,'Pastas da radio');fs.mkdirSync(path.join(filesRoot,'Musicas','Raizes'),{recursive:true});const music=await page.evaluate(()=>state.tracks.filter(t=>t.kind==='music').map(t=>t.path));fs.copyFileSync(music[0],path.join(filesRoot,'Musicas','Faixa 1.wav'));fs.copyFileSync(music[1],path.join(filesRoot,'Musicas','Faixa 2.wav'));fs.copyFileSync(music[0],path.join(filesRoot,'Musicas','Raizes','Nova raiz.wav'));
+  const shortPath=path.join(profile,'Trilha curta.wav'),source=fs.readFileSync(music[0]),short=Buffer.from(source.subarray(0,44+24000*2));short.writeUInt32LE(short.length-8,4);short.writeUInt32LE(short.length-44,40);fs.writeFileSync(shortPath,short);await page.evaluate(p=>api('files/add',{paths:[p],kind:'bed',enqueue:false}),shortPath);
+  const result=await require('./ui-v11.cjs')({page,filesRoot});const second=await context.newPage();await second.goto(address);await second.waitForFunction(()=>state&&state.programTemplates.length===3);assert.equal(await second.evaluate(id=>state.programTemplates.find(p=>p.id===id).trackIds.length,result.modelID),3);assert.equal(await second.evaluate(id=>track(id).stamp.at,result.musicID),.4);assert.equal(pageErrors.length,0,JSON.stringify(pageErrors));
+  if(process.env.CATARINA_SCREENSHOT){await page.locator('.nav[data-view="schedules"]').click();await page.screenshot({path:process.env.CATARINA_SCREENSHOT.replace('estudio','grade'),fullPage:true})}
+  console.log('PASS v0.11 focused: random folder including nested files, reusable patterns and reorder, immutable future day, TXT codes, live queue, timed stamp gain/cuts/pause/advance/error/cancellation, single stamp on looping bed, persistence and unchanged originals.');
+ }finally{if(browser)await browser.close();proc.kill();fs.rmSync(profile,{recursive:true,force:true})}
+}
+run().catch(e=>{console.error(e);process.exitCode=1});

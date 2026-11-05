@@ -1,0 +1,15 @@
+/* Colored carts retain contrast on stage screens and do not change their size. */
+#carts .cart.cart-colored{background:color-mix(in srgb,var(--cart-tone) 27%,#1c252c);border-color:color-mix(in srgb,var(--cart-tone) 52%,#40505b);color:#f7fafc}
+#carts .cart.cart-colored:hover{background:color-mix(in srgb,var(--cart-tone) 37%,#1c252c)}
+#carts .cart.cart-colored.cart-playing{box-shadow:inset 0 0 0 1px #bdffe4,0 0 0 2px color-mix(in srgb,var(--cart-tone) 55%,transparent)}
+#carts .cart-slot{position:relative}
+#carts .cart .cart-next-indicator{font-size:11px;line-height:1;letter-spacing:0;display:inline-block;align-self:flex-end;border:1px solid #ffffff4d;border-radius:5px;padding:3px 5px;color:#fff;background:#07121b70;position:absolute;bottom:32px;right:8px;pointer-events:none;white-space:nowrap}
+#cartEditDialog .cart-personalization{display:grid;gap:10px;padding:12px;border:1px solid #42606a;border-radius:9px;background:#162831}
+#cartEditDialog .cart-personalization h3{margin:0;color:#b8e0e9;font-size:14px}
+#cartEditDialog .cart-personalization label:not(.check-row){display:grid;gap:5px}
+#cartEditDialog .cart-personalization input[type=color]{width:70px;height:36px;border-radius:6px;padding:3px;cursor:pointer}
+#cartEditDialog .cart-personalization small{color:#9ab3bd;font-size:11px}
+#cartEditDialog .cart-personalization #cartNextHint{color:#a4e0d4}
+#cartEditDialog .cart-output-options{border-top:1px solid #3b5863;padding-top:12px;display:grid;gap:9px}
+#cartEditDialog .cart-output-options select{width:100%;min-width:0}
+#cartEditDialog .cart-output-options button{font-size:11px;padding:7px 11px}

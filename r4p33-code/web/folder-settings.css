@@ -1,0 +1,27 @@
+.transition-settings { margin: 2px 0 18px; }
+.transition-settings h3 { margin-bottom: 7px; }
+.transition-settings .muted { font-size: 11px; }
+.transition-profile-head,.transition-profile-row { display: grid; grid-template-columns:minmax(110px,1.6fr) repeat(3,minmax(74px,1fr)); align-items:center; column-gap:10px; }
+.transition-profile-head { padding:9px 0; font-size:9px; color:#9eb6bd; font-weight:800; }
+.transition-profile-row { border-top:1px solid #35434a; padding:10px 0; }
+.transition-profile-row strong { font-size:12px; color:#dfede8; }
+.transition-profile-row label { min-width:0; }
+.transition-profile-row label span { display:none; }
+.transition-profile-row input { width:100%; min-width:0; padding:9px 5px; }
+#settingsForm [hidden] { display:none!important; }
+.folder-settings-section { margin-top:22px; display:grid; grid-template-columns:1fr; gap:18px; }
+.folder-settings-section .folders-panel { width:100%; }
+.studio-folder-settings>.form-stack { padding:0 22px 22px; }
+.media-default-paths>.form-stack { padding:0 22px 20px; }
+.media-default-paths input[readonly] { color:#a9f0d7;cursor:text; }
+.media-default-paths>.form-stack>.inline { flex-wrap:wrap; }
+.media-default-paths>.form-stack>small { color:#a4b8bf;font-size:10px;line-height:1.5; }
+.studio-folder-list { display:flex; flex-direction:column; gap:9px; }
+.studio-folder-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:11px 12px; background:#1c2830; border:1px solid #39454f; border-radius:8px; }
+.studio-folder-row strong { display:block; }
+.studio-folder-row small { display:block; font-size:10px; overflow-wrap:anywhere; }
+.studio-folder-row .inline { flex-shrink:0; }
+.studio-folder-row button { padding:6px 8px; font-size:11px; }
+#explorerPin,#explorerFolderCode { display:none!important; }
+@media (max-width:1100px) { .transition-profile-head,.transition-profile-row { grid-template-columns:minmax(95px,1.3fr) repeat(3,minmax(65px,1fr)); gap:5px; } .transition-profile-head { font-size:8px; } .studio-folder-row { flex-wrap:wrap; } }
+@media (max-width:620px) { .transition-profile-head { display:none; } .transition-profile-row { grid-template-columns:repeat(3,minmax(75px,1fr)); row-gap:7px; } .transition-profile-row strong { grid-column:1/-1; } .transition-profile-row label span { display:block; font-size:9px; color:#b6c3c8; } }

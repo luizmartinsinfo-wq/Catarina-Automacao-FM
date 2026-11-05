@@ -1,0 +1,29 @@
+/* R4P6: transparent station branding, visible only in the studio header. */
+.studio-header-actions .studio-radio-logo {
+ width:clamp(74px,8vw,138px);
+ height:72px;
+ flex:0 0 auto;
+ object-fit:contain;
+ object-position:center;
+ background:transparent;
+ border:0;
+ pointer-events:none;
+ user-select:none;
+}
+.studio-header-actions .studio-radio-logo[hidden],
+.studio-logo-settings-preview img[hidden],
+.studio-logo-settings-preview span[hidden],
+body:not([data-view="studio"]) .studio-radio-logo {display:none!important}
+.studio-header-actions:has(.studio-radio-logo:not([hidden])){gap:9px}
+.studio-header-actions:has(.studio-radio-logo:not([hidden])) .studio-header-titles{min-width:100px}
+.studio-logo-settings .studio-logo-settings-body{padding:0 22px 20px;display:grid;gap:12px}
+.studio-logo-settings .studio-logo-settings-body p{margin:0;color:var(--muted);font-size:12px}
+.studio-logo-settings-preview{min-height:112px;width:min(100%,340px);padding:12px;border:1px dashed #59867d;border-radius:10px;background:#192a30;display:flex;align-items:center;justify-content:center}
+.studio-logo-settings-preview img{width:100%;max-width:290px;max-height:110px;object-fit:contain;background:transparent}
+.studio-logo-settings-preview span{color:#a2bdb8;font-size:12px}
+.studio-logo-file-label{font-size:12px;font-weight:650}
+.studio-logo-settings input[type=file]{width:min(100%,470px);padding:10px;border:1px solid #4f7774;border-radius:8px;background:#13252b;color:#d9f4ef}
+.studio-logo-settings-actions{flex-wrap:wrap;gap:9px}
+.studio-logo-settings-actions button{min-height:34px}
+@media(max-width:1380px){.studio-header-actions .studio-radio-logo{width:70px;height:58px}.studio-header-actions:has(.studio-radio-logo:not([hidden])){gap:6px}}
+@media(max-width:750px){.studio-header-actions .studio-radio-logo{width:55px;height:48px}.studio-header-actions:has(.studio-radio-logo:not([hidden])) .studio-header-titles{min-width:85px}}

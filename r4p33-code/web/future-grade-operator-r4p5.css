@@ -1,0 +1,5 @@
+.queue-list .planned-code-row[draggable="true"]{cursor:grab;user-select:none}
+.queue-list .planned-code-row[draggable="true"]:active{cursor:grabbing}
+.queue-list .planned-code-row.future-grade-drag-target{outline:2px solid #40e5c3;outline-offset:-2px;background:#207a7560}
+.queue-list .planned-code-row .planned-row-remove{color:#ffd7d7;border-color:#a54753;min-width:23px;padding:2px 5px}
+.queue-list .planned-code-row .planned-row-remove:hover{background:#7b2c39}

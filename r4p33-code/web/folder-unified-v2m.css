@@ -1,0 +1,31 @@
+/* LAB 2M: one intentional manual registry replaces five competing panels. */
+#folderSettingsSection>.folder-admin-nav,#folderSettingsSection>.folder-admin-explain,
+#folderSettingsSection>.folder-admin-pane {display:none!important}
+#folderUnifiedV2M {display:grid;gap:13px;min-width:0}
+.folder-unified-head {padding:14px 17px;border-radius:9px;background:#19414b;border:1px solid #407a80}
+.folder-unified-head strong {display:block;font-size:16px;color:#c9fff2}
+.folder-unified-head small {display:block;margin-top:5px;line-height:1.5;color:#c9dce4}
+.folder-unified-root {display:flex;align-items:end;gap:10px;padding:13px;border:1px solid #416977;border-radius:9px;background:#142c38}
+.folder-unified-root label {flex:1;min-width:0}
+.folder-unified-root input {width:100%;min-width:0}
+.folder-unified-root button {min-height:39px}
+#unifiedFolderForm {padding:15px;border:1px solid #355a70;border-radius:9px;background:#172b3c;gap:12px}
+#unifiedFolderForm h3,.folder-unified-registry h3 {margin:0;color:#c1f4e6;font-size:14px}
+#unifiedFolderForm label small {font-weight:400;color:#abc1ce}
+.folder-unified-checks {display:flex;gap:20px;flex-wrap:wrap}
+.folder-unified-registry {display:grid;gap:8px}
+.folder-unified-registry h3 span {color:#84b1be;font-size:12px}
+#unifiedFolderList {display:grid;gap:5px}
+.folder-unified-item {display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:6px;border:1px solid #385a68;background:#1c3040;min-width:0}
+.folder-unified-item-main {min-width:0;flex:1;display:grid;gap:2px}
+.folder-unified-item-main strong {font-size:12px;color:#ecfffb}
+.folder-unified-item-main small {font-size:10px;color:#b2c9d1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.folder-unified-code {font-size:10px;font-weight:800;flex:0 0 auto;padding:4px 6px;border-radius:4px;background:#27564c;color:#d3ffe8}
+.folder-unified-buttons {display:flex;gap:4px;flex-wrap:wrap}
+.folder-unified-buttons button {font-size:10px;padding:5px 7px}
+.folder-unified-empty {display:grid;gap:5px;padding:22px;border:1px dashed #547b87;border-radius:8px;text-align:center;color:#a9c5d1}
+.folder-unified-extra {border:1px solid #3a5c6c;border-radius:8px;background:#172d3b;padding:10px}
+.folder-unified-extra>summary {cursor:pointer;color:#c2e8f0;font-size:12px;font-weight:800}
+.folder-unified-extra>article {margin-top:11px}
+@media(max-width:900px){.folder-unified-item {align-items:start;flex-wrap:wrap}.folder-unified-buttons {width:100%}}
+@media(max-width:570px){.folder-unified-root {flex-wrap:wrap}.folder-unified-root label,.folder-unified-root button {width:100%}.folder-unified-code {order:2}}

@@ -1,0 +1,14 @@
+/* One unified badge for TOCANDO + LOOP / GRADE / next-button arrow. */
+#studioButtonsPane #carts .cart-visual.cart-playing .cart-loop-led,
+#studioButtonsPane #carts .cart-visual.cart-playing .cart-next-indicator {
+ visibility:hidden!important;
+}
+#studioButtonsPane #carts .cart-visual.cart-playing:is(.cart-loop-on,.cart-next-on) .cart-v-status {
+ background:linear-gradient(90deg,#126653 0%,#2e356b 100%)!important;
+ color:#f0fff9!important;border-color:#91daff!important;
+ white-space:nowrap;font-size:8px!important;
+ max-width:calc(100% - 54px);overflow:hidden;text-overflow:ellipsis;
+}
+#studioButtonsPane #carts .cart-visual:is(.cart-loop-on,.cart-next-on)>small>span:last-child {
+ visibility:hidden;
+}

@@ -1,0 +1,20 @@
+/* Keep the continuous forecast readable in the compact studio layout. */
+.studio-canvas .queue-panel .queue-list .planned-block-head .queue-info .planned-total {
+ display:block!important;margin:2px 0 0!important;
+ font-size:10px!important;line-height:1.3!important;color:#ffdd91!important;
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+ font-variant-numeric:tabular-nums;
+}
+.studio-canvas .queue-panel .queue-list .planned-code-row .queue-info .planned-item-time {
+ display:block!important;margin-top:2px!important;
+ font-size:10px!important;line-height:1.3!important;
+ color:#9ee7dd!important;white-space:nowrap;
+ overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;
+}
+.studio-canvas .queue-panel .queue-list .planned-code-row.planned-code-discarded .planned-item-time,
+.studio-canvas .queue-panel .queue-list .planned-block.operator-plan-disabled .planned-item-time {
+ color:#a9aeb8!important;
+}
+.studio-canvas .queue-panel .queue-list .planned-heading {
+ font-variant-numeric:tabular-nums;
+}

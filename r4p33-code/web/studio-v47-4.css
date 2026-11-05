@@ -1,0 +1,18 @@
+/* 0.47.4: apenas elevar os decks e corrigir a regressao no painel personalizado.
+   Nao alterar largura, altura, padding nem o posicionamento dos transportes. */
+.studio-canvas.layout-custom .playout-panel>.module-body{
+ grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);
+ grid-template-areas:"now decks" "seek seek" "controls controls" "stamp stamp";
+}
+/* Um pequeno encaixe sobre a borda superior: somente os cartoes se movem. */
+.studio-canvas>.playout-panel{overflow:visible}
+@media(min-width:721px){
+ .studio-canvas:not(.layout-custom)>.playout-panel .decks{
+  top:-12px;inset:-12px auto auto 34.5%;
+ }
+}
+@container radio-module (min-width:651px){
+ .studio-canvas.layout-custom .playout-panel .decks{
+  top:-12px;inset:-12px auto auto 34.5%;
+ }
+}

@@ -1,0 +1,103 @@
+/* v1.13.8 (em preparacao): mais audios visiveis na grade, sem ocultar
+   titulo, duracao, CUE, informacoes do TXT ou a barra de progresso. */
+
+/* Todas as linhas da grade ficam menos altas. Titulos longos continuam
+   podendo quebrar linha e os botoes mantem area de clique utilizavel. */
+.studio-canvas .queue-panel .queue-list {
+  padding-left:6px;
+  padding-right:6px;
+}
+.studio-canvas .queue-panel .queue-list .queue-item {
+  min-height:45px;
+  padding:5px 6px;
+  gap:5px;
+}
+.studio-canvas .queue-panel .queue-list .queue-item.next-highlight {
+  min-height:52px;
+  margin:2px 0;
+  padding:6px 7px;
+}
+.studio-canvas .queue-panel .queue-list .queue-item .queue-info strong,
+.studio-canvas .queue-panel .queue-list .planned-code-row .queue-info strong {
+  line-height:1.2;
+}
+.studio-canvas .queue-panel .queue-list .queue-info small,
+.studio-canvas .queue-panel .queue-list .queue-eta,
+.studio-canvas .queue-panel .queue-list .planned-item-time {
+  line-height:1.2!important;
+}
+.studio-canvas .queue-panel .queue-list .queue-block-heading {
+  padding:5px 8px;
+  margin-top:3px;
+  gap:3px 7px;
+  line-height:1.25;
+}
+.studio-canvas .queue-panel .queue-list .planned-code-row,
+.studio-canvas .queue-panel .queue-list .planned-item {
+  min-height:43px;
+  padding-top:5px;
+  padding-bottom:5px;
+}
+.studio-canvas .queue-panel .queue-list .played-item {
+  padding:6px 7px;
+}
+
+/* TOCANDO AGORA usa um pouco mais de altura para o selo e a barra
+   arrastavel; ela permanece totalmente acessivel quando liberada. */
+.studio-canvas .queue-panel .queue-list .current-program-item {
+  min-height:64px;
+  margin:3px 0;
+  padding:7px 8px;
+  gap:6px;
+}
+.studio-canvas .queue-panel .queue-list .current-program-item:has(.catarina-current-progress) {
+  padding-bottom:19px!important;
+}
+.studio-canvas .queue-panel .current-program-item .on-air-label {
+  margin-bottom:3px;
+  padding:2px 6px;
+  font-size:10px;
+  line-height:1.2;
+}
+.studio-canvas .queue-panel .queue-list .catarina-current-progress {
+  bottom:5px;
+  left:8px;
+  right:8px;
+  height:8px;
+}
+
+/* Sem reduzir demasiado os alvos de clique no estudio. */
+.studio-canvas .queue-panel .queue-list .queue-actions .mini,
+.studio-canvas .queue-panel .queue-list .queue-cue-button {
+  min-height:25px;
+}
+
+/* Retira a borda/faixa de respiro abaixo do grafico e aproxima os tempos,
+   sem esconder o canvas, os decks, a movimentacao dos modulos ou o SEEK. */
+.studio-canvas .playout-panel {
+  padding-bottom:0!important;
+}
+.studio-canvas .playout-panel .now-block {
+  padding-bottom:3px!important;
+}
+.studio-canvas .playout-panel .seek {
+  padding-bottom:0!important;
+}
+.studio-canvas .playout-panel .seek .time-row {
+  margin:0;
+  padding-top:0;
+  line-height:1.1;
+}
+.studio-canvas .playout-panel .player-controls-row {
+  padding-bottom:2px!important;
+  margin-bottom:0;
+}
+
+/* Na tela estreita, itens podem crescer para acomodar nomes longos. */
+@container radio-module (max-width:460px) {
+  .studio-canvas.layout-custom .queue-panel .queue-list .queue-item,
+  .studio-canvas.layout-custom .queue-panel .queue-list .queue-item.next-highlight {
+    height:auto;
+    min-height:48px;
+  }
+}

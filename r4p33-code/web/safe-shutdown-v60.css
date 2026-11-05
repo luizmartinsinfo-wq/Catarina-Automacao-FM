@@ -1,0 +1,7 @@
+/* Botão de saída acessível na navegação lateral, imediatamente após Ajustes. */
+.sidebar nav .nav-quit{width:100%;color:#e5b8b2;border:1px solid #65423f;background:#302323;text-align:left}
+.sidebar nav .nav-quit:hover{background:#51302e;border-color:#bd736c;color:#ffe8e5}
+.sidebar nav .nav-quit:focus-visible{outline:2px solid #ffc1a7;outline-offset:3px}
+.sidebar nav .nav-restart{color:#c6ffec;border:1px solid #3c8872;background:#1d453d;text-align:left}
+.sidebar nav .nav-restart:hover{background:#276c59;border-color:#65dcb7;color:#f2fff9}
+.sidebar nav .nav-restart:focus-visible{outline:2px solid #9affe0;outline-offset:3px}
