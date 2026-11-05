@@ -91,10 +91,12 @@
   }
  }
  hourSelect.addEventListener('change',()=>jumpToHour(hourSelect.value));
- // Navegar manualmente deve continuar onde o operador parou ate usar T/AGORA.
+ // Rolagem comum não é consulta de calendário. O operador pode escolher
+ // retorno em 3–30 s ou "Só na troca"; somente DESATIVADO fixa a posição.
+ // A busca explícita por horário acima continua protegida até T/Voltar.
  for(const type of ['wheel','touchstart'])list.addEventListener(type,()=>{
-  if(typeof queueCalendarInspecting!=='undefined')queueCalendarInspecting=true;
   if(typeof browsePlayed!=='undefined')browsePlayed=true;
+  if(typeof queueAutoCenterArmed!=='undefined')queueAutoCenterArmed=typeof queueCenterDelay==='function'&&queueCenterDelay()>0;
   if(typeof queueLastUserBrowse!=='undefined')queueLastUserBrowse=Date.now();
  },{passive:true});
  nowButton.addEventListener('click',restoreNow);
