@@ -190,8 +190,8 @@ func (a *App) editTXTPlanBlock(w http.ResponseWriter, r *http.Request) {
 		choiceState.PlanChoicePins[key] = pin
 	}
 	a.store.mu.Unlock()
-	if q.ChosenTrackIDs != nil && q.Source != "GRADE" {
-		fail(w, errors.New("a fixação de músicas está disponível apenas na GRADE"), 400)
+	if q.ChosenTrackIDs != nil && q.Source != "GRADE" && q.Source != "MAPA" {
+		fail(w, errors.New("a fixação dos áudios está disponível apenas na GRADE ou MAPA"), 400)
 		return
 	}
 	var path string

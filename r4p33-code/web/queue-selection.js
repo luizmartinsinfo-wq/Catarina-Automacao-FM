@@ -19,7 +19,7 @@ function selectedPlanInfo(){
 }
 function normalizeQueueSelection(){if(selectedQueueID&&!selectedEntry()){selectedQueueID='';queueSelectionEpoch++}if(selectedPlanAnchor&&!selectedPlanInfo()){selectedPlanAnchor=null;queueSelectionEpoch++}}
 function queueSelectionClass(id){return selectedQueueID===id?' queue-selected':''}
-function queueSelectButton(id){return `<button type="button" class="mini queue-select" data-select-entry="${esc(id)}" aria-pressed="${selectedQueueID===id}" aria-label="Selecionar local de inserção" title="Selecionar: inserir os próximos arquivos após este item">${selectedQueueID===id?'●':'○'}</button>`}
+function queueSelectButton(id){return ''} // A linha inteira é selecionável; não exibir bolinhas extras.
 // Selecting a line must never reconstruct the entire scrolling grade. The
 // old renderQueue() call detached every row and could visibly jump while a
 // track was playing or while the operator was selecting an insertion point.

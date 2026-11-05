@@ -1,17 +1,17 @@
 'use strict';
-// Edit future GRADE rows directly (drag and Delete), using the same guarded
-// TXT writer/automatic backup as the full block editor. MAPA remains read-only.
+// Edit future GRADE and MAPA rows directly (drag, move and Delete).
+// TXT write is guarded by revision and creates an automatic backup.
 (()=>{
  const box=document.getElementById('queue');if(!box)return;
  const dragType='application/x-catarina-future-grade';
  let dragging=null,busy=false;
  const blockFor=index=>txtPlanWindow?.blocks?.[index];
- const canEdit=block=>block?.source==='GRADE'&&!block.disabled&&!block.removed&&Date.parse(block.at)>Date.now();
+ const canEdit=block=>['GRADE','MAPA'].includes(block?.source)&&!block.disabled&&!block.removed&&Date.parse(block.at)>Date.now();
  const isSharedFile=block=>!/^\d{2}-\d{2}-\d{4}\.txt$/i.test(String(block?.file||'').split(/[\\/]/).at(-1));
  async function confirmChange(block,verb){
   const name=new Date(block.at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
   const shared=isSharedFile(block)?' ATENÇÃO: este TXT é compartilhado e a mudança valerá para os demais dias que usam o mesmo arquivo.':'';
-  return appConfirm(verb+' na GRADE das '+name+'? O TXT será atualizado, com backup automático.'+shared,{title:'Editar programação',confirmLabel:'Confirmar alteração'});
+  return appConfirm(verb+' no '+block.source+' das '+name+'? O TXT será atualizado, com backup automático.'+shared,{title:'Editar programação',confirmLabel:'Confirmar alteração'});
  }
  async function save(block,updated,chosenTrackIds){
   if(busy)throw Error('Aguarde a edição anterior terminar.');
@@ -19,21 +19,33 @@
   if(!block.revision||!Array.isArray(block.codes)||!Array.isArray(updated)||updated.length>250)throw Error('Atualize a GRADE antes de editar este horário.');
   busy=true;
   try{
-   await api('plan-block/edit',{source:'GRADE',at:block.at,revision:block.revision,codes:updated,hardStart:!!block.hardStart,...(chosenTrackIds?{chosenTrackIds}:{})});
-   if(selectedPlanAnchor?.source==='GRADE'&&selectedPlanAnchor.at===block.at){selectedPlanAnchor=null;selectedQueueID=''}
+   await api('plan-block/edit',{source:block.source,at:block.at,revision:block.revision,codes:updated,hardStart:!!block.hardStart,...(chosenTrackIds?{chosenTrackIds}:{})});
+   if(selectedPlanAnchor?.source===block.source&&selectedPlanAnchor.at===block.at){selectedPlanAnchor=null;selectedQueueID=''}
    await refreshPlanWindow();
    await refreshTextPlan();
-   toast('GRADE futura atualizada. TXT salvo com backup.');
+   toast(block.source+' futuro atualizado. TXT salvo com backup.');
   }finally{busy=false}
  }
  async function remove(index,position){
   const block=blockFor(index);
-  if(!canEdit(block))throw Error('A remoção direta está disponível apenas nos próximos horários da GRADE.');
+  if(!canEdit(block))throw Error('A remoção direta está disponível apenas em horários futuros da GRADE ou do MAPA.');
   if(position<0||position>=block.codes.length)throw Error('O áudio mudou de posição. Atualize a grade.');
   const code=block.codes[position];
   if(!await confirmChange(block,'Remover “'+code+'”'))return;
   const updated=[...block.codes];updated.splice(position,1);
-  await save(block,updated);
+  const choices=[...(block.chosenTrackIds||[])];choices.splice(position,1);
+  await save(block,updated,choices);
+ }
+ async function move(index,position,direction){
+  const block=blockFor(index);
+  if(!canEdit(block))throw Error('A movimentação está disponível apenas nos próximos horários da GRADE ou MAPA.');
+  const target=position+direction;
+  if(position<0||target<0||position>=block.codes.length||target>=block.codes.length)return;
+  const updated=[...block.codes];
+  [updated[position],updated[target]]=[updated[target],updated[position]];
+  const choices=[...(block.chosenTrackIds||[])];
+  [choices[position],choices[target]]=[choices[target],choices[position]];
+  await save(block,updated,choices);
  }
  function clearDrag(){dragging=null;for(const row of box.querySelectorAll('.future-grade-drag-target'))row.classList.remove('future-grade-drag-target')}
  box.addEventListener('dragstart',event=>{
@@ -42,7 +54,7 @@
   if(!row)return;
   const index=Number(row.dataset.planRow),position=Number(row.dataset.planPosition),block=blockFor(index);
   if(!canEdit(block)||position>=block.codes.length){event.preventDefault();return}
-  dragging={source:'GRADE',at:block.at,revision:block.revision,position,code:block.codes[position]};
+  dragging={source:block.source,at:block.at,revision:block.revision,position,code:block.codes[position]};
   event.dataTransfer.setData(dragType,JSON.stringify(dragging));
   event.dataTransfer.effectAllowed='move';
   // Keep the live queue DOM stable while a future item is being dragged.
@@ -53,7 +65,7 @@
   const row=event.target.closest('.planned-code-row[data-plan-row]');
   for(const highlighted of box.querySelectorAll('.future-grade-drag-target'))highlighted.classList.remove('future-grade-drag-target');
   const block=row&&blockFor(Number(row.dataset.planRow));
-  if(!dragging||!row||!canEdit(block)||block.at!==dragging.at){event.dataTransfer.dropEffect='none';return}
+  if(!dragging||!row||!canEdit(block)||block.at!==dragging.at||block.source!==dragging.source){event.dataTransfer.dropEffect='none';return}
   event.preventDefault();event.dataTransfer.dropEffect='move';row.classList.add('future-grade-drag-target');
  });
  box.addEventListener('drop',async event=>{
@@ -62,7 +74,7 @@
   clearDrag();
   if(!row||!payload)return;
   const block=blockFor(Number(row.dataset.planRow)),position=Number(row.dataset.planPosition);
-  if(!canEdit(block)||block.at!==payload.at)return;
+  if(!canEdit(block)||block.at!==payload.at||block.source!==payload.source)return;
   event.preventDefault();event.stopPropagation();
   window.lastAudioDropAt=Date.now();
   try{
@@ -73,16 +85,20 @@
    const updated=[...block.codes];const [code]=updated.splice(payload.position,1);updated.splice(position,0,code);
    // Each displayed title belongs to a concrete selection. Move that choice
    // with its TXT reference; the backend persists this date's assignment.
-   const choices=[...block.chosenTrackIds];const [chosen]=choices.splice(payload.position,1);choices.splice(position,0,chosen);
+   const choices=[...(block.chosenTrackIds||[])];const [chosen]=choices.splice(payload.position,1);choices.splice(position,0,chosen);
    await save(block,updated,choices);
   }catch(error){toast(error.message,true)}
  });
  box.addEventListener('dragend',clearDrag);
  document.addEventListener('click',async event=>{
-  const button=event.target.closest?.('[data-plan-remove-item]');if(!button)return;
+  const mover=event.target.closest?.('[data-plan-move-item]');
+  const button=event.target.closest?.('[data-plan-remove-item]');
+  if(!mover&&!button)return;
   event.preventDefault();event.stopImmediatePropagation();
-  const [index,position]=button.dataset.planRemoveItem.split(':').map(Number);
-  try{await remove(index,position)}catch(error){toast(error.message,true)}
+  try{
+   if(mover){const [index,position,direction]=mover.dataset.planMoveItem.split(':').map(Number);await move(index,position,direction)}
+   else{const [index,position]=button.dataset.planRemoveItem.split(':').map(Number);await remove(index,position)}
+  }catch(error){toast(error.message,true)}
  },true);
  document.addEventListener('keydown',async event=>{
   if(event.key!=='Delete'||event.repeat||event.isComposing||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||currentView!=='studio'||document.querySelector('dialog[open]'))return;

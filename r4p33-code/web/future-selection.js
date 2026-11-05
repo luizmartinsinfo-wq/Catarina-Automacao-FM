@@ -13,12 +13,7 @@
    const chosen=!!selectedPlanAnchor&&selectedPlanAnchor.source===block.source&&selectedPlanAnchor.at===block.at&&selectedPlanAnchor.position===position;
    row.classList.toggle('queue-plan-selected',chosen);
    row.tabIndex=0;
-   const button=document.createElement('button');button.type='button';button.className='mini queue-select queue-plan-select';
-   button.dataset.selectPlan=`${index}:${position}`;
-   button.setAttribute('aria-label','Selecionar esta posição da programação futura');
-   button.setAttribute('aria-pressed',String(chosen));
-   button.title='Selecionar para inserir áudios logo depois, salvando o TXT deste horário com backup';
-   button.textContent=chosen?'●':'○';row.append(button);
+   // Selecionar clicando na linha, sem criar controles circulares adicionais.
   }
  };
  document.addEventListener('click',event=>{

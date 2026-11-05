@@ -28,15 +28,14 @@ function renderTXTBlockItems(){
 
 function openTXTBlockEditor(index,selected=-1){
  const block=txtPlanWindow.blocks?.[index];if(!block)return;
- if(block.source==='MAPA'){toast('Os comerciais são organizados no Catarina MAPA. Aqui você pode apenas acompanhar, desativar ou excluir o bloco da execução.',true);return}
- txtBlockDraft={...block,codes:[...(block.codes||[])]};
+ txtBlockDraft={...block,codes:[...(block.codes||[])],chosenTrackIds:[...(block.chosenTrackIds||[])],added:false};
 	$('txtBlockHard').checked=!!block.hardStart;
  txtBlockSelected=Number.isInteger(selected)&&selected>=0&&selected<txtBlockDraft.codes.length?selected:-1;
  const date=new Date(block.at);
  $('txtBlockTitle').textContent=(block.source==='MAPA'?'Comercial':'Programação musical')+' · '+date.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long'})+' · '+date.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
  $('txtBlockSource').textContent=block.source+' · EDITOR DE HORÁRIO';
  $('txtBlockFile').textContent='Arquivo: '+block.file+' · Backup automático ao salvar.'+(block.source==='MAPA'?' Como MAPA.txt é compartilhado, se não houver seções por dia, esta alteração valerá para todos os dias da semana.':'')+' Alterações em horários que já entraram na fila não mudam os áudios que estão tocando.';
- const available=[{code:'HC',title:'Hora certa'},{code:'MUSICA',title:'Música automática'},{code:'VHT',title:'Vinheta automática'},{code:'VINHETA',title:'Vinheta automática'},{code:'PAUSA',title:'Pausa'}];
+ const available=[{code:'HC',title:'Hora certa'},...(block.source==='MAPA'?[]:[{code:'MUSICA',title:'Música automática'}]),{code:'VHT',title:'Vinheta automática'},{code:'VINHETA',title:'Vinheta automática'},{code:'PAUSA',title:'Pausa'}];
  for(const t of state.tracks||[])if(t.code)available.push({code:t.code,title:codedTitle(t)});
  for(const f of state.audioFolders||[])if(f.code)available.push({code:f.code,title:'PASTA · '+f.name});
  for(const t of state.speechCommands||[])if(t.code)available.push({code:t.code,title:'TTS · '+t.name});
@@ -51,13 +50,14 @@ function insertTXTCode(){
  const value=$('txtBlockCode').value.trim().toLocaleUpperCase('pt-BR');
  if(!/^[\p{L}\p{N}_.-]{1,64}$/u.test(value)){toast('Informe um código sem espaços nem vírgulas.',true);return}
  const place=txtBlockSelected>=0?txtBlockSelected+1:txtBlockDraft.codes.length;
- txtBlockDraft.codes.splice(place,0,value);txtBlockSelected=place;
+ txtBlockDraft.codes.splice(place,0,value);txtBlockDraft.chosenTrackIds.splice(place,0,'');txtBlockDraft.added=true;txtBlockSelected=place;
  $('txtBlockCode').value='';renderTXTBlockItems();$('txtBlockCode').focus();
 }
 
 function moveTXTCode(from,to){
  if(!txtBlockDraft||from<0||to<0||from>=txtBlockDraft.codes.length||to>=txtBlockDraft.codes.length||from===to)return;
- const [code]=txtBlockDraft.codes.splice(from,1);txtBlockDraft.codes.splice(to,0,code);txtBlockSelected=to;renderTXTBlockItems();
+ const [code]=txtBlockDraft.codes.splice(from,1);txtBlockDraft.codes.splice(to,0,code);
+ const [chosen]=txtBlockDraft.chosenTrackIds.splice(from,1);txtBlockDraft.chosenTrackIds.splice(to,0,chosen);txtBlockSelected=to;renderTXTBlockItems();
 }
 
 document.addEventListener('click',e=>{
@@ -71,7 +71,7 @@ document.addEventListener('click',e=>{
  const up=e.target.closest('[data-txt-up]'),down=e.target.closest('[data-txt-down]'),remove=e.target.closest('[data-txt-remove]');
  if(up){moveTXTCode(Number(up.dataset.txtUp),Number(up.dataset.txtUp)-1);return}
  if(down){moveTXTCode(Number(down.dataset.txtDown),Number(down.dataset.txtDown)+1);return}
- if(remove){const i=Number(remove.dataset.txtRemove);txtBlockDraft.codes.splice(i,1);txtBlockSelected=-1;renderTXTBlockItems();return}
+ if(remove){const i=Number(remove.dataset.txtRemove);txtBlockDraft.codes.splice(i,1);txtBlockDraft.chosenTrackIds.splice(i,1);txtBlockSelected=-1;renderTXTBlockItems();return}
  const row=e.target.closest('[data-txt-position]');if(row){txtBlockSelected=Number(row.dataset.txtPosition);renderTXTBlockItems()}
 });
 
@@ -84,10 +84,9 @@ $('txtBlockCode').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDe
 $('txtBlockDialog').addEventListener('close',()=>{txtBlockDraft=null;txtBlockSelected=-1});
 $('txtBlockForm').addEventListener('submit',async e=>{
  e.preventDefault();if(!txtBlockDraft)return;
- if(txtBlockDraft.source==='MAPA'){toast('A edição do MAPA pertence ao Catarina MAPA.',true);return}
  await busy($('txtBlockSave'),async()=>{
   const {source,at,revision,codes}=txtBlockDraft;
-  const result=await api('plan-block/edit',{source,at,revision,codes,hardStart:$('txtBlockHard').checked});
+  const result=await api('plan-block/edit',{source,at,revision,codes,hardStart:$('txtBlockHard').checked,...(!txtBlockDraft.added?{chosenTrackIds:txtBlockDraft.chosenTrackIds}:{})});
   $('txtBlockDialog').close();txtBlockDraft=null;
   await refreshPlanWindow();await refreshTextPlan();
   toast(result.unchanged?'Nenhuma alteração neste bloco.':'Bloco salvo no TXT original, com backup criado.');

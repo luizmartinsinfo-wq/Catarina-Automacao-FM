@@ -19,11 +19,12 @@ test('Catarina MAPA owns commercial insertion and creation, automation keeps cod
  assert.doesNotMatch(source('web/codes.js'),/function openCampaign|function insertionTimes/);
 });
 
-test('MAPA file editing is withheld from the playout screen without affecting grade editing',()=>{
+test('MAPA keeps external scheduling but future blocks can be edited with TXT backup',()=>{
  const editor=source('web/txt-block-editor.js'),queue=source('web/programming.js');
- assert.match(editor,/if\(block\.source==='MAPA'\).*return/);
- assert.match(queue,/block\.source==='MAPA'\?'disabled title="Edite no Catarina MAPA"'/);
+ assert.doesNotMatch(editor,/if\(block\.source==='MAPA'\).*return/);
+ assert.doesNotMatch(queue,/disabled title="Edite no Catarina MAPA"/);
  assert.match(editor,/api\('plan-block\/edit'/);
+ assert.match(queue,/editable=Date\.parse\(block\.at\)/);
 });
 
 test('new manual scheduling does not add commercial audio; legacy commercial schedules remain removable',()=>{

@@ -205,6 +205,11 @@ func (a *App) planWindowInfo(w http.ResponseWriter, r *http.Request) {
 	a.store.mu.Lock()
 	hours := a.store.state.Settings.PlanHours
 	a.store.mu.Unlock()
+	// A consulta da fila deve mostrar no minimo as proximas 24 horas,
+	// sem alterar o horizonte do escalonador de audio em transmissao.
+	if hours < 24 {
+		hours = 24
+	}
 	send(w, a.store.planWindow(time.Now(), hours))
 }
 
