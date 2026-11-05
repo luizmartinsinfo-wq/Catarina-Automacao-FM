@@ -19,11 +19,11 @@ test('Catarina MAPA owns commercial insertion and creation, automation keeps cod
  assert.doesNotMatch(source('web/codes.js'),/function openCampaign|function insertionTimes/);
 });
 
-test('MAPA keeps external scheduling but future blocks can be edited with TXT backup',()=>{
+test('MAPA keeps external scheduling and offers temporary future edits',()=>{
  const editor=source('web/txt-block-editor.js'),queue=source('web/programming.js');
  assert.doesNotMatch(editor,/if\(block\.source==='MAPA'\).*return/);
  assert.doesNotMatch(queue,/disabled title="Edite no Catarina MAPA"/);
- assert.match(editor,/api\('plan-block\/edit'/);
+ assert.match(editor,/api\('plan-block\/live-edit'/);
  assert.match(queue,/editable=Date\.parse\(block\.at\)/);
 });
 

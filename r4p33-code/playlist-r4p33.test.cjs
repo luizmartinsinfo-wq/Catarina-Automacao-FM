@@ -50,5 +50,5 @@ test('editing the future preserves exact audio choices on a move or removal',()=
  assert.match(operator,/const choices=\[\.\.\.\(block\.chosenTrackIds\|\|\[\]\)\];choices\.splice\(position,1\)/);
  assert.match(operator,/await save\(block,updated,choices\)/);
  assert.match(editor,/chosenTrackIds:\[\.\.\.\(block\.chosenTrackIds\|\|\[\]\)\]/);
- assert.match(editor,/!txtBlockDraft\.added\?\{chosenTrackIds:/);
+ assert.match(editor,/chosenTrackIds:txtBlockDraft\.chosenTrackIds/);
 });
