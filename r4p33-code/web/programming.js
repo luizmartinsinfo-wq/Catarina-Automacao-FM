@@ -1,26 +1,35 @@
 'use strict';
 let upcomingInfo={ready:false,next:null,error:''},upcomingBusy=false,upcomingLast=0;
 let browsePlayed=false,programmaticScrollUntil=0,lastProgramEntry='',lastPlayedEntry='',queueScrollFrame=0,queueTrailingSpace=26;
-let queueScrollRestoring=false,queueAutoCenterArmed=false;
+let queueScrollRestoring=false,queueAutoCenterArmed=false,queueDragInProgress=false;
 // A inspeção de um horário futuro não deve ser interrompida pela centralização automática.
 let queueCalendarInspecting=false;
 let approachingEntry='';
 let queueLastUserBrowse=0;
 const queueCenterDelays=[-1,0,3,5,10,20,30];
 function queueCenterDelay(){try{const stored=localStorage.getItem('catarina.queue.centerDelay');if(stored===null)return 0;const saved=Number(stored);return queueCenterDelays.includes(saved)?saved:0}catch{return 0}}
-function setQueueCenterDelay(seconds){const delay=queueCenterDelays.includes(Number(seconds))?Number(seconds):0;try{localStorage.setItem('catarina.queue.centerDelay',String(delay))}catch{}if(delay<0){cancelAnimationFrame(queueScrollFrame);queueScrollFrame=0;browsePlayed=true}else if(delay>0&&browsePlayed)queueLastUserBrowse=Date.now();return delay}
-// The DJ keeps control of the scroll position while working in the grade.
+function setQueueCenterDelay(seconds){
+ const delay=queueCenterDelays.includes(Number(seconds))?Number(seconds):0;
+ try{localStorage.setItem('catarina.queue.centerDelay',String(delay))}catch{}
+ if(delay<0){cancelAnimationFrame(queueScrollFrame);queueScrollFrame=0;queueAutoCenterArmed=false;browsePlayed=true}
+ else if(browsePlayed){queueAutoCenterArmed=delay>0;queueLastUserBrowse=Date.now()}
+ return delay;
+}
+// Só a edição ou o arraste em andamento suspendem o retorno configurado.
+// Seleção e mouse parado sobre a grade não são um bloqueio permanente.
 function queueOperatorInspecting(){
- const box=$('queue');
- return !!(browsePlayed&&(selectedQueueID||box?.matches?.(':hover')||box?.contains?.(document.activeElement)));
+ return queueDragInProgress||!!document.querySelector?.('dialog[open]');
+}
+function shouldCenterOnTrackChange(entryChanged,current,mode){
+ return !!(entryChanged&&current&&mode==='playing'&&browsePlayed&&queueCenterDelay()===0&&!queueCalendarInspecting&&!queueOperatorInspecting());
 }
 function followProgramPosition(e){
  if(queueCalendarInspecting||queueCenterDelay()<0)return;
  if(!browsePlayed||e.mode!=='playing'||!e.active?.track||currentView!=='studio')return;
  if(queueOperatorInspecting())return;
- // Only a real user gesture may arm a timed return. A browser scroll event
- // caused by repainting the list must never trigger repeated recentering.
- const delay=queueCenterDelay();if(delay&&queueAutoCenterArmed&&queueLastUserBrowse&&Date.now()-queueLastUserBrowse>=delay*1000){queueAutoCenterArmed=false;scrollToProgram(true,true)}
+ // O temporizador volta ao áudio após a última interação, mesmo com
+ // uma linha selecionada. Rolagem sintética não deve rearmá-lo.
+ const delay=queueCenterDelay();if(delay>0&&queueAutoCenterArmed&&queueLastUserBrowse&&Date.now()-queueLastUserBrowse>=delay*1000){queueAutoCenterArmed=false;scrollToProgram(true,true)}
 }
 const txtCollapsedBlocks=new Set();
 let lastFutureDOMKey='';
@@ -52,8 +61,8 @@ function scrollToProgram(force=false,operatorRequested=false){
  // the DJ's explicit "DESATIVADO" preference. Only the operator's manual
  // CENTRALIZAR action (or its T shortcut) may bypass that preference.
  if(queueCenterDelay()<0&&!operatorRequested)return;
- // Uma passagem de musica nao pode interromper a consulta manual da grade.
- // Somente CENTRALIZAR/T (ou AGORA) abandona a posicao escolhida pelo DJ.
+ // A consulta por calendário exige volta explícita. Em navegação comum,
+ // o retorno automático configurado usa a mesma centralização manual.
  if((browsePlayed||queueCalendarInspecting)&&!operatorRequested)return;
  if(queueCalendarInspecting&&!force)return;
  if(queueCalendarInspecting&&force){queueCalendarInspecting=false;window.catarinaCalendarLeave?.()}
@@ -135,6 +144,12 @@ function renderProgramQueue(){
    if(same)box.scrollTop+=same.getBoundingClientRect().top-box.getBoundingClientRect().top-scrollAnchor.offset;
   }
  }
+ // No modo "Só na troca", voltar ao ar depois do próximo áudio começar.
+ // O retorno é agendado após montar a nova faixa, sem disputar a
+ // restauração de posição dos blocos que o operador estava consultando.
+ if(shouldCenterOnTrackChange(entryChanged,current,engine.mode)){
+  queueScrollFrame=requestAnimationFrame(()=>{queueScrollFrame=0;scrollToProgram(true,true)});
+ }
  window.catarinaCalendarAfterRender?.();
  updateQueueSelectionStatus();metadataProbe?.schedule();
 }
@@ -197,6 +212,10 @@ if(document.getElementById('queueCenterDelay')){
  control.add(new Option('DESATIVADO · edição manual','-1'),0);
  control.value=String(queueCenterDelay());
 }
-document.addEventListener('click',e=>{if(!e.target.closest('#studioPlanJump'))return;const box=$('queue'),anchor=box?.querySelector('.planned-heading');if(!anchor){toast('Nenhum bloco TXT carregado.',true);return}cancelAnimationFrame(queueScrollFrame);queueScrollFrame=0;browsePlayed=true;programmaticScrollUntil=0;box.scrollTop+=anchor.getBoundingClientRect().top-box.getBoundingClientRect().top-12});
+document.addEventListener('click',e=>{if(!e.target.closest('#studioPlanJump'))return;const box=$('queue'),anchor=box?.querySelector('.planned-heading');if(!anchor){toast('Nenhum bloco TXT carregado.',true);return}cancelAnimationFrame(queueScrollFrame);queueScrollFrame=0;browsePlayed=true;queueAutoCenterArmed=queueCenterDelay()>0;queueLastUserBrowse=Date.now();programmaticScrollUntil=0;box.scrollTop+=anchor.getBoundingClientRect().top-box.getBoundingClientRect().top-12});
 
 for(const type of ['wheel','touchstart','pointerdown','keydown'])document.addEventListener(type,e=>{if(e.target.closest?.('#queue')){cancelAnimationFrame(queueScrollFrame);queueScrollFrame=0;programmaticScrollUntil=0;browsePlayed=true;queueAutoCenterArmed=true;queueLastUserBrowse=Date.now()}},{capture:true,passive:true});
+
+// Um arraste ainda em execução nunca deve ser interrompido pelo retorno.
+document.addEventListener('dragstart',e=>{if(e.target.closest?.('#queue'))queueDragInProgress=true},true);
+for(const type of ['dragend','drop'])document.addEventListener(type,()=>{if(queueDragInProgress){queueDragInProgress=false;queueLastUserBrowse=Date.now()}},true);
