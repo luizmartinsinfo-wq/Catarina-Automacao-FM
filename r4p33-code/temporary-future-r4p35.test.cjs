@@ -15,9 +15,9 @@ test('R4P35: operator changes in future GRADE/MAPA never call persistent TXT edi
  assert.match(read('r4p33-playlist-actions.js'),/data-plan-reset/);
 });
 
-test('R4P35: temporary block is displayed as temporary, without changing location or center',()=>{
+test('R4P35: saved block is displayed as saved, without changing location or center',()=>{
  const ui=read('programming.js');
- assert.match(ui,/block\.temporary\?'TEMPORÁRIO'/);
+ assert.match(ui,/block\.temporary\?'SALVO'/);
  assert.match(ui,/TXT original preservado|TXT preservado/);
  assert.match(ui,/queueCenterDelay\(\)/);
  assert.match(ui,/scrollToProgram\(entryChanged\)/);

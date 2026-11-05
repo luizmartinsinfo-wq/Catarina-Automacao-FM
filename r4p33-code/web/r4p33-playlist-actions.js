@@ -8,21 +8,39 @@
   for(const card of box.querySelectorAll('.planned-block[data-plan-key]')){
    const index=Number(card.querySelector('[data-plan-edit]')?.dataset.planEdit);
    const block=typeof txtPlanWindow!=='undefined'?txtPlanWindow?.blocks?.[index]:null;
-   if(!block?.temporary||card.querySelector('[data-plan-reset]'))continue;
    const head=card.querySelector('.planned-block-head'),edit=head?.querySelector('[data-plan-edit]');
    if(!head)continue;
+   if(block?.conflict){
+    if(head.querySelector('[data-plan-use-grade]'))continue;
+    const warning=document.createElement('span');
+    warning.className='planned-conflict-message';
+    warning.textContent='⚠ Alteração no Catarina '+(block.source==='GRADE'?'Grade':'Mapa');
+    const useGrade=document.createElement('button');
+    useGrade.type='button';useGrade.className='planned-edit planned-resolve-grade';
+    useGrade.dataset.planUseGrade=String(index);
+    useGrade.textContent='Usar '+(block.source==='GRADE'?'Grade':'Mapa');
+    useGrade.title='Descartar o ajuste local deste bloco e usar a programação oficial atual';
+    const keep=document.createElement('button');
+    keep.type='button';keep.className='planned-edit planned-resolve-local';
+    keep.dataset.planKeepLive=String(index);
+    keep.textContent='Manter Automação';
+    keep.title='Preservar a edição local sobre a nova versão do TXT oficial';
+    for(const el of [warning,useGrade,keep]){if(edit)head.insertBefore(el,edit);else head.append(el)}
+    continue;
+   }
+   if(!block?.temporary||card.querySelector('[data-plan-reset]'))continue;
    const reset=document.createElement('button');
    reset.type='button';reset.className='planned-edit';
    reset.dataset.planReset=String(index);
    reset.textContent='↺ Original';
-   reset.title='Desfazer ajustes temporários e recuperar a sequência do TXT original';
+   reset.title='Descartar ajustes salvos na Automação e recuperar a sequência do TXT original';
    if(edit)head.insertBefore(reset,edit);else head.append(reset);
   }
   for(const row of box.querySelectorAll('.planned-code-row[data-plan-row][data-plan-position]')){
    const index=Number(row.dataset.planRow),position=Number(row.dataset.planPosition);
    const block=typeof txtPlanWindow!=='undefined'?txtPlanWindow?.blocks?.[index]:null;
    const editable=!!block&&['GRADE','MAPA'].includes(block.source)&&
-    !block.disabled&&!block.removed&&Date.parse(block.at)>Date.now();
+    !block.disabled&&!block.removed&&!block.conflict&&Date.parse(block.at)>Date.now();
    row.classList.toggle('r4p33-future-editable',editable);
    if(!editable||row.querySelector('[data-plan-move-item]'))continue;
    const remove=row.querySelector('.planned-row-remove');

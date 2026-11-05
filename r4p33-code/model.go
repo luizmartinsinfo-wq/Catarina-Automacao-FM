@@ -19,7 +19,7 @@ import (
 )
 
 // Keep the approved playlist baseline; R4P28 prepares button PCM in the background.
-const version = "1.13.20-LAB-2M-R4P35"
+const version = "1.13.20-LAB-2M-R4P36"
 
 type Track struct {
 	ID       string  `json:"id"`
@@ -312,9 +312,10 @@ type Store struct {
 	lastTXTCheck      time.Time
 	txtRevisions      map[string]string
 	txtCheckCount     int
-	// Edits are valid only while this application session is running.
-	// Never serialized into state.json or the original GRADE/MAPA TXT.
+	// Operator edits are persisted separately, never in cadastro or GRADE/MAPA TXT.
 	livePlanEdits     map[string]livePlanEdit
+	livePlanReadOnly  bool
+	livePlanError     string
 	dir               string
 	readingRoot       string
 	rdsRoot           string
@@ -364,6 +365,7 @@ func openStore(dir string) (*Store, error) {
 		return nil, e
 	}
 	s := &Store{dir: dir, readingRoot: readingRoot, rdsRoot: rdsRoot, state: defaults(), recent: map[string]time.Time{}}
+	s.loadOperatorGrade()
 	b, e := os.ReadFile(filepath.Join(dir, "cadastro.json"))
 	if e == nil {
 		// Cadastro antigo não contém o marcador; sem zerá-lo, o valor

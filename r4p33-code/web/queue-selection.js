@@ -78,6 +78,7 @@ async function insertIntoFutureTXT(snapshot,ids){
  const info=selectedPlanInfo(),anchor=snapshot.plan;
  if(!anchor||!info||anchor.source!==info.block.source||anchor.at!==info.block.at||anchor.position!==info.position||anchor.code!==info.block.codes[info.position]||anchor.liveRevision!==info.block.liveRevision)throw Error('O bloco futuro mudou. Selecione novamente o ponto de inserção.');
  const block=info.block;if(block.disabled||block.removed)throw Error('Reative este bloco antes de inserir áudios nele.');
+ if(block.conflict)throw Error('Resolva primeiro o conflito com o Catarina Grade/Mapa neste bloco.');
  if(block.revision!==anchor.revision)throw Error('O arquivo TXT foi atualizado. Recarregue a grade e selecione o áudio novamente.');
  let codes=ids.map(futureTXTCode);
  if(codes.some(code=>!code)){await refresh();codes=ids.map(futureTXTCode)}
@@ -89,7 +90,7 @@ async function insertIntoFutureTXT(snapshot,ids){
  await refreshPlanWindow();
  const newer=(txtPlanWindow?.blocks||[]).find(b=>b.source===block.source&&b.at===block.at);
  selectedPlanAnchor=newer?{source:block.source,at:block.at,revision:newer.revision,liveRevision:newer.liveRevision,position:info.position+codes.length,code:codes.at(-1)}:null;
- renderQueue();toast('Áudio inserido só na execução. TXT original preservado.');
+ renderQueue();toast('Áudio inserido e salvo na Automação. TXT original preservado.');
  return {...result,planned:true};
 }
 function manualQueueInsert(endpoint,body,prepare=null){

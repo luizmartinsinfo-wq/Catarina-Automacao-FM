@@ -65,3 +65,15 @@
  .studio-canvas .queue-panel.grade-playlist-mode .queue-list .planned-code-row .planned-cue-button{min-width:36px!important}
  .studio-canvas .queue-panel.grade-playlist-mode .queue-list .planned-block-head .queue-info{flex-basis:100px}
 }
+
+/* R4P36: simultaneous Maker/Mapa vs Automation edits require an explicit operator choice. */
+.studio-canvas .queue-panel.grade-playlist-mode .queue-list .planned-conflict-message{
+ background:#613500;color:#ffedb4;border:1px solid #f9bf49;border-radius:4px;
+ padding:4px 7px;font-size:11px;font-weight:800;
+}
+.studio-canvas .queue-panel.grade-playlist-mode .queue-list .planned-resolve-grade{
+ background:#31516c!important;color:#e2f3ff!important;border-color:#759fc5!important;
+}
+.studio-canvas .queue-panel.grade-playlist-mode .queue-list .planned-resolve-local{
+ background:#28633b!important;color:#e7ffec!important;border-color:#72d194!important;
+}

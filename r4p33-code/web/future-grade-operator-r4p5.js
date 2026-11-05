@@ -1,15 +1,15 @@
 'use strict';
 // Edit future GRADE and MAPA rows directly (drag, move and Delete).
-// R4P35: grade edits are session-only; TXT originals remain untouched.
+// R4P36: changes are saved in a separate operator journal; TXT remains untouched.
 (()=>{
  const box=document.getElementById('queue');if(!box)return;
  const dragType='application/x-catarina-future-grade';
  let dragging=null,busy=false;
  const blockFor=index=>txtPlanWindow?.blocks?.[index];
- const canEdit=block=>['GRADE','MAPA'].includes(block?.source)&&!block.disabled&&!block.removed&&Date.parse(block.at)>Date.now();
+ const canEdit=block=>['GRADE','MAPA'].includes(block?.source)&&!block.disabled&&!block.removed&&!block.conflict&&Date.parse(block.at)>Date.now();
  async function confirmChange(block,verb){
   const name=new Date(block.at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-  return appConfirm(verb+' no '+block.source+' das '+name+'? Alteração somente nesta execução; nenhum TXT será modificado.',{title:'Alteração temporária',confirmLabel:'Confirmar'});
+  return appConfirm(verb+' no '+block.source+' das '+name+'? Ajuste salvo na Automação, inclusive após reiniciar; nenhum TXT será modificado.',{title:'Grade da Automação',confirmLabel:'Confirmar'});
  }
  async function save(block,updated,chosenTrackIds){
   if(busy)throw Error('Aguarde a edição anterior terminar.');
@@ -20,7 +20,7 @@
    await api('plan-block/live-edit',{source:block.source,at:block.at,revision:block.revision,liveRevision:block.liveRevision,codes:updated,hardStart:!!block.hardStart,...(chosenTrackIds?{chosenTrackIds}:{})});
    if(selectedPlanAnchor?.source===block.source&&selectedPlanAnchor.at===block.at){selectedPlanAnchor=null;selectedQueueID=''}
    await refreshPlanWindow();
-   toast(block.source+' futuro ajustado só nesta execução. TXT original preservado.');
+   toast(block.source+' futuro salvo na Automação. TXT original preservado.');
   }finally{busy=false}
  }
  async function remove(index,position){
@@ -77,7 +77,7 @@
   try{
    if(block.revision!==payload.revision||block.codes[payload.position]!==payload.code)throw Error('A GRADE mudou durante o arraste. Atualize e tente novamente.');
    if(position===payload.position)return;
-   // Reorder only the live playlist; no TXT backup or write occurs.
+   // Reorder only the operator playlist, saved separately from the TXT.
    const updated=[...block.codes];const [code]=updated.splice(payload.position,1);updated.splice(position,0,code);
    // Each displayed title belongs to a concrete selection. Move that choice
    // while retaining the exact selected recording for playout.
@@ -90,15 +90,27 @@
   const mover=event.target.closest?.('[data-plan-move-item]');
   const button=event.target.closest?.('[data-plan-remove-item]');
   const reset=event.target.closest?.('[data-plan-reset]');
-  if(!mover&&!button&&!reset)return;
+  const useGrade=event.target.closest?.('[data-plan-use-grade]');
+  const keepLocal=event.target.closest?.('[data-plan-keep-live]');
+  if(!mover&&!button&&!reset&&!useGrade&&!keepLocal)return;
   event.preventDefault();event.stopImmediatePropagation();
   try{
-   if(reset){
+   if(useGrade||keepLocal){
+    const block=blockFor(Number((useGrade||keepLocal).dataset[useGrade?'planUseGrade':'planKeepLive']));
+    if(!block?.conflict||Date.parse(block.at)<=Date.now())throw Error('Este conflito já não está disponível. Atualize a grade.');
+    const action=useGrade?'use-grade':'keep-live';
+    const question=useGrade?'Descartar os ajustes locais deste bloco e usar o Catarina '+(block.source==='GRADE'?'Grade':'Mapa')+'?':'Manter a programação salva na Automação para este bloco, mesmo após a alteração no Catarina '+(block.source==='GRADE'?'Grade':'Mapa')+'?';
+    if(!await appConfirm(question,{title:'Resolver conflito na grade',confirmLabel:'Confirmar escolha'}))return;
+    await api('plan-block/live-edit',{action,source:block.source,at:block.at,revision:block.revision,liveRevision:block.liveRevision});
+    await refreshPlanWindow();
+    toast(useGrade?'Atualização oficial aplicada.':'Programação da Automação mantida e salva.');
+   }else if(reset){
     const block=blockFor(Number(reset.dataset.planReset));
-    if(!block?.temporary||!canEdit(block))throw Error('Este bloco não possui edição temporária pendente.');
+    if(!block?.temporary||!canEdit(block))throw Error('Este bloco não possui ajuste salvo para restaurar.');
+    if(!await appConfirm('Descartar a programação salva na Automação e restaurar este bloco do TXT original?',{title:'Restaurar bloco',confirmLabel:'Restaurar original'}))return;
     await api('plan-block/live-edit',{action:'reset',source:block.source,at:block.at,revision:block.revision,liveRevision:block.liveRevision});
     await refreshPlanWindow();
-    toast('Bloco restaurado do TXT original, sem alterar arquivos.');
+    toast('Bloco restaurado do TXT original; alteração local removida.');
    }else if(mover){const [index,position,direction]=mover.dataset.planMoveItem.split(':').map(Number);await move(index,position,direction)}
    else{const [index,position]=button.dataset.planRemoveItem.split(':').map(Number);await remove(index,position)}
   }catch(error){toast(error.message,true)}

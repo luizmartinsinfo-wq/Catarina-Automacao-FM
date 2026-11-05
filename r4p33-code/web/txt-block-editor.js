@@ -28,6 +28,7 @@ function renderTXTBlockItems(){
 
 function openTXTBlockEditor(index,selected=-1){
  const block=txtPlanWindow.blocks?.[index];if(!block)return;
+ if(block.conflict){toast('Resolva primeiro o conflito entre Catarina Grade/Mapa e Automação neste bloco.',true);return}
  txtBlockDraft={...block,codes:[...(block.codes||[])],chosenTrackIds:[...(block.chosenTrackIds||[])],added:false};
 	$('txtBlockHard').checked=!!block.hardStart;
  $('txtBlockHard').disabled=true;
@@ -36,7 +37,7 @@ function openTXTBlockEditor(index,selected=-1){
  const date=new Date(block.at);
  $('txtBlockTitle').textContent=(block.source==='MAPA'?'Comercial':'Programação musical')+' · '+date.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long'})+' · '+date.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
  $('txtBlockSource').textContent=block.source+' · EDITOR DE HORÁRIO';
- $('txtBlockFile').textContent='EDIÇÃO TEMPORÁRIA · Vale apenas nesta execução. O arquivo '+block.file+' permanece intacto. Ao reiniciar o programa ou restaurar o bloco, a sequência original volta.';
+ $('txtBlockFile').textContent='ALTERAÇÃO SALVA NA AUTOMAÇÃO · Esta programação continuará após reiniciar. O TXT original '+block.file+' permanece intacto. Para descartar, use ↺ Original.';
  const available=[{code:'HC',title:'Hora certa'},...(block.source==='MAPA'?[]:[{code:'MUSICA',title:'Música automática'}]),{code:'VHT',title:'Vinheta automática'},{code:'VINHETA',title:'Vinheta automática'},{code:'PAUSA',title:'Pausa'}];
  for(const t of state.tracks||[])if(t.code)available.push({code:t.code,title:codedTitle(t)});
  for(const f of state.audioFolders||[])if(f.code)available.push({code:f.code,title:'PASTA · '+f.name});
@@ -91,6 +92,6 @@ $('txtBlockForm').addEventListener('submit',async e=>{
   const result=await api('plan-block/live-edit',{source,at,revision,liveRevision,codes,chosenTrackIds:txtBlockDraft.chosenTrackIds,hardStart:$('txtBlockHard').checked});
   $('txtBlockDialog').close();txtBlockDraft=null;
   await refreshPlanWindow();
-  toast('Bloco atualizado somente nesta execução. TXT original preservado.');
+  toast('Bloco salvo na Automação, mesmo após reiniciar. TXT original preservado.');
  });
 });

@@ -14,14 +14,15 @@ import (
 	"time"
 )
 
-// An operator's changes live only in Store memory; they are never part of
-// state.json, GRADE TXT or MAPA TXT. Restart/reloading the original program
-// discards these edits. The source file's revision invalidates stale edits.
+// An operator's changes are stored in the private grade-operador.json journal.
+// GRADE TXT, MAPA TXT and cadastro.json remain untouched; conflicts are explicit.
 type livePlanEdit struct {
 	Source       string
 	File         string
-	BaseRevision string
-	Revision     string
+	BaseRevision      string
+	OriginalSignature string
+	Conflict          bool
+	Revision          string
 	Codes        []string
 	References   []string
 	Selected     []string
@@ -37,7 +38,7 @@ func (e livePlanEdit) clone() livePlanEdit {
 // Called only when Store.mu is already held by State.update/dueWithPreference.
 func (s *Store) livePlanChoicesLocked(key string, references []string) ([]string, bool) {
 	edit, ok := s.livePlanEdits[key]
-	if !ok || !reflect.DeepEqual(references, edit.References) || len(edit.Selected) != len(references) {
+	if !ok || edit.Conflict || !reflect.DeepEqual(references, edit.References) || len(edit.Selected) != len(references) {
 		return nil, false
 	}
 	return append([]string{}, edit.Selected...), true
@@ -69,24 +70,13 @@ func (a *App) editLivePlanBlock(w http.ResponseWriter, r *http.Request) {
 	}
 	when, err := time.Parse(time.RFC3339, q.At)
 	if err != nil || (q.Source != "GRADE" && q.Source != "MAPA") || q.Revision == "" ||
-		(q.Action != "" && q.Action != "reset") || len(q.Codes) > 250 ||
-		(q.Action != "reset" && q.Codes == nil) {
+		(q.Action != "" && q.Action != "reset" && q.Action != "use-grade" && q.Action != "keep-live") ||
+		len(q.Codes) > 250 || (q.Action == "" && q.Codes == nil) {
 		fail(w, errors.New("edição temporária inválida; atualize a grade"), 400)
 		return
 	}
 	if !when.After(time.Now().Add(5 * time.Second)) {
 		fail(w, errors.New("este horário já está entrando em execução; edite os áudios diretamente na fila"), 409)
-		return
-	}
-	for i, code := range q.Codes {
-		q.Codes[i] = normalizedCode(code)
-		if !txtEditableCode.MatchString(q.Codes[i]) {
-			fail(w, fmt.Errorf("código inválido na posição %d", i+1), 400)
-			return
-		}
-	}
-	if len(strings.Join(q.Codes, ", ")) > 8000 {
-		fail(w, errors.New("o bloco ultrapassou o limite de tamanho"), 400)
 		return
 	}
 	// Serialized with normal TXT refresh/feeder; no disk mutation is done.
@@ -113,18 +103,52 @@ func (a *App) editLivePlanBlock(w http.ResponseWriter, r *http.Request) {
 		fail(w, errors.New("o horário fixo pertence ao TXT original; ajuste no Catarina Maker ou Mapa"), 400)
 		return
 	}
+	if current.Conflict && q.Action == "" {
+		fail(w, errors.New("o Catarina Grade/Mapa alterou este horário; resolva o conflito antes de editar"), 409)
+		return
+	}
+	if q.Action == "keep-live" && !current.Conflict {
+		fail(w, errors.New("não há conflito neste bloco"), 409)
+		return
+	}
 	key := current.ScheduleID + "/" + when.Format("2006-01-02")
+	var savedEdit livePlanEdit
+	if q.Action == "keep-live" {
+		a.store.mu.Lock()
+		savedEdit = a.store.livePlanEdits[key].clone()
+		a.store.mu.Unlock()
+		if savedEdit.Revision == "" {
+			fail(w, errors.New("alteração local não encontrada"), 409)
+			return
+		}
+		q.Codes = append([]string{}, savedEdit.Codes...)
+		q.ChosenTrackIDs = append([]string{}, savedEdit.Selected...)
+	}
+	for i, code := range q.Codes {
+		q.Codes[i] = normalizedCode(code)
+		if !txtEditableCode.MatchString(q.Codes[i]) {
+			fail(w, fmt.Errorf("código inválido na posição %d", i+1), 400)
+			return
+		}
+	}
+	if len(strings.Join(q.Codes, ", ")) > 8000 {
+		fail(w, errors.New("o bloco ultrapassou o limite de tamanho"), 400)
+		return
+	}
 	data, err := os.ReadFile(current.File)
 	if err != nil || txtRevision(data) != current.Revision {
 		fail(w, errors.New("o TXT oficial mudou; recarregue a grade antes de editar"), 409)
 		return
 	}
-	if q.Action == "reset" {
+	if q.Action == "reset" || q.Action == "use-grade" {
 		a.store.mu.Lock()
-		delete(a.store.livePlanEdits, key)
-		a.store.lastTXTFeed = time.Time{}
+		err := a.store.commitOperatorGradeLocked(key, nil)
 		a.store.mu.Unlock()
-		send(w, map[string]any{"ok": true, "reset": true, "temporary": false})
+		if err != nil {
+			fail(w, err, 500)
+			return
+		}
+		send(w, map[string]any{"ok": true, "reset": true, "saved": true, "temporary": false})
 		return
 	}
 	index, _, ok := findTXTBlockLine(string(data), current.File, int(when.Weekday()), when.Format("15:04"))
@@ -133,6 +157,7 @@ func (a *App) editLivePlanBlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lines := strings.Split(string(data), "\n")
+	originalSignature := operatorSourceSignature(lines[index])
 	lines[index] = rewriteTXTLine(lines[index], q.Codes, current.Hard)
 	fileText := strings.Join(lines, "\n")
 
@@ -197,6 +222,29 @@ func (a *App) editLivePlanBlock(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	selected := pinnedTXTChoices(&choicesState, refs, current.ScheduleID, when.Format("2006-01-02"), map[string][]Track{})
+	if q.Action == "keep-live" {
+		if !reflect.DeepEqual(refs, savedEdit.References) || len(savedEdit.Selected) != len(refs) {
+			fail(w, errors.New("os arquivos cadastrados mudaram; use a atualização do Catarina Grade ou revise os códigos"), 409)
+			return
+		}
+		for _, chosen := range savedEdit.Selected {
+			if chosen == "" {
+				continue
+			}
+			found := false
+			for _, track := range choicesState.Tracks {
+				if track.ID == chosen {
+					found = true
+					break
+				}
+			}
+			if !found {
+				fail(w, errors.New("um áudio da alteração local não está disponível no cadastro"), 409)
+				return
+			}
+		}
+		selected = append([]string{}, savedEdit.Selected...)
+	}
 	type pair struct{ ref, selected string }
 	existing := map[pair]int{}
 	for i, ref := range current.TrackIDs {
@@ -206,7 +254,7 @@ func (a *App) editLivePlanBlock(w http.ResponseWriter, r *http.Request) {
 		}
 		existing[pair{ref, choice}]++
 	}
-	if q.ChosenTrackIDs != nil {
+	if q.ChosenTrackIDs != nil && q.Action != "keep-live" {
 		for i, selectedID := range q.ChosenTrackIDs {
 			if selectedID == "" {
 				continue
@@ -222,20 +270,21 @@ func (a *App) editLivePlanBlock(w http.ResponseWriter, r *http.Request) {
 	}
 	edit := livePlanEdit{
 		Source: q.Source, File: filepath.Clean(current.File), BaseRevision: current.Revision,
+		OriginalSignature: originalSignature,
 		Codes: append([]string{}, q.Codes...), References: refs, Selected: selected,
 	}
 	edit.Revision = livePlanRevision(edit.BaseRevision, edit.Codes, edit.Selected)
 	a.store.mu.Lock()
-	if a.store.livePlanEdits == nil {
-		a.store.livePlanEdits = map[string]livePlanEdit{}
-	}
 	if a.store.state.Runs[key] {
 		a.store.mu.Unlock()
 		fail(w, errors.New("o bloco já entrou na fila; faça a troca diretamente na fila em execução"), 409)
 		return
 	}
-	a.store.livePlanEdits[key] = edit
-	a.store.lastTXTFeed = time.Time{}
+	err = a.store.commitOperatorGradeLocked(key, &edit)
 	a.store.mu.Unlock()
-	send(w, map[string]any{"ok": true, "temporary": true, "liveRevision": edit.Revision})
+	if err != nil {
+		fail(w, err, 500)
+		return
+	}
+	send(w, map[string]any{"ok": true, "temporary": true, "saved": true, "liveRevision": edit.Revision})
 }
