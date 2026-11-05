@@ -16,4 +16,15 @@ assert.equal(position(100,224).beforeId,'terceiro');
 assert.equal(position(100,302).beforeId,'','release after last audio appends');
 assert.equal(position(100,328),null,'planned TXT blocks cannot receive manual drop');
 assert.equal(position(550,190),null,'outside grade is rejected');
-console.log('PASS: the visible drop line and final insertion boundary agree.');
+
+// Future blocks (24-hour GRADE/MAPA) are valid when the operator drops onto
+// an editable row. Both halves of the row must result in exact positions.
+const futureRow={dataset:{planRow:'0',planPosition:'1'},getBoundingClientRect:()=>({top:326,height:30})};
+list.contains=element=>element===futureRow;
+ctx.txtPlanWindow={blocks:[{source:'GRADE',at:new Date(Date.now()+3600000).toISOString(),codes:['A','B','C'],revision:'r1'}]};
+const target={closest:selector=>selector.startsWith('.planned-code-row')?futureRow:null};
+assert.equal(vm.runInContext('queueDropPosition',ctx)({clientX:100,clientY:331,target}).insertAt,1,'first half inserts before');
+assert.equal(vm.runInContext('queueDropPosition',ctx)({clientX:100,clientY:353,target}).insertAt,2,'second half inserts after');
+ctx.txtPlanWindow.blocks[0].disabled=true;
+assert.equal(vm.runInContext('queueDropPosition',ctx)({clientX:100,clientY:353,target}),null,'disabled future block is protected');
+console.log('PASS: live and future drop boundaries agree with their visible rows.');

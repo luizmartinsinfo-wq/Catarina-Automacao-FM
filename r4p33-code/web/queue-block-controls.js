@@ -164,7 +164,6 @@
    const current=visibleQueueEntries(),next=current[Math.min(prior,current.length-1)];selectedQueueID=next?.id||'';renderQueue();
    // Keep the list exactly where the operator was editing it.
    paintQueueSelection();
-   toast('Arquivo removido apenas da grade. O áudio original permanece no acervo.');
   }catch(error){toast(error.message,true)}
  },true);
 })();

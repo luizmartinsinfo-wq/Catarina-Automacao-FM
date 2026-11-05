@@ -19,7 +19,7 @@ import (
 )
 
 // Keep the approved playlist baseline; R4P28 prepares button PCM in the background.
-const version = "1.13.20-LAB-2M-R4P36"
+const version = "1.13.20-LAB-2M-R4P37"
 
 type Track struct {
 	ID       string  `json:"id"`

@@ -2,25 +2,54 @@
 const AUDIO_DND={queue:'application/x-catarina-queue',track:'application/x-catarina-track',files:'application/x-catarina-files',command:'application/x-catarina-command',folder:'application/x-catarina-folder',templateItem:'application/x-catarina-template-item'};
 let audioDropBusy=false;
 document.addEventListener('dragend',()=>{
+ window.catarinaAudioFilesDragging=false;
  if(!window.catarinaQueueDragging)return;
  window.catarinaQueueDragging=false;
  if(window.catarinaQueueNeedsRender&&!audioDropBusy)renderQueue();
 },true);
 function clearAudioDrop(){document.querySelectorAll('.audio-drop-target,.audio-drop-empty,.drop-before,.drop-after').forEach(el=>el.classList.remove('audio-drop-target','audio-drop-empty','drop-before','drop-after'))}
-function supportedAudioDrag(dt){return Object.entries(AUDIO_DND).some(([name,type])=>name!=='templateItem'&&Array.from(dt.types).includes(type))}
+function supportedAudioDrag(dt){
+ const types=Array.from(dt?.types||[]);
+ return Object.entries(AUDIO_DND).some(([name,type])=>name!=='templateItem'&&types.includes(type))||
+        (types.includes('text/plain')&&!!window.catarinaAudioFilesDragging);
+}
 // One geometric rule for BOTH hover and drop. A heading, gap, icon or block
 // control must resolve to the same insertion boundary as the visible line.
 // Never interpret an invalid drop as "append at the end".
+function editableFutureDrop(index){
+ const block=txtPlanWindow?.blocks?.[index];
+ return block&&['GRADE','MAPA'].includes(block.source)&&!block.disabled&&!block.removed&&!block.conflict&&Date.parse(block.at)>Date.now();
+}
+// Choose the exact live row or future GRADE/MAPA block beneath the cursor.
+// The 24-hour window is an editable grade too, not an invalid drop zone.
 function queueDropPosition(e){
  const list=$('queue'),rect=list?.getBoundingClientRect(),x=e.clientX,y=e.clientY;
  if(!rect||!Number.isFinite(x)||!Number.isFinite(y)||x<rect.left||x>rect.right||y<rect.top||y>rect.bottom)return null;
+ const target=e.target;
+ const plannedRow=target?.closest?.('.planned-code-row[data-plan-row][data-plan-position]');
+ if(plannedRow&&list.contains(plannedRow)){
+  const index=Number(plannedRow.dataset.planRow);
+  if(!editableFutureDrop(index))return null;
+  const r=plannedRow.getBoundingClientRect();
+  return {planIndex:index,insertAt:Number(plannedRow.dataset.planPosition)+(y>=r.top+r.height/2?1:0),row:plannedRow,side:y>=r.top+r.height/2?'after':'before'};
+ }
+ const plannedBlock=target?.closest?.('.planned-block[data-plan-key]');
+ if(plannedBlock&&list.contains(plannedBlock)){
+  const trigger=plannedBlock.querySelector('[data-plan-edit]');
+  const index=Number(trigger?.dataset.planEdit);
+  if(!trigger||!editableFutureDrop(index))return null;
+  return {planIndex:index,insertAt:0,row:plannedBlock,side:'before'};
+ }
  const future=list.querySelector('.planned-heading');
  if(future&&y>=future.getBoundingClientRect().top)return null;
  const start=list.querySelector('#programAnchor');
  if(start&&y<start.getBoundingClientRect().top)return null;
  const rows=[...list.querySelectorAll('.queue-item[data-entry]')];
  if(!rows.length)return {beforeId:'',row:null,side:'empty'};
- for(const row of rows){const r=row.getBoundingClientRect();if(y<r.top+r.height/2)return {beforeId:row.dataset.entry,row,side:'before'}}
+ for(const row of rows){
+  const r=row.getBoundingClientRect();
+  if(y<r.top+r.height/2)return {beforeId:row.dataset.entry,row,side:'before'};
+ }
  return {beforeId:'',row:rows.at(-1),side:'after'};
 }
 function markAudioDrop(position){
@@ -59,7 +88,7 @@ document.addEventListener('dragover',e=>{
  clearAudioDrop();if(!cart&&!queue)return;
  e.preventDefault();if(cart){cart.classList.add('audio-drop-target');e.dataTransfer.dropEffect='copy';return}
  const position=queueDropPosition(e);
- e.dataTransfer.dropEffect=position?(Array.from(e.dataTransfer.types).includes(AUDIO_DND.queue)?'move':'copy'):'none';
+ e.dataTransfer.dropEffect=position?(position.planIndex!==undefined?'copy':Array.from(e.dataTransfer.types).includes(AUDIO_DND.queue)?'move':'copy'):'none';
  markAudioDrop(position);
 });
 document.addEventListener('dragleave',e=>{const cart=e.target.closest('.cart[data-cart]');if(cart&&!cart.contains(e.relatedTarget))cart.classList.remove('audio-drop-target')});
@@ -67,8 +96,32 @@ document.addEventListener('dragend',clearAudioDrop);
 async function tracksFromDrop(dt,cart){
  const folder=dt.getData(AUDIO_DND.folder);if(folder){if(cart)throw new Error('Arraste 1 arquivo de áudio para o botão; pastas são usadas na programação ou no roteiro.');const data=JSON.parse(folder);if(typeof data.path!=='string'&&typeof data.ref!=='string')throw new Error('Pasta inválida.');return {folder:data}}
  for(const type of [AUDIO_DND.queue,AUDIO_DND.track,AUDIO_DND.command]){const raw=dt.getData(type);if(!raw)continue;const payload=JSON.parse(raw);if(cart&&programReference(payload.trackId))throw new Error('Comandos são usados somente na programação.');if(typeof payload.trackId!=='string'||(!track(payload.trackId)&&!((type===AUDIO_DND.queue||type===AUDIO_DND.command)&&programReference(payload.trackId))))throw new Error('Áudio não encontrado no acervo.');return {ids:[payload.trackId],entryId:type===AUDIO_DND.queue?payload.entryId:null}}
- const paths=JSON.parse(dt.getData(AUDIO_DND.files));if(!Array.isArray(paths)||!paths.length||!paths.every(p=>typeof p==='string'))throw new Error('Seleção inválida.');if(cart&&paths.length!==1)throw new Error('Arraste apenas 1 áudio para cada botão.');
+ const plain=dt.getData('text/plain')||'';
+ const rawPaths=dt.getData(AUDIO_DND.files)||(plain.startsWith('CATARINA_AUDIO_FILES:')?plain.slice(21):'');
+ if(!rawPaths)throw new Error('O arraste não trouxe um áudio válido. Selecione o arquivo na biblioteca e arraste novamente.');
+ const paths=JSON.parse(rawPaths);if(!Array.isArray(paths)||!paths.length||!paths.every(p=>typeof p==='string'))throw new Error('Seleção inválida.');if(cart&&paths.length!==1)throw new Error('Arraste apenas 1 áudio para cada botão.');
  const result=await api('files/add',{paths,kind:$('explorerKind').value,enqueue:false});return {ids:result.trackIds};
+}
+async function insertFutureDrop(position,result){
+ const original=txtPlanWindow?.blocks?.[position.planIndex];
+ if(!editableFutureDrop(position.planIndex)||!original)throw new Error('O bloco escolhido não está disponível para edição.');
+ const refs=result.folder?result.folder.ref?[result.folder.ref]:[]:result.ids||[];
+ if(!refs.length)throw new Error('Para arrastar uma pasta para um horário futuro, cadastre primeiro essa pasta no acervo da Automação.');
+ let codes=refs.map(futureTXTCode);
+ if(codes.some(code=>!code)){await refresh();codes=refs.map(futureTXTCode)}
+ if(codes.some(code=>!code||!/^[\p{L}\p{N}_.-]{1,64}$/u.test(code))) throw new Error('O áudio precisa ter um código válido no cadastro para ser inserido neste bloco.');
+ const block=(txtPlanWindow?.blocks||[]).find(item=>item.source===original.source&&item.at===original.at);
+ if(!block||!['GRADE','MAPA'].includes(block.source)||block.disabled||block.removed||block.conflict||Date.parse(block.at)<=Date.now())throw new Error('Este bloco mudou durante o arraste. Atualize a grade.');
+ const kinds=refs.map(ref=>track(ref)?.kind);
+ if(block.source==='MAPA'&&kinds.some(kind=>kind==='music'))throw new Error('Músicas não podem entrar em um bloco comercial do Catarina Mapa.');
+ if(block.source==='GRADE'&&kinds.some(kind=>kind==='commercial'))throw new Error('Comerciais devem entrar nos blocos do Catarina Mapa.');
+ const at=Math.max(0,Math.min(block.codes.length,position.insertAt));
+ const updated=[...block.codes],choices=[...(block.chosenTrackIds||[])];
+ updated.splice(at,0,...codes);choices.splice(at,0,...codes.map(()=>''));
+ await api('plan-block/live-edit',{source:block.source,at:block.at,revision:block.revision,liveRevision:block.liveRevision,codes:updated,chosenTrackIds:choices,hardStart:!!block.hardStart});
+ await refreshPlanWindow();
+ renderQueue();
+ toast(refs.length+' áudio(s) incluído(s) e salvo(s) na grade da Automação. TXT original preservado.');
 }
 document.addEventListener('drop',async e=>{
  if(!supportedAudioDrag(e.dataTransfer))return;const cart=e.target.closest('.cart[data-cart]'),queue=e.target.closest('.queue-panel');if(!cart&&!queue)return;
@@ -78,7 +131,8 @@ document.addEventListener('drop',async e=>{
  if(audioDropBusy){toast('Aguarde a conclusão do arraste anterior.',true);return}audioDropBusy=true;
  try{
   const result=await tracksFromDrop(e.dataTransfer,!!cart);
-  if(result.folder){const chosen=await change('files/random',{...result.folder,beforeId:anchor});focusAudioDrop(chosen.entry?.id);toast('1 áudio sorteado da pasta: '+chosen.track.title)}
+  if(queue&&position?.planIndex!==undefined){await insertFutureDrop(position,result)}
+  else if(result.folder){const chosen=await change('files/random',{...result.folder,beforeId:anchor});focusAudioDrop(chosen.entry?.id);toast('1 áudio sorteado da pasta: '+chosen.track.title)}
   else if(!cart&&!result.entryId&&result.ids?.[0]?.startsWith('@PASTA:')){const chosen=await change('files/random',{ref:result.ids[0],beforeId:anchor});focusAudioDrop(chosen.entry?.id);toast('1 áudio sorteado da pasta: '+chosen.track.title)}
   else if(cart){const index=Number(cart.dataset.cart);await cartChange(index,{trackId:result.ids[0]});toast('Áudio atribuído ao botão '+(cartLocalIndex(index)+1)+'.')}
   else if(result.entryId){await change('queue',{action:'reorder',entryId:result.entryId,beforeId:anchor});focusAudioDrop(result.entryId);toast('Ordem da programação atualizada na posição indicada.')}

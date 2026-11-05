@@ -7,11 +7,7 @@
  let dragging=null,busy=false;
  const blockFor=index=>txtPlanWindow?.blocks?.[index];
  const canEdit=block=>['GRADE','MAPA'].includes(block?.source)&&!block.disabled&&!block.removed&&!block.conflict&&Date.parse(block.at)>Date.now();
- async function confirmChange(block,verb){
-  const name=new Date(block.at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-  return appConfirm(verb+' no '+block.source+' das '+name+'? Ajuste salvo na Automação, inclusive após reiniciar; nenhum TXT será modificado.',{title:'Grade da Automação',confirmLabel:'Confirmar'});
- }
- async function save(block,updated,chosenTrackIds){
+ async function save(block,updated,chosenTrackIds,{silent=false}={}){
   if(busy)throw Error('Aguarde a edição anterior terminar.');
   if(!canEdit(block))throw Error('Este horário já entrou em execução ou não está disponível para edição.');
   if(!block.revision||!Array.isArray(block.codes)||!Array.isArray(updated)||updated.length>250)throw Error('Atualize a GRADE antes de editar este horário.');
@@ -20,18 +16,16 @@
    await api('plan-block/live-edit',{source:block.source,at:block.at,revision:block.revision,liveRevision:block.liveRevision,codes:updated,hardStart:!!block.hardStart,...(chosenTrackIds?{chosenTrackIds}:{})});
    if(selectedPlanAnchor?.source===block.source&&selectedPlanAnchor.at===block.at){selectedPlanAnchor=null;selectedQueueID=''}
    await refreshPlanWindow();
-   toast(block.source+' futuro salvo na Automação. TXT original preservado.');
+   if(!silent)toast(block.source+' futuro salvo na Automação. TXT original preservado.');
   }finally{busy=false}
  }
  async function remove(index,position){
   const block=blockFor(index);
   if(!canEdit(block))throw Error('A remoção direta está disponível apenas em horários futuros da GRADE ou do MAPA.');
   if(position<0||position>=block.codes.length)throw Error('O áudio mudou de posição. Atualize a grade.');
-  const code=block.codes[position];
-  if(!await confirmChange(block,'Remover “'+code+'”'))return;
   const updated=[...block.codes];updated.splice(position,1);
   const choices=[...(block.chosenTrackIds||[])];choices.splice(position,1);
-  await save(block,updated,choices);
+  await save(block,updated,choices,{silent:true});
  }
  async function move(index,position,direction){
   const block=blockFor(index);
