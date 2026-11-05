@@ -1,0 +1,56 @@
+name: R4P32 - Inspecionar fonte para R4P33
+
+on:
+  push:
+    branches: [r4p33]
+    paths:
+      - .github/workflows/inspecionar-r4p32.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  identificar-fonte:
+    runs-on: windows-2022
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v4
+
+      - name: Extrair e identificar fonte R4P32
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'Catarina_Automacao_FM_R4P32_Fonte.zip'
+          if (-not (Test-Path -LiteralPath $zip)) {
+            throw "Pacote R4P32 nao encontrado"
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath 'extracao-r4p32' -Force
+          $base = (Resolve-Path 'extracao-r4p32').Path
+          $files = @(Get-ChildItem -LiteralPath $base -Recurse -File)
+          Write-Host "TOTAL DE ARQUIVOS: $($files.Count)"
+          Write-Host "LISTA DE CAMINHOS (maximo 300):"
+          $files | Select-Object -First 300 | ForEach-Object {
+            Write-Host ($_.FullName.Substring($base.Length + 1).Replace('\', '/'))
+          }
+          Write-Host "ARQUIVOS go.mod:"
+          $files | Where-Object { $_.Name -eq 'go.mod' } | ForEach-Object {
+            Write-Host ($_.FullName.Substring($base.Length + 1))
+          }
+
+      - name: Publicar inventario da fonte (somente nomes)
+        shell: pwsh
+        run: |
+          $base = (Resolve-Path 'extracao-r4p32').Path
+          $inventory = @(Get-ChildItem -LiteralPath $base -Recurse -File | ForEach-Object {
+            $_.FullName.Substring($base.Length + 1).Replace('\', '/')
+          })
+          New-Item -ItemType Directory -Path 'inventory' -Force | Out-Null
+          $inventory | Set-Content -LiteralPath 'inventory/arquivos.txt' -Encoding UTF8
+
+      - name: Disponibilizar lista de arquivos
+        uses: actions/upload-artifact@v4
+        with:
+          name: inventario-fonte-r4p32
+          path: inventory/arquivos.txt
+          retention-days: 7
