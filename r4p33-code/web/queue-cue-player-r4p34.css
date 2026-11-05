@@ -1,0 +1,35 @@
+/* R4P34 - Pré-escuta compacta da grade, baseada na referência do Playlist Digital.
+   É um painel CUE: sem qualquer comando no player oficial/AR. */
+.studio-canvas .queue-panel .catarina-cue-player {
+ display:flex!important;flex-direction:column;gap:5px;
+ padding:7px 10px 8px!important;
+ background:linear-gradient(115deg,#294d62,#183543)!important;
+ border-top:1px solid #52819b;border-bottom:1px solid #5793a9;
+ flex:0 0 auto;min-width:0;box-shadow:inset 0 1px #ffffff12;
+}
+.catarina-cue-player .cue-player-heading{display:flex;align-items:center;min-width:0;gap:8px;font-size:10px}
+.catarina-cue-player .cue-player-heading>span{flex:0 0 auto;font-size:10px;font-weight:900;letter-spacing:.45px;color:#c2ebff}
+.catarina-cue-player .cue-player-heading>strong{display:block;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#fff;font-size:11px}
+.catarina-cue-player .cue-player-line{display:flex;align-items:center;gap:5px;min-width:0}
+.catarina-cue-player .cue-player-line>button{
+ width:30px;height:31px;min-width:30px;min-height:31px;
+ flex:0 0 30px;padding:0!important;border-radius:5px;
+ font-size:20px!important;font-weight:900;line-height:1;
+ border:1px solid #b1ced255;box-shadow:0 1px 3px #0005;
+}
+.catarina-cue-player #queueCuePlay{background:#e7b829!important;color:#101a20!important;border-color:#f2d37c!important}
+.catarina-cue-player #queueCueChorus{background:#e2f1fa!important;color:#37536e!important;border-color:#eff9ff!important}
+.catarina-cue-player #queueCueStop{background:#3cdf86!important;color:#10382c!important;border-color:#a5ffd0!important}
+.catarina-cue-player .cue-player-line>button:hover:not(:disabled){filter:brightness(1.15);transform:translateY(-1px)}
+.catarina-cue-player .cue-player-line>button:disabled{opacity:.35!important;cursor:not-allowed}
+.catarina-cue-player .cue-player-progress{display:flex;align-items:center;gap:5px;min-width:0;flex:1;color:#d7f2ff}
+.catarina-cue-player .cue-player-progress>span{font-size:11px;font-weight:900;letter-spacing:.3px;color:#a6dbff}
+.catarina-cue-player #queueCueSeek{min-width:38px;width:100%;flex:1;accent-color:#5cd4ff;cursor:pointer;height:18px}
+.catarina-cue-player #queueCueSeek:disabled{opacity:.4;cursor:not-allowed}
+.catarina-cue-player #queueCueTime{white-space:nowrap;font-size:10px;font-variant-numeric:tabular-nums;color:#f2f9ff;min-width:66px;text-align:right}
+.catarina-cue-player.cue-is-playing .cue-player-heading>span{color:#91ffc9}
+@media (max-width:480px) {
+ .catarina-cue-player .cue-player-line{flex-wrap:wrap}
+ .catarina-cue-player .cue-player-progress{flex:1 1 100%}
+ .catarina-cue-player .cue-player-line>button{flex:1 1 30px}
+}
