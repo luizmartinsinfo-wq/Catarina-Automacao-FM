@@ -38,13 +38,15 @@ test('top on-air VU includes only native sources on the same physical plate',()=
  assert.equal(onAir({nativeOfficial:false}),null);
 });
 
-test('future GRADE and MAPA both have session-only reorder/remove without TXT writes',()=>{
+test('future GRADE and MAPA both persist reorder/remove without TXT writes',()=>{
  const programming=read('web/programming.js'),operator=read('web/future-grade-operator-r4p5.js');
  assert.match(programming,/data-plan-remove-item/);
  assert.match(programming,/draggable=/);
  assert.match(operator,/application\/x-catarina-future-grade/);
  assert.match(operator,/\['GRADE','MAPA'\]\.includes\(block\?\.source\)/);
  assert.match(operator,/api\('plan-block\/live-edit'/);
- assert.match(operator,/nenhum TXT ser[aá] modificado/);
+ assert.match(operator,/TXT original preservado/);
+ assert.match(operator,/silent:true/);
+ assert.doesNotMatch(operator,/confirmChange\(/);
  assert.match(operator,/event\.key!=='Delete'/);
 });
