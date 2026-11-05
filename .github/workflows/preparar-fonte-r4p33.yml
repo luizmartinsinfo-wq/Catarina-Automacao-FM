@@ -1,0 +1,57 @@
+name: R4P33 - Preparar codigo editavel a partir da R4P32
+
+on:
+  push:
+    branches: [r4p33]
+    paths:
+      - .github/workflows/preparar-fonte-r4p33.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extrair-fonte:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extrair arquivos de codigo sem incluir dados locais
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = 'extracao-r4p32'
+          Expand-Archive -LiteralPath 'Catarina_Automacao_FM_R4P32_Fonte.zip' -DestinationPath $root -Force
+          $base = (Resolve-Path $root).Path
+          $allowed = @('.go', '.cjs', '.js', '.html', '.css', '.ts', '.tsx', '.mod', '.sum', '.svg', '.ps1', '.cmd', '.md')
+          $count = 0
+          Get-ChildItem -LiteralPath $base -Recurse -File | ForEach-Object {
+            $relative = $_.FullName.Substring($base.Length + 1)
+            $normalized = $relative.Replace('\', '/')
+            if ($allowed -notcontains $_.Extension.ToLowerInvariant()) { return }
+            if ($normalized -match '(^|/)(node_modules|\.git|dist|build|\.venv)(/|$)') { return }
+            if ($normalized -match '(^|/)(\.env|secrets?\.|api[_-]?keys?\.)') { return }
+            $dest = Join-Path 'r4p33-code' $relative
+            $parent = Split-Path -Parent $dest
+            New-Item -ItemType Directory -Path $parent -Force | Out-Null
+            Copy-Item -LiteralPath $_.FullName -Destination $dest -Force
+            $count++
+          }
+          Write-Host "Arquivos de codigo preparados: $count"
+          if ($count -lt 100) { throw 'Numero inesperadamente baixo de arquivos' }
+
+      - name: Gravar fonte em branch isolada
+        shell: pwsh
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- r4p33-code
+          git diff --cached --quiet
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host 'Arquivos ja registrados'
+          } else {
+            git commit -m 'chore: extract R4P32 text sources for R4P33 patching'
+            if ($LASTEXITCODE -ne 0) { throw 'Falha ao gravar commit' }
+            git push origin HEAD:r4p33
+            if ($LASTEXITCODE -ne 0) { throw 'Falha ao publicar fonte em r4p33' }
+          }
