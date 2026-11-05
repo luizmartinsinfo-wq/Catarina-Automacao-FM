@@ -219,6 +219,9 @@ func (s *Store) reconcileTXTQueue(now time.Time, settings Settings, force bool) 
 				continue
 			}
 			choices := chosenTXTTracks(st, q.TrackIDs, q.ID, day)
+			if selected, ok := s.livePlanChoicesLocked(q.ID+"/"+day, q.TrackIDs); ok {
+				choices = selected
+			}
 			kind := "musical"
 			if original.source == "MAPA" {
 				kind = "commercial"

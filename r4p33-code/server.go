@@ -284,6 +284,7 @@ func (a *App) handler() http.Handler {
 	mux.HandleFunc("GET /api/plan-window", a.planWindowInfo)
 	mux.HandleFunc("GET /api/plan-day", a.planDayHistory)
 	mux.HandleFunc("POST /api/plan-block/edit", a.editTXTPlanBlock)
+	mux.HandleFunc("POST /api/plan-block/live-edit", a.editLivePlanBlock)
 	mux.HandleFunc("POST /api/plan-block/operate", a.operateTXTPlanBlock)
 	mux.HandleFunc("GET /api/plan-folders", a.planFoldersInfo)
 	mux.HandleFunc("POST /api/text-plan/check", a.checkTextPlan)

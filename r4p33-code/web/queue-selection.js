@@ -49,7 +49,7 @@ function paintQueueSelection(){
 }
 function updateQueueSelectionStatus(){
  const en=selectedEntry(),plan=selectedPlanInfo(),playing=en&&engine.active?.entry?.id===en.id,t=playing?engine.active.track:entryTrack(en);
- if(plan){const when=new Date(plan.block.at),code=plan.block.codes[plan.position];$('queueInsertionLabel').textContent=`TXT ${plan.block.source} · ${when.toLocaleDateString('pt-BR')} ${when.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · INSERIR APÓS: ${code}`;$('queueInsertionLabel').title='Inserir aqui grava o arquivo '+plan.block.file+' com backup, sem antecipar a execução.'}
+ if(plan){const when=new Date(plan.block.at),code=plan.block.codes[plan.position];$('queueInsertionLabel').textContent=`TXT ${plan.block.source} · ${when.toLocaleDateString('pt-BR')} ${when.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})} · INSERIR APÓS: ${code}`;$('queueInsertionLabel').title='Inserção temporária apenas nesta execução. O TXT original permanece inalterado.'}
  else{$('queueInsertionLabel').textContent=en?'INSERIR APÓS: '+codedTitle(t):'Novos itens: no fim da programação';$('queueInsertionLabel').title=en?codedTitle(t):'Clique em um item pendente ou no áudio atual para escolher o ponto de inserção.'}
  $('clearQueueSelection').hidden=!en&&!plan;
 }
@@ -58,7 +58,7 @@ function selectQueueEntry(id,manual=true){
 }
 function selectPlannedAudio(index,position,manual=true){
  const block=txtPlanWindow?.blocks?.[index];if(!block||position<0||position>=block.codes.length)return;
- selectedQueueID='';selectedPlanAnchor={source:block.source,at:block.at,revision:block.revision,position,code:block.codes[position]};
+ selectedQueueID='';selectedPlanAnchor={source:block.source,at:block.at,revision:block.revision,liveRevision:block.liveRevision,position,code:block.codes[position]};
  if(manual)queueSelectionEpoch++;browsePlayed=true;queueLastUserBrowse=Date.now();paintQueueSelection();
 }
 function selectionAnchor(snapshot){
@@ -76,18 +76,20 @@ function futureTXTCode(ref){
 }
 async function insertIntoFutureTXT(snapshot,ids){
  const info=selectedPlanInfo(),anchor=snapshot.plan;
- if(!anchor||!info||anchor.source!==info.block.source||anchor.at!==info.block.at||anchor.position!==info.position||anchor.code!==info.block.codes[info.position])throw Error('O bloco futuro mudou. Selecione novamente o ponto de inserção.');
+ if(!anchor||!info||anchor.source!==info.block.source||anchor.at!==info.block.at||anchor.position!==info.position||anchor.code!==info.block.codes[info.position]||anchor.liveRevision!==info.block.liveRevision)throw Error('O bloco futuro mudou. Selecione novamente o ponto de inserção.');
  const block=info.block;if(block.disabled||block.removed)throw Error('Reative este bloco antes de inserir áudios nele.');
  if(block.revision!==anchor.revision)throw Error('O arquivo TXT foi atualizado. Recarregue a grade e selecione o áudio novamente.');
  let codes=ids.map(futureTXTCode);
  if(codes.some(code=>!code)){await refresh();codes=ids.map(futureTXTCode)}
  if(codes.some(code=>!code||!/^[\p{L}\p{N}_.-]{1,64}$/u.test(code)))throw Error('Um áudio não possui código cadastrado para o TXT. Cadastre um código no acervo.');
  const updated=[...block.codes];updated.splice(info.position+1,0,...codes);
- const result=await api('plan-block/edit',{source:block.source,at:block.at,revision:block.revision,codes:updated,hardStart:!!block.hardStart});
+ const choices=[...(block.chosenTrackIds||[])];
+ choices.splice(info.position+1,0,...codes.map(()=>'')); 
+ const result=await api('plan-block/live-edit',{source:block.source,at:block.at,revision:block.revision,liveRevision:block.liveRevision,codes:updated,chosenTrackIds:choices,hardStart:!!block.hardStart});
  await refreshPlanWindow();
  const newer=(txtPlanWindow?.blocks||[]).find(b=>b.source===block.source&&b.at===block.at);
- selectedPlanAnchor=newer?{source:block.source,at:block.at,revision:newer.revision,position:info.position+codes.length,code:codes.at(-1)}:null;
- renderQueue();toast('Áudio inserido no horário futuro do TXT, com backup do arquivo.');
+ selectedPlanAnchor=newer?{source:block.source,at:block.at,revision:newer.revision,liveRevision:newer.liveRevision,position:info.position+codes.length,code:codes.at(-1)}:null;
+ renderQueue();toast('Áudio inserido só na execução. TXT original preservado.');
  return {...result,planned:true};
 }
 function manualQueueInsert(endpoint,body,prepare=null){

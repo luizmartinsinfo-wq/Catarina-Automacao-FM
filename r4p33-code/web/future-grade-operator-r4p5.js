@@ -1,17 +1,15 @@
 'use strict';
 // Edit future GRADE and MAPA rows directly (drag, move and Delete).
-// TXT write is guarded by revision and creates an automatic backup.
+// R4P35: grade edits are session-only; TXT originals remain untouched.
 (()=>{
  const box=document.getElementById('queue');if(!box)return;
  const dragType='application/x-catarina-future-grade';
  let dragging=null,busy=false;
  const blockFor=index=>txtPlanWindow?.blocks?.[index];
  const canEdit=block=>['GRADE','MAPA'].includes(block?.source)&&!block.disabled&&!block.removed&&Date.parse(block.at)>Date.now();
- const isSharedFile=block=>!/^\d{2}-\d{2}-\d{4}\.txt$/i.test(String(block?.file||'').split(/[\\/]/).at(-1));
  async function confirmChange(block,verb){
   const name=new Date(block.at).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
-  const shared=isSharedFile(block)?' ATENÇÃO: este TXT é compartilhado e a mudança valerá para os demais dias que usam o mesmo arquivo.':'';
-  return appConfirm(verb+' no '+block.source+' das '+name+'? O TXT será atualizado, com backup automático.'+shared,{title:'Editar programação',confirmLabel:'Confirmar alteração'});
+  return appConfirm(verb+' no '+block.source+' das '+name+'? Alteração somente nesta execução; nenhum TXT será modificado.',{title:'Alteração temporária',confirmLabel:'Confirmar'});
  }
  async function save(block,updated,chosenTrackIds){
   if(busy)throw Error('Aguarde a edição anterior terminar.');
@@ -19,11 +17,10 @@
   if(!block.revision||!Array.isArray(block.codes)||!Array.isArray(updated)||updated.length>250)throw Error('Atualize a GRADE antes de editar este horário.');
   busy=true;
   try{
-   await api('plan-block/edit',{source:block.source,at:block.at,revision:block.revision,codes:updated,hardStart:!!block.hardStart,...(chosenTrackIds?{chosenTrackIds}:{})});
+   await api('plan-block/live-edit',{source:block.source,at:block.at,revision:block.revision,liveRevision:block.liveRevision,codes:updated,hardStart:!!block.hardStart,...(chosenTrackIds?{chosenTrackIds}:{})});
    if(selectedPlanAnchor?.source===block.source&&selectedPlanAnchor.at===block.at){selectedPlanAnchor=null;selectedQueueID=''}
    await refreshPlanWindow();
-   await refreshTextPlan();
-   toast(block.source+' futuro atualizado. TXT salvo com backup.');
+   toast(block.source+' futuro ajustado só nesta execução. TXT original preservado.');
   }finally{busy=false}
  }
  async function remove(index,position){
@@ -80,11 +77,10 @@
   try{
    if(block.revision!==payload.revision||block.codes[payload.position]!==payload.code)throw Error('A GRADE mudou durante o arraste. Atualize e tente novamente.');
    if(position===payload.position)return;
-   // Reordering is a normal playlist operation. Save the TXT and its backup
-   // without a blocking confirmation or a needless extra click.
+   // Reorder only the live playlist; no TXT backup or write occurs.
    const updated=[...block.codes];const [code]=updated.splice(payload.position,1);updated.splice(position,0,code);
    // Each displayed title belongs to a concrete selection. Move that choice
-   // with its TXT reference; the backend persists this date's assignment.
+   // while retaining the exact selected recording for playout.
    const choices=[...(block.chosenTrackIds||[])];const [chosen]=choices.splice(payload.position,1);choices.splice(position,0,chosen);
    await save(block,updated,choices);
   }catch(error){toast(error.message,true)}
@@ -93,10 +89,17 @@
  document.addEventListener('click',async event=>{
   const mover=event.target.closest?.('[data-plan-move-item]');
   const button=event.target.closest?.('[data-plan-remove-item]');
-  if(!mover&&!button)return;
+  const reset=event.target.closest?.('[data-plan-reset]');
+  if(!mover&&!button&&!reset)return;
   event.preventDefault();event.stopImmediatePropagation();
   try{
-   if(mover){const [index,position,direction]=mover.dataset.planMoveItem.split(':').map(Number);await move(index,position,direction)}
+   if(reset){
+    const block=blockFor(Number(reset.dataset.planReset));
+    if(!block?.temporary||!canEdit(block))throw Error('Este bloco não possui edição temporária pendente.');
+    await api('plan-block/live-edit',{action:'reset',source:block.source,at:block.at,revision:block.revision,liveRevision:block.liveRevision});
+    await refreshPlanWindow();
+    toast('Bloco restaurado do TXT original, sem alterar arquivos.');
+   }else if(mover){const [index,position,direction]=mover.dataset.planMoveItem.split(':').map(Number);await move(index,position,direction)}
    else{const [index,position]=button.dataset.planRemoveItem.split(':').map(Number);await remove(index,position)}
   }catch(error){toast(error.message,true)}
  },true);

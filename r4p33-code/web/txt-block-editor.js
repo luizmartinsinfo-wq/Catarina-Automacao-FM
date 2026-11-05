@@ -30,11 +30,13 @@ function openTXTBlockEditor(index,selected=-1){
  const block=txtPlanWindow.blocks?.[index];if(!block)return;
  txtBlockDraft={...block,codes:[...(block.codes||[])],chosenTrackIds:[...(block.chosenTrackIds||[])],added:false};
 	$('txtBlockHard').checked=!!block.hardStart;
+ $('txtBlockHard').disabled=true;
+ $('txtBlockHard').title='Horário fixo definido no TXT original; ajuste no Catarina Maker ou Mapa.';
  txtBlockSelected=Number.isInteger(selected)&&selected>=0&&selected<txtBlockDraft.codes.length?selected:-1;
  const date=new Date(block.at);
  $('txtBlockTitle').textContent=(block.source==='MAPA'?'Comercial':'Programação musical')+' · '+date.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long'})+' · '+date.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
  $('txtBlockSource').textContent=block.source+' · EDITOR DE HORÁRIO';
- $('txtBlockFile').textContent='Arquivo: '+block.file+' · Backup automático ao salvar.'+(block.source==='MAPA'?' Como MAPA.txt é compartilhado, se não houver seções por dia, esta alteração valerá para todos os dias da semana.':'')+' Alterações em horários que já entraram na fila não mudam os áudios que estão tocando.';
+ $('txtBlockFile').textContent='EDIÇÃO TEMPORÁRIA · Vale apenas nesta execução. O arquivo '+block.file+' permanece intacto. Ao reiniciar o programa ou restaurar o bloco, a sequência original volta.';
  const available=[{code:'HC',title:'Hora certa'},...(block.source==='MAPA'?[]:[{code:'MUSICA',title:'Música automática'}]),{code:'VHT',title:'Vinheta automática'},{code:'VINHETA',title:'Vinheta automática'},{code:'PAUSA',title:'Pausa'}];
  for(const t of state.tracks||[])if(t.code)available.push({code:t.code,title:codedTitle(t)});
  for(const f of state.audioFolders||[])if(f.code)available.push({code:f.code,title:'PASTA · '+f.name});
@@ -85,10 +87,10 @@ $('txtBlockDialog').addEventListener('close',()=>{txtBlockDraft=null;txtBlockSel
 $('txtBlockForm').addEventListener('submit',async e=>{
  e.preventDefault();if(!txtBlockDraft)return;
  await busy($('txtBlockSave'),async()=>{
-  const {source,at,revision,codes}=txtBlockDraft;
-  const result=await api('plan-block/edit',{source,at,revision,codes,hardStart:$('txtBlockHard').checked,...(!txtBlockDraft.added?{chosenTrackIds:txtBlockDraft.chosenTrackIds}:{})});
+  const {source,at,revision,liveRevision,codes}=txtBlockDraft;
+  const result=await api('plan-block/live-edit',{source,at,revision,liveRevision,codes,chosenTrackIds:txtBlockDraft.chosenTrackIds,hardStart:$('txtBlockHard').checked});
   $('txtBlockDialog').close();txtBlockDraft=null;
-  await refreshPlanWindow();await refreshTextPlan();
-  toast(result.unchanged?'Nenhuma alteração neste bloco.':'Bloco salvo no TXT original, com backup criado.');
+  await refreshPlanWindow();
+  toast('Bloco atualizado somente nesta execução. TXT original preservado.');
  });
 });

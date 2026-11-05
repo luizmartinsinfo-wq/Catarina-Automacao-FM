@@ -19,7 +19,7 @@ import (
 )
 
 // Keep the approved playlist baseline; R4P28 prepares button PCM in the background.
-const version = "1.13.20-LAB-2M-R4P31"
+const version = "1.13.20-LAB-2M-R4P35"
 
 type Track struct {
 	ID       string  `json:"id"`
@@ -312,6 +312,9 @@ type Store struct {
 	lastTXTCheck      time.Time
 	txtRevisions      map[string]string
 	txtCheckCount     int
+	// Edits are valid only while this application session is running.
+	// Never serialized into state.json or the original GRADE/MAPA TXT.
+	livePlanEdits     map[string]livePlanEdit
 	dir               string
 	readingRoot       string
 	rdsRoot           string
@@ -1072,6 +1075,9 @@ func (s *Store) dueWithPreference(now time.Time, extra []Schedule, txtGrade, txt
 			choices := make([]string, len(q.TrackIDs))
 			if strings.HasPrefix(q.ID, "txt-") {
 				choices = pinnedTXTChoices(st, q.TrackIDs, q.ID, day, choicePools)
+			if selected, ok := s.livePlanChoicesLocked(q.ID+"/"+day, q.TrackIDs); ok {
+				choices = selected
+			}
 			}
 			positions := make([]int, 0, len(q.TrackIDs))
 			if strings.HasPrefix(q.ID, "txt-") {

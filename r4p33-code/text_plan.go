@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -53,6 +54,8 @@ type PlanWindowBlock struct {
 	DiscardedCount   int      `json:"discardedCount"`
 	LimitMinutes     int      `json:"limitMinutes"`
 	Hard             bool     `json:"hardStart"`
+	LiveRevision     string   `json:"liveRevision"`
+	Temporary        bool     `json:"temporary,omitempty"`
 	Disabled         bool     `json:"disabled,omitempty"`
 	Removed          bool     `json:"removed,omitempty"`
 }
@@ -110,6 +113,10 @@ func (s *Store) planWindowIncludingRuns(now time.Time, hours int, includeRuns bo
 	overrides := make(map[string]string, len(s.state.PlanOverrides))
 	for key, mode := range s.state.PlanOverrides {
 		overrides[key] = mode
+	}
+	liveEdits := make(map[string]livePlanEdit, len(s.livePlanEdits))
+	for key, edit := range s.livePlanEdits {
+		liveEdits[key] = edit.clone()
 	}
 	s.mu.Unlock()
 	choicePool := map[string][]Track{}
@@ -178,13 +185,19 @@ func (s *Store) planWindowIncludingRuns(now time.Time, hours int, includeRuns bo
 					continue
 				}
 				chosen := pinnedTXTChoices(&choiceState, block.TrackIDs, block.ID, when.Format("2006-01-02"), choicePool)
+				liveRevision, temporary := revision, false
+				if edit, ok := liveEdits[blockKey]; ok && edit.BaseRevision == revision && pathKey(edit.File) == pathKey(status.File) {
+					codes = append([]string{}, edit.Codes...)
+					chosen = append([]string{}, edit.Selected...)
+					liveRevision, temporary = edit.Revision, true
+				}
 				indices, seconds, discarded := txtDurationPositions(&choiceState, block.TrackIDs, chosen, kind)
 				unknown := txtUnknownDurations(&choiceState, block.TrackIDs, chosen, indices)
 				limit := settings.GradeBlockMinutes
 				if kind == "commercial" {
 					limit = settings.MapBlockMinutes
 				}
-				view.Blocks = append(view.Blocks, PlanWindowBlock{ScheduleID: block.ID, At: when.Format(time.RFC3339), Source: source.name, File: status.File, Revision: revision, Name: block.Name, ProgramName: block.ProgramName, Kind: kind, Codes: codes, TrackIDs: block.TrackIDs, ChosenTrackIDs: chosen, PlayIndices: indices, PlannedSeconds: seconds, UnknownDurations: unknown, DiscardedCount: discarded, LimitMinutes: limit, Hard: block.HardStart, Disabled: mode == "disabled", Removed: mode == "removed"})
+				view.Blocks = append(view.Blocks, PlanWindowBlock{ScheduleID: block.ID, At: when.Format(time.RFC3339), Source: source.name, File: status.File, Revision: revision, Name: block.Name, ProgramName: block.ProgramName, Kind: kind, Codes: codes, TrackIDs: block.TrackIDs, ChosenTrackIDs: chosen, PlayIndices: indices, PlannedSeconds: seconds, UnknownDurations: unknown, DiscardedCount: discarded, LimitMinutes: limit, Hard: block.HardStart, LiveRevision: liveRevision, Temporary: temporary, Disabled: mode == "disabled", Removed: mode == "removed"})
 				if mode == "" {
 					info.Remaining++
 				}
@@ -525,6 +538,25 @@ func (s *Store) loadPlan(path string, enabled bool, now time.Time, choose func(s
 		result.Blocks = []Schedule{}
 		return result
 	}
+	// Apply on-air-only changes in memory. An external Maker/MAPA TXT save
+	// invalidates temporary versions without us writing back to that TXT.
+	revision := txtRevision(b)
+	s.mu.Lock()
+	for key, edit := range s.livePlanEdits {
+		if pathKey(edit.File) == pathKey(file) && edit.BaseRevision != revision {
+			delete(s.livePlanEdits, key)
+		}
+	}
+	for i := range result.Blocks {
+		block := &result.Blocks[i]
+		if !slices.Contains(block.Days, int(now.Weekday())) {
+			continue
+		}
+		if edit, ok := s.livePlanEdits[block.ID+"/"+now.Format("2006-01-02")]; ok && edit.BaseRevision == revision && pathKey(edit.File) == pathKey(file) {
+			block.TrackIDs = append([]string{}, edit.References...)
+		}
+	}
+	s.mu.Unlock()
 	missing := map[string]bool{}
 	for _, block := range result.Blocks {
 		for _, id := range block.TrackIDs {
