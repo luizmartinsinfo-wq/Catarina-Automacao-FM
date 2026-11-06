@@ -7,8 +7,11 @@ test('R4P38 remote browser never claims lease or starts the official audio engin
  const app=read('web/app.js'),remote=read('web/remote-access-r4p38.js');
  assert.match(app,/CATARINA_REMOTE_VIEW=location\.pathname==='\/remote'/);
  assert.match(app,/if\(CATARINA_REMOTE_VIEW\)\{[\s\S]*?return; \/\/ Nenhum lease/);
- assert.match(app,/setInterval\(remoteUpdate,2500\)/);
+ assert.match(app,/setInterval\(\(\)=>remoteUpdate\(\),8000\)/);
+ assert.match(app,/else if\(queueChanged\)renderQueue\(\)/);
+ assert.match(app,/if\(!force&&document.hidden\)/);
  assert.match(remote,/window\.catarinaRemotePaint/);
+ assert.match(remote,/if\(anchor&&!row\)/);
  assert.match(remote,/stopImmediatePropagation/);
 });
 test('R4P38 keeps local-only access disabled until explicit operator action',()=>{
