@@ -26,16 +26,20 @@
     if(elem('nowArtist'))elem('nowArtist').textContent=artist;
     if(elem('nowKind'))elem('nowKind').textContent='ACOMPANHAMENTO REMOTO';
     if(elem('playStatus'))elem('playStatus').textContent=state.pauseHold?'PAUSADO':'TOCANDO NO ESTÚDIO';
-    const anchor=elem('programAnchor'),old=elem('remoteCurrentTrack');
-    if(old)old.remove();
-    if(anchor){
-     const row=document.createElement('div');
+    const anchor=elem('programAnchor');
+    let row=elem('remoteCurrentTrack');
+    if(anchor&&!row){
+     row=document.createElement('div');
      row.id='remoteCurrentTrack';row.className='current-program-item';
      const tag=document.createElement('span');tag.className='current-indicator';tag.textContent='▶';
      const info=document.createElement('div');info.className='queue-info';
-     const strong=document.createElement('strong');strong.textContent=title;
-     const small=document.createElement('small');small.textContent='NO AR · '+artist;
+     const strong=document.createElement('strong'),small=document.createElement('small');
      info.append(strong,small);row.append(tag,info);anchor.after(row);
+    }
+    if(row){
+     const strong=row.querySelector('strong'),small=row.querySelector('small');
+     if(strong&&strong.textContent!==title)strong.textContent=title;
+     if(small&&small.textContent!=='NO AR · '+artist)small.textContent='NO AR · '+artist;
     }
    }
    try{
