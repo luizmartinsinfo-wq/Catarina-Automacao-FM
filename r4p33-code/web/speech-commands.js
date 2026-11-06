@@ -11,7 +11,7 @@ function speechCommandDeliveryUI(){
  const label=document.createElement('label');label.innerHTML='Como executar este comando<select id="speechCommandDelivery"><option value="auto">Gerar TTS automaticamente</option><option value="manual">Gerar TTS quando eu clicar</option><option value="text">Somente texto · abrir para leitura ao vivo</option></select><small>É uma escolha de cada comando. O modo manual não bloqueia a grade se você ainda não gerou a voz.</small>';
  $('speechCommandType').closest('.form-row').after(label);
 }
-function renderSpeechCommands(){
+function renderSpeechCommands(){ensureSpeechAheadChoice();
  if(!state||!$('speechCommandCards'))return;const list=state.speechCommands||[];
  $('speechCommandCount').textContent=list.length;
  $('speechCommandShelf').innerHTML=list.slice(0,12).map(c=>`<button draggable="true" data-drag-command="${esc('@TTS:'+c.id)}" data-speech-add="${esc(c.id)}" title="${esc(commandVoiceLabel(c))} · 2 cliques para inserir após a seleção ou arraste para a fila"><b>≋ ${esc(c.code)}</b><small>${esc(c.name)}</small><i>＋</i></button>`).join('')+(list.length>12?'<small>Todos os comandos e prompts também ficam na aba Prompts de TTS.</small>':'');
@@ -40,6 +40,26 @@ async function previewSavedSpeech(id){
 async function generateSavedSpeech(id){
  const result=await api('speech-command/generate',{id});await refresh();const t=result.track;$('speechCommandResult').hidden=false;$('speechCommandResult').innerHTML=`<div class="speech-script-preview"><span class="eyebrow">ÁUDIO FIXO SALVO NO ACERVO</span><h3>${esc(t.title)}</h3><p>${esc(result.text)}</p><div class="inline"><button data-preview="${esc(t.id)}">▶ Pré-escuta</button><button data-add="${esc(t.id)}">＋ Áudio fixo na fila</button><a class="button" href="/api/media/${encodeURIComponent(t.id)}?download=1" download>↓ Baixar áudio</a></div><small>${esc(result.note)}</small></div>`;$('speechCommandResult').scrollIntoView({block:'nearest'});toast('Locução gerada com nome e salva no acervo.');
 }
+function speechAheadSeconds(){
+ let minutes=8;
+ try{minutes=Number(localStorage.getItem('catarina_tts_ahead_minutes')||8)}catch{}
+ return Math.max(2,Math.min(10,Number.isFinite(minutes)?minutes:8))*60;
+}
+function ensureSpeechAheadChoice(){
+ const parent=document.querySelector('.smart-program-panel');
+ if(!parent||document.getElementById('speechAheadMinutes'))return;
+ const label=document.createElement('label');label.className='tts-ahead-setting';
+ label.innerHTML='Preparação antecipada dos TTS <select id="speechAheadMinutes" aria-label="Antecedência da geração TTS"><option value="2">2 minutos</option><option value="5">5 minutos</option><option value="8">8 minutos</option><option value="10">10 minutos</option></select><small>Os TTS fixos são preparados em sequência; hora exata, música, notícias e previsão ficam mais perto da reprodução para manter os dados corretos.</small>';
+ parent.querySelector('.smart-program-builder')?.after(label);
+ document.getElementById('speechAheadMinutes').value=String(speechAheadSeconds()/60);
+}
+document.addEventListener('change',event=>{
+ if(event.target.id==='speechAheadMinutes'){
+  try{localStorage.setItem('catarina_tts_ahead_minutes',event.target.value)}catch{}
+  toast('Antecedência dos TTS ajustada para '+event.target.value+' minutos.');
+ }
+});
+
 class SpeechQueuePreparation {
  constructor(){this.busy=false;this.statuses=new Map();this.retry=new Map()}
  status(en){if(!en.trackId?.startsWith('@TTS:')&&!en.trackId?.startsWith('@SMART:'))return '';const mode=queueSpeechDelivery(en.trackId),s=this.statuses.get(en.id);if(s?.type==='preparing')return mode==='text'?'PREPARANDO TEXTO…':'GERANDO…';if(s?.type==='error')return 'FALHA · TENTAR NOVAMENTE';if(en.speech&&new Date(en.speech.validUntil)>new Date()){if(mode==='text')return 'TEXTO PRONTO';const t=track(en.speech.trackId);return 'ÁUDIO PRONTO'+(t?.speech?.voice?' · '+t.speech.voice:'')}return mode==='text'?'LEITURA AO VIVO':mode==='manual'?'GERAR MANUALMENTE':'GERAR AUTOMATICAMENTE'}
@@ -52,13 +72,25 @@ class SpeechQueuePreparation {
  async pump(){
   if(!state||!leaseReady||this.busy||engine.busy||!engine.automatic||engine.mode!=='playing'||state.pauseHold)return;
   const line=queueTimeline(engine,state);if(line.looping)return;
-  const row=line.rows.find(r=>(r.entry.trackId.startsWith('@TTS:')||r.entry.trackId.startsWith('@SMART:'))&&queueSpeechDelivery(r.entry.trackId)!=='manual');if(!row||row.blocked||row.manual||row.missing||row.seconds>90||(this.retry.get(row.entry.id)||0)>Date.now())return;
-  // Do not estimate across another TTS command whose duration is not ready.
-  const at=new Date(Date.now()+Math.max(0,row.seconds)*1000),p=row.entry.speech;
-  const script=state.smartScripts?.find(s=>'@SMART:'+s.id===row.entry.trackId),tts=state.speechCommands?.find(c=>'@TTS:'+c.id===row.entry.trackId);
-  const needsMinute=(script?.policy!=='reuse'&&(script?.text.includes('{{hora}}')||(script?.mode==='prompt'&&/hor[aá]rio|hora atual|horas são|diga a hora/i.test(script?.text||''))))||tts?.text.includes('{{hora}}');
-  if(p&&new Date(p.validUntil)>at&&(!needsMinute||Math.floor(new Date(p.forTime).getTime()/60000)===Math.floor(at.getTime()/60000)))return;
-  await this.prepare(row.entry.id,at);
+  // A TTS already prepared must not prevent preparation of later TTS items.
+  for(const row of line.rows){
+   if(!row.entry.trackId.startsWith('@TTS:')&&!row.entry.trackId.startsWith('@SMART:'))continue;
+   if(queueSpeechDelivery(row.entry.trackId)==='manual')continue;
+   if(row.blocked||row.manual||row.missing)break;
+   const script=state.smartScripts?.find(s=>'@SMART:'+s.id===row.entry.trackId);
+   const tts=state.speechCommands?.find(c=>'@TTS:'+c.id===row.entry.trackId);
+   const words=script?.text||tts?.text||'';
+   const needsMinute=words.includes('{{hora}}')||(script?.mode==='prompt'&&/hor[aá]rio|hora atual|horas são|diga a hora/i.test(words));
+   const needsFresh=!!script?.searchWeb||/{{(?:noticia|temperatura|minima|maxima|condicao)}}/.test(words)||/not[ií]cia|manchete|previs[aã]o|clima/i.test(words);
+   const needsMusic=/{{(?:ultimas_musicas|proxima_musica|artista|musica|curiosidade_musical|ano_lancamento)}}/.test(words);
+   const ahead=needsMinute?75:needsFresh?150:needsMusic?210:speechAheadSeconds();
+   if(row.seconds>ahead)continue;
+   if((this.retry.get(row.entry.id)||0)>Date.now())continue;
+   const at=new Date(Date.now()+Math.max(0,row.seconds)*1000),p=row.entry.speech;
+   if(p&&new Date(p.validUntil)>at&&(!needsMinute||Math.floor(new Date(p.forTime).getTime()/60000)===Math.floor(at.getTime()/60000)))continue;
+   await this.prepare(row.entry.id,at);
+   return;
+  }
  }
 }
 const speechQueue=new SpeechQueuePreparation();
