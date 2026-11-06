@@ -12,7 +12,7 @@ test('editor de prompt é modal independente sem navegação para Ajustes',()=>{
  assert.match(editor,/dialog\.showModal\(\)/);
  assert.match(editor,/body\.append\(form\)/);
  assert.match(editor,/marker\.after\(form\)/);
- assert.doesNotMatch(editor,/showView\(/);
+ assert.doesNotMatch(editor.replace(/^\s*\/\/.*$/gm,''),/showView\(/);
  assert.match(editor,/event\.stopImmediatePropagation\(\)/);
 });
 test('botão novo, editar e TTS permanecem no Estúdio',()=>{
