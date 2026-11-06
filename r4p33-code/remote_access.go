@@ -60,12 +60,14 @@ func (a *App) remoteAccessInfo(w http.ResponseWriter,r *http.Request) {
  token := a.remoteToken
  a.remoteMu.Unlock()
  urls := []string{}
+ screenURLs := []string{}
  if enabled {
   for _, ip := range remoteLANIPs() {
    urls=append(urls,fmt.Sprintf("http://%s:%s/remote?key=%s",ip,remoteAccessPort,token))
+   screenURLs=append(screenURLs,fmt.Sprintf("http://%s:%s/screen?key=%s",ip,remoteAccessPort,token))
   }
  }
- send(w,map[string]any{"enabled":enabled,"urls":urls,"port":remoteAccessPort,"readOnly":true,"lanOnly":true})
+ send(w,map[string]any{"enabled":enabled,"urls":urls,"screenUrls":screenURLs,"port":remoteAccessPort,"readOnly":true,"lanOnly":true})
 }
 
 func (a *App) stopRemoteAccess() {
@@ -75,6 +77,8 @@ func (a *App) stopRemoteAccess() {
  a.remoteServer=nil
  a.remoteListener=nil
  a.remoteToken=""
+ a.remoteFrame=nil
+ a.remoteFrameTime=time.Time{}
  a.remoteMu.Unlock()
  if srv!=nil {_=srv.Close()}
  if listener!=nil {_=listener.Close()}
@@ -131,10 +135,10 @@ func (a *App) remoteAccessHandler() http.Handler {
   active:=a.remoteListener!=nil
   a.remoteMu.Unlock()
   if !active||token=="" {fail(w,errors.New("acesso remoto desativado"),403);return}
-  if r.URL.Path=="/remote"&&r.URL.Query().Has("key") {
+  if (r.URL.Path=="/remote"||r.URL.Path=="/screen")&&r.URL.Query().Has("key") {
    if !equal(r.URL.Query().Get("key"),token) {fail(w,errors.New("chave de acesso inválida"),401);return}
    http.SetCookie(w,&http.Cookie{Name:"catarina_remote_session",Value:token,Path:"/",HttpOnly:true,SameSite:http.SameSiteStrictMode})
-   http.Redirect(w,r,"/remote",http.StatusSeeOther)
+   http.Redirect(w,r,r.URL.Path,http.StatusSeeOther)
    return
   }
   cookie,err:=r.Cookie("catarina_remote_session")
@@ -145,6 +149,12 @@ func (a *App) remoteAccessHandler() http.Handler {
    if err!=nil {fail(w,err,500);return}
    w.Header().Set("Content-Type","text/html; charset=utf-8")
    _,_=w.Write(content)
+  case "/screen":
+   content,err:=assets.ReadFile("web/remote-screen-r4p40.html")
+   if err!=nil {fail(w,err,500);return}
+   w.Header().Set("Content-Type","text/html; charset=utf-8")
+   _,_=w.Write(content)
+  case "/api/screen-frame": a.remoteFrameGet(w,r)
   case "/api/state":
    s:=a.store
    s.mu.Lock()
