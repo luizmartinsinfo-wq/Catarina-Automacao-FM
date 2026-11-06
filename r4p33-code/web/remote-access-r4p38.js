@@ -65,19 +65,24 @@
   nav.appendChild(button);
   const dialog=document.createElement('dialog');dialog.id='remoteAccessDialog';
   dialog.className='remote-access-dialog';
-  dialog.innerHTML='<h2>Acesso remoto · R4P38</h2><p>Compartilhe o link somente com pessoas autorizadas. Nesta primeira etapa, o acesso permite visualizar a tela completa na mesma rede local, sem controlar o áudio.</p><div id="remoteAccessStatus"></div><div id="remoteAccessLinks"></div><div class="remote-access-actions"><button type="button" id="remoteAccessStart">Ativar acesso</button><button type="button" id="remoteAccessStop">Desativar</button><button type="button" id="remoteAccessClose">Fechar</button></div><small>Para acesso pela internet será necessário configurar uma conexão VPN privada segura. Não abra a porta 18832 no roteador.</small>';
+  dialog.innerHTML='<h2>Acesso remoto · R4P40</h2><p>Para espelhar a janela real no computador ou iPhone, ative o acesso e depois clique em Iniciar espelhamento. Na etapa atual, o espelho é somente para visualizar.</p><div id="remoteAccessStatus"></div><div id="remoteAccessLinks"></div><div class="remote-access-actions"><button type="button" id="remoteAccessStart">Ativar acesso</button><button type="button" id="remoteAccessStop">Desativar</button><button type="button" id="remoteAccessClose">Fechar</button></div><small>Para acesso pela internet será necessário configurar uma conexão VPN privada segura. Não abra a porta 18832 no roteador.</small>';
   document.body.appendChild(dialog);
   const status=elem('remoteAccessStatus'),links=elem('remoteAccessLinks');
   const paint=info=>{
    const on=!!info.enabled;
    status.textContent=on?'● Acesso local ativo · somente visualização':'○ Acesso remoto desativado';
    links.replaceChildren();
-   for(const url of info.urls||[]){
+   const choices=[
+    ...(info.screenUrls||[]).map(url=>({title:'Espelho real · iPhone e PC',url})),
+    ...(info.urls||[]).map(url=>({title:'Painel de dados',url}))
+   ];
+   for(const {title,url} of choices){
     const row=document.createElement('div');row.className='remote-access-link';
+    const label=document.createElement('span');label.className='remote-access-link-label';label.textContent=title;
     const input=document.createElement('input');input.readOnly=true;input.value=url;input.title='Endereço para abrir em outro aparelho na mesma rede';
     const copy=document.createElement('button');copy.type='button';copy.textContent='Copiar';
     copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(url);copy.textContent='Copiado'}catch{input.select();document.execCommand('copy')}});
-    row.append(input,copy);links.append(row);
+    row.append(label,input,copy);links.append(row);
    }
    elem('remoteAccessStart').disabled=on;
    elem('remoteAccessStop').disabled=!on;
