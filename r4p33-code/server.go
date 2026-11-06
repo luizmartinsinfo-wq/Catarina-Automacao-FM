@@ -30,6 +30,8 @@ type App struct {
 	remoteListener   net.Listener
 	remoteServer     *http.Server
 	remoteToken      string
+	remoteFrame      []byte
+	remoteFrameTime  time.Time
 	store            *Store
 	token            string
 	host             string
@@ -202,6 +204,7 @@ func (a *App) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/remote-access", a.remoteAccessInfo)
 	mux.HandleFunc("POST /api/remote-access", a.remoteAccessManage)
+	mux.HandleFunc("POST /api/remote-frame", a.remoteFrameUpload)
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
 		s := a.store
 		s.mu.Lock()
