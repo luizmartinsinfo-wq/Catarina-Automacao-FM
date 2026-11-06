@@ -26,6 +26,10 @@ import (
 var assets embed.FS
 
 type App struct {
+	remoteMu         sync.Mutex
+	remoteListener   net.Listener
+	remoteServer     *http.Server
+	remoteToken      string
 	store            *Store
 	token            string
 	host             string
@@ -103,6 +107,7 @@ func main() {
 		return
 	}
 	app := &App{store: s, token: uid() + uid(), host: listener.Addr().String(), shutdown: make(chan struct{}, 1)}
+	defer app.stopRemoteAccess()
 	app.nativeShell = uiMode == startupQt
 	app.experimentalDetachedEnqueue = *detachedEnqueue
 	defer listener.Close()
@@ -195,6 +200,8 @@ func reopenExisting(dir, host string) bool {
 }
 func (a *App) handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/remote-access", a.remoteAccessInfo)
+	mux.HandleFunc("POST /api/remote-access", a.remoteAccessManage)
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
 		s := a.store
 		s.mu.Lock()

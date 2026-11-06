@@ -1,0 +1,22 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const read=name=>fs.readFileSync(name,'utf8');
+test('R4P38 remote browser never claims lease or starts the official audio engine',()=>{
+ const app=read('web/app.js'),remote=read('web/remote-access-r4p38.js');
+ assert.match(app,/CATARINA_REMOTE_VIEW=location\.pathname==='\/remote'/);
+ assert.match(app,/if\(CATARINA_REMOTE_VIEW\)\{[\s\S]*?return; \/\/ Nenhum lease/);
+ assert.match(app,/setInterval\(remoteUpdate,2500\)/);
+ assert.match(remote,/window\.catarinaRemotePaint/);
+ assert.match(remote,/stopImmediatePropagation/);
+});
+test('R4P38 keeps local-only access disabled until explicit operator action',()=>{
+ const src=read('remote_access.go');
+ assert.match(src,/func \(a \*App\) remoteAccessManage/);
+ assert.match(src,/if !a\.requireLease\(w,r\)/);
+ assert.match(src,/remoteLANClient\(r\.RemoteAddr\)/);
+ assert.match(src,/http\.MethodGet && r\.Method!=http\.MethodHead/);
+ assert.doesNotMatch(src,/\/api\/credentials": a\.credentials/);
+ assert.match(read('web/index.html'),/remote-access-r4p38\.js/);
+});
