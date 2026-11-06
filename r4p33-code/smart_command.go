@@ -97,10 +97,10 @@ func ensureSmartScriptCodes(st *State) bool {
 func smartCommandSignature(script SmartScript, p TTSPreset) string {
 	b, _ := json.Marshal(struct {
 		Code, Name, Mode, DeliveryMode, Policy, Text, PresetID, Program, BedID, TextProvider string
-		Position                                                                             int
+		Position, ProfileVersion                                                             int
 		SearchWeb                                                                            bool
 		Voice                                                                                TTSPreset
-	}{script.Code, script.Name, script.Mode, speechDeliveryMode(script.DeliveryMode), script.Policy, script.Text, script.PresetID, script.Program, script.BedID, script.TextProvider, script.Position, script.SearchWeb, p})
+	}{script.Code, script.Name, script.Mode, speechDeliveryMode(script.DeliveryMode), script.Policy, script.Text, script.PresetID, script.Program, script.BedID, script.TextProvider, script.Position, script.ProfileVersion, script.SearchWeb, p})
 	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }
@@ -148,7 +148,7 @@ func smartPreparedTrack(st *State, en Entry, at time.Time) (Track, bool) {
 	var p TTSPreset
 	if speechDeliveryMode(script.DeliveryMode) != "text" {
 		var e error
-		p, e = scheduledSpeechPreset(st, script.PresetID, at)
+		p, e = smartProgramPreset(st, script, at)
 		if e != nil {
 			return Track{}, false
 		}
@@ -236,7 +236,7 @@ func (a *App) prepareSmartEntry(ctx context.Context, entryID string, at time.Tim
 	var preset TTSPreset
 	var e error
 	if speechDeliveryMode(script.DeliveryMode) != "text" {
-		preset, e = scheduledSpeechPreset(&snapshot, script.PresetID, at)
+		preset, e = smartProgramPreset(&snapshot, script, at)
 		if e != nil {
 			return Track{}, nil, e
 		}
@@ -319,7 +319,7 @@ func (a *App) prepareSmartEntry(ctx context.Context, entryID string, at time.Tim
 		if !ok {
 			return errors.New("prompt excluído durante a preparação")
 		}
-		voice, e := scheduledSpeechPreset(st, current.PresetID, at)
+		voice, e := smartProgramPreset(st, current, at)
 		if e != nil || smartCommandSignature(current, voice) != signature {
 			return errors.New("prompt ou voz alterados; prepare o comando novamente")
 		}
