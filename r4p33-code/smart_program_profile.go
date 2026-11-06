@@ -15,6 +15,7 @@ type SmartProgramProfile struct {
 	Presenter string `json:"presenter,omitempty"`
 	Guide     string `json:"guide,omitempty"`
 	PresetID  string `json:"presetId,omitempty"`
+	TextModel string `json:"textModel,omitempty"`
 }
 
 func smartProgramProfile(st *State, program string) (SmartProgramProfile, bool) {
@@ -34,6 +35,13 @@ func smartProgramPreset(st *State, script SmartScript, at time.Time) (TTSPreset,
 		}
 	}
 	return scheduledSpeechPreset(st, id, at)
+}
+
+func smartProgramTextModel(st *State, script SmartScript) string {
+	if profile, ok := smartProgramProfile(st, script.Program); ok {
+		return profile.TextModel
+	}
+	return ""
 }
 
 func smartProgramDirection(st *State, script SmartScript) string {
@@ -77,6 +85,10 @@ func (a *App) smartProgramProfileHandler(w http.ResponseWriter, r *http.Request)
 		utf8.RuneCountInString(p.Presenter) > 150 || strings.ContainsAny(p.Presenter, "\r\n") ||
 		utf8.RuneCountInString(p.Guide) > 5500 {
 		fail(w, errors.New("revise nome, locutor e diretrizes (ate 5.500 caracteres)"), http.StatusBadRequest)
+		return
+	}
+	if p.TextModel != "" && p.TextModel != "gpt-6-luna" && p.TextModel != "gpt-6.1-terra" && p.TextModel != "gpt-6.1-sol" {
+		fail(w, errors.New("modelo de texto invalido; escolha Luna, Terra ou Sol"), http.StatusBadRequest)
 		return
 	}
 	err := a.store.update(func(st *State) error {
