@@ -9,7 +9,7 @@ test('R4P38 remote browser never claims lease or starts the official audio engin
  assert.match(app,/if\(CATARINA_REMOTE_VIEW\)\{[\s\S]*?return; \/\/ Nenhum lease/);
  assert.match(app,/setInterval\(\(\)=>remoteUpdate\(\),8000\)/);
  assert.match(app,/else if\(queueChanged\)renderQueue\(\)/);
- assert.match(app,/if\(!force&&document.hidden\)/);
+ assert.match(app,/remoteBusy\|\|\(!force&&document.hidden\)/);
  assert.match(remote,/window\.catarinaRemotePaint/);
  assert.match(remote,/if\(anchor&&!row\)/);
  assert.match(remote,/stopImmediatePropagation/);
