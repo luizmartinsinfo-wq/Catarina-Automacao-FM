@@ -182,7 +182,7 @@ document.addEventListener('submit',async e=>{
   e.preventDefault();await busy(e.submitter,async()=>{
    const id=$('smartID').value||crypto.randomUUID();
    await change('smart-script',{script:{id,name:$('smartName').value,program:$('smartProgram').value,position:Number($('smartPosition').value)||0,code:$('smartCode').value,mode:$('smartMode').value,deliveryMode:$('smartDelivery').value,textProvider:$('smartTextProvider').value,policy:$('smartPolicy').value,searchWeb:$('smartSearchWeb').checked,text:$('smartText').value,presetId:$('smartPreset').value,bedId:$('smartBed').value}});
-   smartSelected=id;smartLoadedID='';smartDirty=false;renderSmartDJ();toast('Roteiro salvo com código exclusivo. Você pode preparar e gerar o áudio.');
+   smartSelected=id;smartLoadedID='';smartDirty=false;renderSmartDJ();toast('Roteiro salvo com código exclusivo. Você pode preparar e gerar o áudio.');window.dispatchEvent(new CustomEvent('catarina:smart-saved',{detail:{id}}));
   });
  }
  if(e.target.id==='smartAutoForm'){
