@@ -20,3 +20,8 @@ test('R4P38 keeps local-only access disabled until explicit operator action',()=
  assert.doesNotMatch(src,/\/api\/credentials": a\.credentials/);
  assert.match(read('web/index.html'),/remote-access-r4p38\.js/);
 });
+
+test('R4P38 initialises remote interface over HTTP LAN without crypto.randomUUID',()=>{
+ const app=read('web/app.js');
+ assert.match(app,/const owner=\(\(\)=>\{[\s\S]*?if\(CATARINA_REMOTE_VIEW\)return 'catarina-remote-observer';[\s\S]*?crypto\.randomUUID\(\)/);
+});
