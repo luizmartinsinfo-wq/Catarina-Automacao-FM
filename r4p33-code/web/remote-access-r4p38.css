@@ -14,3 +14,10 @@
 .catarina-remote-view .sidebar nav .nav:not([data-view="studio"]){opacity:.45}
 .catarina-remote-view .queue-actions button,.catarina-remote-view .queue-cue-button{opacity:.5}
 .catarina-remote-view::after{content:"ACESSO REMOTO · SOMENTE VISUALIZAÇÃO · ÁUDIO NO ESTÚDIO";position:fixed;right:15px;bottom:12px;background:#00665fe8;color:#fff;padding:8px 14px;border-radius:10px;font:700 12px system-ui;z-index:9999;pointer-events:none}
+
+.remote-access-link{align-items:center}
+.remote-access-link-label{min-width:130px;max-width:130px;font:700 11px system-ui;color:#bdeff0}
+.remote-mirror-controls{padding-top:12px;margin-top:12px;border-top:1px solid #3a6772}
+.remote-mirror-controls strong{display:block;margin-bottom:10px}
+.remote-mirror-controls small{margin-top:7px}
+@media(max-width:620px){.remote-access-link{flex-wrap:wrap}.remote-access-link-label{min-width:100%;max-width:none}}
