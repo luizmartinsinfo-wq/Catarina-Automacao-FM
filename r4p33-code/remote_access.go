@@ -120,7 +120,7 @@ func (a *App) remoteAccessHandler() http.Handler {
   w.Header().Set("X-Frame-Options","DENY")
   w.Header().Set("Referrer-Policy","no-referrer")
   w.Header().Set("Cache-Control","no-store")
-  w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+  w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
   if !remoteLANHost(r.Host)||!remoteLANClient(r.RemoteAddr) {
    fail(w,errors.New("acesso permitido somente na rede local privada"),403);return
   }
