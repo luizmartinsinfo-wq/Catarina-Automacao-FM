@@ -1,0 +1,78 @@
+name: Catarina Automacao FM R4P42 - Texto e TTS na janela rapida do Estudio
+
+on:
+  push:
+    branches: [r4p42]
+    paths:
+      - r4p33-code/**
+      - .github/workflows/build-r4p42.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-2022
+    steps:
+      - name: Baixar fonte e correcoes
+        uses: actions/checkout@v4
+
+      - name: Instalar Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: r4p33-code/go.mod
+          cache: false
+
+      - name: Montar fonte R4P32 e aplicar R4P42
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Expand-Archive -LiteralPath 'Catarina_Automacao_FM_R4P32_Fonte.zip' -DestinationPath 'work-r4p42' -Force
+          $base = (Resolve-Path 'r4p33-code').Path
+          Get-ChildItem -LiteralPath $base -File -Recurse | ForEach-Object {
+            $relative = $_.FullName.Substring($base.Length + 1)
+            $dest = Join-Path 'work-r4p42' $relative
+            New-Item -ItemType Directory -Path (Split-Path $dest -Parent) -Force | Out-Null
+            Copy-Item -LiteralPath $_.FullName -Destination $dest -Force
+          }
+          if (-not (Test-Path 'work-r4p42/go.mod')) { throw 'go.mod ausente apos extracao' }
+          Write-Host 'R4P33 aprovada com grade persistente com edicao e geracao na janela R4P42 pronta.'
+
+      - name: Testes do motor Go
+        working-directory: work-r4p42
+        run: go test ./...
+
+      - name: Testes JavaScript da interface
+        working-directory: work-r4p42
+        shell: pwsh
+        run: |
+          $tests = @(Get-ChildItem -File -Filter '*.test.cjs' | ForEach-Object { $_.FullName })
+          node --test @tests
+          if ($LASTEXITCODE -ne 0) { throw 'Testes da interface falharam' }
+
+      - name: Analise estatica
+        working-directory: work-r4p42
+        run: go vet -unsafeptr=false ./...
+
+      - name: Compilar EXE Windows 11
+        working-directory: work-r4p42
+        shell: pwsh
+        run: |
+          $env:GOOS = 'windows'
+          $env:GOARCH = 'amd64'
+          $env:CGO_ENABLED = '0'
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          go build -buildvcs=false -trimpath -ldflags='-s -w -H=windowsgui' -o dist/Catarina_Automacao_FM_R4P42_Prompts_Texto_TTS_Windows.exe .
+          if ($LASTEXITCODE -ne 0) { throw 'Compilacao Go falhou' }
+          $exe=Get-Item 'dist/Catarina_Automacao_FM_R4P42_Prompts_Texto_TTS_Windows.exe'
+          if ($exe.Length -lt 1000000) { throw 'EXE inesperadamente pequeno' }
+          Write-Host "EXE pronto: $($exe.Length) bytes"
+
+      - name: Disponibilizar executavel R4P42
+        uses: actions/upload-artifact@v4
+        with:
+          name: Catarina_Automacao_FM_R4P42_Prompts_Texto_TTS_Windows
+          path: work-r4p42/dist/Catarina_Automacao_FM_R4P42_Prompts_Texto_TTS_Windows.exe
+          if-no-files-found: error
+          retention-days: 30
