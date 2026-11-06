@@ -20,6 +20,7 @@
         <p class="muted">Defina aqui o jeito de falar de cada programa uma única vez. Todos os prompts dele herdam estas instruções e a voz padrão, mas continuam editáveis individualmente.</p>
         <label>Escolha o programa<select id="smartProfileProgram"></select></label>
         <label>Nome do locutor / personalidade<input id="smartProfilePresenter" maxlength="150" placeholder="Ex.: Carlos Souza"></label>
+        <label>Qualidade da redação com OpenAI<select id="smartProfileTextModel"><option value="gpt-6-luna">Luna · econômico, falas simples</option><option value="gpt-6.1-terra">Terra · escrita natural e ágil</option><option value="gpt-6.1-sol">Sol · roteiros mais elaborados</option></select><small>Os modelos têm custos diferentes na API. Essa escolha vale para os prompts do programa que usam OpenAI.</small></label>
         <label>Voz TTS padrão desse programa<select id="smartProfilePreset"></select><small>Selecione uma voz já salva em Locutores TTS (ex.: Iapetus). Um prompt pode usar outra voz própria.</small></label>
         <label>Identidade editorial, quadros, ritmo e estilo<textarea id="smartProfileGuide" rows="9" maxlength="5500" placeholder="Explique como este programa deve soar, sua estrutura e as regras de cada bloco..."></textarea></label>
         <div class="inline"><button type="button" id="smartProfileSuggest">Usar orientação sugerida</button><button class="primary" type="button" id="smartProfileSave">Salvar perfil do programa</button></div>
@@ -49,6 +50,7 @@
     $('smartProfileProgram').value=name;
     $('smartProfilePresenter').value=profile?.presenter??suggested?.presenter??'';
     $('smartProfileGuide').value=profile?.guide??suggested?.guide??'';
+    $('smartProfileTextModel').value=profile?.textModel||(/ac[oó]rda\s+catarina/i.test(name)?'gpt-6.1-sol':'gpt-6.1-terra');
     $('smartProfilePreset').value=profile?.presetId||defaultPreset(name);
     $('smartProfileFeedback').textContent=profile?'Perfil salvo. Alterações novas precisam ser salvas novamente.':'Sugestão inicial: revise a identidade do programa, confira o locutor e clique em Salvar perfil.';
   }
@@ -90,7 +92,7 @@
       if(!selected)return;
       try{
         await busy(button,async()=>{
-          await api('smart-program/profile',{profile:{name:selected,presenter:$('smartProfilePresenter').value,guide:$('smartProfileGuide').value,presetId:$('smartProfilePreset').value}});
+          await api('smart-program/profile',{profile:{name:selected,presenter:$('smartProfilePresenter').value,guide:$('smartProfileGuide').value,presetId:$('smartProfilePreset').value,textModel:$('smartProfileTextModel').value}});
           dirty=false;
           await refresh();
           $('smartProfileFeedback').textContent='✓ Perfil salvo. Os próximos textos e TTS usarão esta identidade editorial e voz.';
