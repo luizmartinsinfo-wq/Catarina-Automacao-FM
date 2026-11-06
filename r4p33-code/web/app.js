@@ -508,16 +508,42 @@ async function applyScheduleTick(result){
 async function init(){try{
  if(CATARINA_REMOTE_VIEW){
   document.body.classList.add('catarina-remote-view');
-  const remoteUpdate=async()=>{try{await refresh();window.catarinaRemotePaint?.()}catch(error){banner('Conexão remota: '+error.message,'remote')}};
-  await remoteUpdate();
+  // R4P39: o computador remoto apenas observa, sem reconstruir toda a interface
+  // a cada consulta. O relógio e o status de áudio são atualizados separadamente.
+  let remoteBusy=false,remotePlanBusy=false,remoteQueueKey='',remoteFullKey='';
+  const remoteQueueSignature=s=>JSON.stringify([s.queue,s.played,s.planOverrides,s.disabledBlockAnchors]);
+  const remoteFullSignature=s=>JSON.stringify([s.tracks,s.settings,s.studioLayout,s.audioFolders,s.carts,s.carts2]);
+  const remoteUpdate=async(force=false)=>{
+   if(remoteBusy||(!force&&document.hidden))return;
+   remoteBusy=true;
+   try{
+    const data=await api('state'),next=data.state;
+    const queueKey=remoteQueueSignature(next),fullKey=remoteFullSignature(next);
+    const fullChanged=fullKey!==remoteFullKey,queueChanged=queueKey!==remoteQueueKey;
+    server=data;state=next;
+    remoteFullKey=fullKey;remoteQueueKey=queueKey;
+    const versionTag=$('appVersionTag');
+    if(versionTag)versionTag.textContent='VERSÃO PILOTO · '+String(data.version||'R4P39').replace(/-piloto$/,'');
+    if(fullChanged)renderAll();
+    else if(queueChanged)renderQueue();
+   }catch(error){banner('Conexão remota: '+error.message,'remote')}
+   finally{remoteBusy=false}
+  };
+  const remotePlanUpdate=async()=>{
+   if(remotePlanBusy||document.hidden)return;
+   remotePlanBusy=true;
+   try{await refreshPlanWindow()}catch{}finally{remotePlanBusy=false}
+  };
+  await remoteUpdate(true);
   await refreshUpcoming(true);
   await refreshPlanWindow();
   await showView('studio');
   window.catarinaRemotePaint?.();
-  setInterval(remoteUpdate,2500);
-  setInterval(()=>refreshPlanWindow().catch(()=>{}),12000);
-  setInterval(()=>window.catarinaRemotePaint?.(),1000);
-  updateClock();setInterval(updateClock,1000);
+  setInterval(()=>remoteUpdate(),8000);
+  setInterval(remotePlanUpdate,45000);
+  setInterval(()=>{if(!document.hidden)window.catarinaRemotePaint?.()},1800);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden){remoteUpdate(true);remotePlanUpdate();window.catarinaRemotePaint?.()}});
+  updateClock();setInterval(()=>{if(!document.hidden)updateClock()},1000);
   return; // Nenhum lease, tick, player, pré-escuta, TTS ou motor WASAPI remoto.
  }
  metadataProbe=new DurationProbe();await refresh();if(typeof engine.nativeConfigureAfterState==='function')await engine.nativeConfigureAfterState();await refreshUpcoming(true);renderSettings();await refreshPlanWindow();await claimLease();await showView(location.hash.slice(1)||'studio');heartbeatTimer=setInterval(claimLease,3000);scheduleTimer=setInterval(async()=>{if(!leaseReady||ticking)return;ticking=true;try{const result=await api('tick',{});await applyScheduleTick(result)}catch(e){banner('A grade não foi atualizada: '+e.message,'schedule')}finally{ticking=false}},1000);setInterval(()=>engine.frame(),100);setInterval(()=>window.catarinaMixer?.updateMeters(),50);setInterval(()=>speechQueue.pump(),1500);setInterval(()=>smartAutoPump(),5000);setInterval(()=>refreshUpcoming(),10000);setInterval(()=>refreshPlanWindow(),15000);updateClock();setInterval(()=>{updateClock();txtCountdown()},1000);weatherPanel.start()}catch(e){banner(e.message)}}
