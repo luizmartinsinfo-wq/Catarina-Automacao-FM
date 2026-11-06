@@ -6,6 +6,9 @@ const CATARINA_REMOTE_VIEW=location.pathname==='/remote'; // Nunca assumir o lea
 // Preserve the lease across an intentional interface refresh. The native
 // WASAPI renderer must not lose its operator merely because Chromium reloads.
 const owner=(()=>{
+ // A janela remota utiliza HTTP na LAN: crypto.randomUUID() pode não existir
+ // fora de localhost/HTTPS. Ela não solicita controle da reprodução.
+ if(CATARINA_REMOTE_VIEW)return 'catarina-remote-observer';
  try{
   const key='catarina.playout-window-owner';
   let id=sessionStorage.getItem(key);
