@@ -246,6 +246,7 @@ func (a *App) handler() http.Handler {
 	mux.HandleFunc("POST /api/speech-command/generate", a.generateSpeechCommand)
 	mux.HandleFunc("POST /api/smart-script", a.smartScriptHandler)
 	mux.HandleFunc("POST /api/smart-program/starter", a.smartProgramStarter)
+	mux.HandleFunc("POST /api/smart-program/profile", a.smartProgramProfileHandler)
 	mux.HandleFunc("POST /api/smart-auto", a.smartAutoHandler)
 	mux.HandleFunc("POST /api/smart/preview", a.smartPreview)
 	mux.HandleFunc("POST /api/smart/generate", a.smartGenerateHandler)
