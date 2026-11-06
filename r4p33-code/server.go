@@ -971,6 +971,15 @@ func (a *App) take(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// HC pode chegar como bytes WAV/MP3, sem caminho fisico. O PLAY
+	// WASAPI oficial exige um arquivo registrado pelo /api/take.
+	// Registre ANTES de retirar o comando da fila, para preservar HC se falhar.
+	if q.NativeOfficial && clockReady != nil {
+		if err := stageNativeClock(a.store.dir, clockReady); err != nil {
+			fail(w, fmt.Errorf("preparar hora certa para WASAPI: %w; comando mantido na fila", err), 409)
+			return
+		}
+	}
 	if err := r.Context().Err(); err != nil {
 		fail(w, errors.New("carga cancelada; comando mantido na fila"), 409)
 		return
