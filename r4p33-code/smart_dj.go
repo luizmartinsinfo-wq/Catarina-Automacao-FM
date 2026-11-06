@@ -26,6 +26,7 @@ type SmartScript struct {
 	Name            string `json:"name"`
 	Program         string `json:"program,omitempty"`
 	Position        int    `json:"position,omitempty"`
+	ProfileVersion  int    `json:"profileVersion,omitempty"`
 	Mode            string `json:"mode"`                   // template | prompt
 	DeliveryMode    string `json:"deliveryMode,omitempty"` // auto | manual | text
 	TextProvider    string `json:"textProvider,omitempty"` // openai (default) | google
@@ -175,6 +176,7 @@ func (a *App) smartScriptHandler(w http.ResponseWriter, r *http.Request) {
 		}
 		if index >= 0 {
 			old := st.SmartScripts[index]
+			q.Script.ProfileVersion = old.ProfileVersion
 			// Only the server owns the reusable recording; an edit invalidates it.
 			if old.Code == q.Script.Code && old.Text == q.Script.Text && old.Mode == q.Script.Mode && old.DeliveryMode == q.Script.DeliveryMode && old.TextProvider == q.Script.TextProvider && old.Policy == q.Script.Policy && old.PresetID == q.Script.PresetID && old.Program == q.Script.Program && old.Position == q.Script.Position && old.BedID == q.Script.BedID && old.SearchWeb == q.Script.SearchWeb {
 				q.Script.CachedTrackID = old.CachedTrackID
@@ -351,7 +353,7 @@ func (a *App) smartDraftForEntry(ctx context.Context, st State, s SmartScript, a
 	var p TTSPreset
 	var e error
 	if speechDeliveryMode(s.DeliveryMode) != "text" {
-		p, e = scheduledSpeechPreset(&st, s.PresetID, at)
+		p, e = smartProgramPreset(&st, s, at)
 		if e != nil {
 			return result, e
 		}
@@ -448,7 +450,7 @@ func (a *App) smartDraftForEntry(ctx context.Context, st State, s SmartScript, a
 		if weatherRequested {
 			contextFacts += "\nTempo em São João do Sul (Open-Meteo): " + values["temperatura"] + ", " + values["condicao"] + "; mínima " + values["minima"] + ", máxima " + values["maxima"] + "."
 		}
-		input += contextFacts
+		input = smartProgramDirection(&st, s) + input + contextFacts
 		var webSources string
 		if s.TextProvider == "google" {
 			input, webSources, e = a.smartGooglePrompt(ctx, input, s.SearchWeb)
