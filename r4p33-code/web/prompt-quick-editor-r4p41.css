@@ -1,4 +1,4 @@
-/* R4P41 — edição rápida sem sair do Estúdio. */
+/* R4P42 — edição, novo texto e TTS sem sair do Estúdio. */
 html body .studio-prompt-quick-dialog{
   position:fixed;inset:0;margin:auto;padding:0;
   width:min(760px,calc(100vw - 42px));height:min(82dvh,800px);
@@ -16,12 +16,21 @@ html body .studio-prompt-quick-dialog{
 .studio-prompt-quick-head small{font-size:9px;letter-spacing:1.2px;color:#a7e0d5}
 .studio-prompt-quick-head h2{margin:3px 0 0;color:white;font-size:19px}
 .studio-prompt-quick-head button{font-size:23px;min-width:38px;min-height:36px;padding:2px 9px}
+.studio-prompt-quick-tabs{display:flex;gap:7px;padding:9px 15px;background:#132b36;border-bottom:1px solid #365e63}
+.studio-prompt-quick-tabs button{min-height:36px;font-size:13px;background:#254552;color:#dceef1;border:1px solid #426b71}
+.studio-prompt-quick-tabs button[aria-pressed="true"]{background:#126f86;border-color:#3cdcc4;color:#fff}
 .studio-prompt-quick-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.studio-prompt-quick-body[hidden]{display:none!important}
 .studio-prompt-quick-body #smartForm{padding:17px 20px 25px;gap:13px}
 .studio-prompt-quick-body #smartForm textarea{min-height:140px}
 .studio-prompt-quick-body #smartForm .form-row{gap:10px}
 .studio-prompt-quick-body #smartForm .inline{flex-wrap:wrap}
 .studio-prompt-quick-body #smartForm button[type=submit]{min-width:180px}
+.studio-prompt-quick-preview{padding:16px 20px 24px}
+.studio-prompt-quick-preview .smart-card{width:100%;max-width:none;margin:0}
+.studio-prompt-quick-preview .smart-fields{display:flex;flex-direction:column;gap:12px}
+.studio-prompt-quick-preview #smartResultText{min-height:190px}
+.studio-prompt-quick-preview #smartPreview,.studio-prompt-quick-preview #smartGenerate{align-self:flex-start}
 /* The full navigation is intentionally smaller and centered on desktop.
    Consistent dimensions avoid the apparent fullscreen/random-size behavior. */
 html body .sidebar#studioMenuDialog{
@@ -43,4 +52,7 @@ html body .sidebar#studioMenuDialog{
   }
   .studio-prompt-quick-body #smartForm{padding:12px;gap:11px}
   .studio-prompt-quick-body #smartForm .form-row{grid-template-columns:1fr}
+  .studio-prompt-quick-tabs{padding:7px;gap:5px}
+  .studio-prompt-quick-tabs button{font-size:11px}
+  .studio-prompt-quick-preview{padding:9px}
 }
