@@ -19,7 +19,7 @@ function smartLoadScript(id){
  const s=state.smartScripts.find(s=>s.id===id);smartSelected=s?.id||'';smartDirty=false;
  smartLoadedID=smartSelected;smartGeneratedTrackID='';
  $('smartID').value=s?.id||'';$('smartName').value=s?.name||'';$('smartProgram').value=s?.program||'';$('smartPosition').value=s?.position||0;$('smartCode').value=s?.code||'';$('smartMode').value=s?.mode||'template';$('smartTextProvider').value=s?.textProvider||'openai';$('smartPolicy').value=s?.policy||'fresh';$('smartDelivery').value=s?.deliveryMode||'auto';$('smartSearchWeb').checked=!!s?.searchWeb;$('smartText').value=s?.text||'';
- $('smartPreset').innerHTML=speechPresetOptions('Usar locutor definido para o horário');$('smartPreset').value=s?.presetId||(s?'':(state?.ttsPresets||[]).find(p=>p.provider==='google')?.id)||'';
+ $('smartPreset').innerHTML=speechPresetOptions('Usar locutor definido para o horário');$('smartPreset').value=s?.presetId||(s?'':(state?.ttsPresets||[]).find(p=>p.provider==='google')?.id)||''; // Em scripts existentes, vazio herda a voz do perfil do programa.
  $('smartBed').innerHTML=bedOptions(true);$('smartBed').value=s?.bedId||'';
  $('smartDelete').disabled=!s;$('smartCommandQueue').disabled=!s;$('smartCommandSchedule').disabled=!s;$('smartResultText').value='';$('smartGenerated').innerHTML='';$('smartSource').textContent='';smartDraftPreset='';
 }
