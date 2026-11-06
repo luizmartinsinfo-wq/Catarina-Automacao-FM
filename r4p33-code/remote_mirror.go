@@ -8,6 +8,7 @@ import (
  "image/jpeg"
  "io"
  "net/http"
+ "strconv"
  "time"
 )
 
@@ -51,6 +52,6 @@ func (a *App) remoteFrameGet(w http.ResponseWriter,r *http.Request) {
   return
  }
  w.Header().Set("Content-Type","image/jpeg")
- w.Header().Set("Content-Length",fmtInt(len(data)))
+ w.Header().Set("Content-Length",strconv.Itoa(len(data)))
  _,_=w.Write(data)
 }
