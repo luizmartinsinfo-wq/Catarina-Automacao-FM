@@ -1,0 +1,10 @@
+/* R4P44: a compact, predictable program profile editor. */
+.smart-program-profile{margin:14px 0 16px;padding:12px 15px;background:linear-gradient(125deg,rgba(34,122,197,.20),rgba(14,38,70,.23));border:1px solid rgba(106,184,244,.38);border-radius:13px}
+.smart-program-profile summary{cursor:pointer;font-size:14px;font-weight:800;color:#dbf1ff;list-style-position:inside}
+.smart-profile-fields{display:grid;gap:12px;margin:14px 0 3px}
+.smart-profile-fields label{display:grid;gap:6px;font-weight:700}
+.smart-profile-fields input,.smart-profile-fields select,.smart-profile-fields textarea{width:100%;max-width:100%;box-sizing:border-box}
+.smart-profile-fields textarea{min-height:190px;resize:vertical;line-height:1.45}
+.smart-profile-fields .inline{display:flex;flex-wrap:wrap;gap:9px}
+.smart-profile-fields small{font-size:12px;font-weight:400}
+@media(max-width:650px){.smart-program-profile{padding:10px}.smart-profile-fields textarea{min-height:210px}}
