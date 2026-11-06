@@ -112,6 +112,16 @@ func parseOpenAIRadioResponse(resp openAITextResponse, searched bool) (string, s
 }
 
 func (a *App) smartPrompt(ctx context.Context, prompt string, search bool) (string, string, error) {
+ return a.smartPromptModel(ctx, prompt, search, smartOpenAIModel)
+}
+
+func (a *App) smartPromptModel(ctx context.Context, prompt string, search bool, model string) (string, string, error) {
+ if model == "" { model = smartOpenAIModel }
+ switch model {
+ case smartOpenAIModel, "gpt-6-luna", "gpt-6.1-terra", "gpt-6.1-sol":
+ default:
+  return "", "", errors.New("modelo de texto nao permitido")
+ }
 	key, err := a.store.loadCredential("openai")
 	if err != nil {
 		return "", "", err
@@ -123,12 +133,13 @@ func (a *App) smartPrompt(ctx context.Context, prompt string, search bool) (stri
 		return "", "", errors.New("salve sua chave OpenAI em Locutor Inteligente; a chave do Google continua exclusiva da locução TTS")
 	}
 	input := map[string]any{
-		"model":             smartOpenAIModel,
+		"model":             model,
 		"store":             false,
 		"max_output_tokens": 2600,
 		"instructions":      "Você é um roteirista experiente da Rádio Catarina FM 87,9, de São João do Sul/SC. Produza apenas a fala final, pronta para locução, seguindo rigorosamente o perfil editorial do programa e o objetivo do bloco fornecidos pelo usuário. A duração e a estrutura vêm do pedido: não imponha um limite genérico de 100 palavras e não escreva uma abertura completa se foi pedido apenas um bloco. A locução deve soar como um apresentador regional experiente falando ao vivo: natural, ágil, caloroso, criativo, com cortes e transições espontâneas, sem formalidade artificial, bordões repetidos ou frases de IA. Varie ritmo e construção; não repita aberturas, cumprimentos e despedidas a cada bloco. Respeite nomes e a voz/persona informados no perfil; não invente nomes de apoiadores, comunidades, fatos, condições do tempo, notícias, músicas, anos, datas ou citações. Utilize apenas fatos confirmados nos dados recebidos ou pesquisados nesta execução quando a pesquisa estiver habilitada. Em faltas de fatos não especule. Respeite as instruções específicas sobre números por extenso ou algarismos, pronúncias e marcas. Não leia títulos de blocos ou marcadores visuais; não inclua orientações de estúdio. Devolva SOMENTE o texto a ser falado, sem Markdown, comentários, links ou notas de apuração.",
 		"input":             prompt,
 	}
+	if strings.HasPrefix(model, "gpt-6") { input["reasoning"] = map[string]string{"effort":"low"} }
 	if search {
 		input["tools"] = []any{map[string]any{"type": "web_search", "search_context_size": "medium"}}
 		input["tool_choice"] = "required"
