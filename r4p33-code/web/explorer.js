@@ -12,7 +12,7 @@ const explorerSearchField=document.getElementById('explorerSearch');
 if(explorerSearchField){
  explorerSearchField.autocomplete='off';explorerSearchField.value='';
  // A fresh name also prevents name-keyed autofill from previous versions.
- explorerSearchField.name='catarina-explorer-'+crypto.randomUUID();
+ explorerSearchField.name='catarina-explorer-'+(typeof crypto.randomUUID==='function'?crypto.randomUUID():String(Date.now())+'-'+Math.random().toString(36).slice(2));
  let operatorStartedSearch=false,restoreWatch=null;
  const stopRestoreWatch=()=>{
   if(!operatorStartedSearch&&explorerSearchField.value){
