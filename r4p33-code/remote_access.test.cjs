@@ -28,3 +28,14 @@ test('R4P38 initialises remote interface over HTTP LAN without crypto.randomUUID
  const app=read('web/app.js');
  assert.match(app,/const owner=\(\(\)=>\{[\s\S]*?if\(CATARINA_REMOTE_VIEW\)return 'catarina-remote-observer';[\s\S]*?crypto\.randomUUID\(\)/);
 });
+
+test('R4P39: explorer starts on HTTP LAN without secure-context randomUUID',()=>{
+ const vm=require('node:vm');
+ const field={name:'',value:'',autocomplete:'',addEventListener(){}};
+ const document={getElementById:id=>id==='explorerSearch'?field:null,addEventListener(){}};
+ const window={addEventListener(){}};
+ vm.runInNewContext(read('web/explorer.js'),{
+  document,window,crypto:{},localStorage:{getItem:()=>null},setInterval:()=>1,Math,Date
+ });
+ assert.match(field.name,/^catarina-explorer-/);
+});
