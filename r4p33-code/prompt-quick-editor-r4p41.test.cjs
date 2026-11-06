@@ -26,6 +26,17 @@ test('salvar só fecha após sucesso e mantém cancelamento seguro',()=>{
  assert.match(smart,/dispatchEvent\(new CustomEvent\('catarina:smart-saved'/);
  assert.match(editor,/signature\(\)!==openingSnapshot/);
 });
+test('gerar novo texto e TTS no próprio editor, sem duplicar os controles originais',()=>{
+ assert.match(editor,/const preview=\$\('smartPreview'\)\?\.closest\('\.smart-card'\)/);
+ assert.match(editor,/previewBody\.append\(preview\)/);
+ assert.match(editor,/previewMarker\.after\(preview\)/);
+ assert.match(editor,/studioPromptQuickTabGenerate/);
+ assert.match(editor,/form\.requestSubmit\(form\.querySelector/);
+ assert.match(editor,/smartPreviewText/);
+ assert.match(css,/\.studio-prompt-quick-body\[hidden\]\{display:none!important\}/);
+ assert.match(index,/id="smartGenerate"/);
+ assert.match(index,/id="smartResultText"/);
+});
 test('tamanho centrado e arquivos carregados',()=>{
  assert.match(css,/#studioMenuDialog/);
  assert.match(css,/translate\(-50%,-50%\)/);
