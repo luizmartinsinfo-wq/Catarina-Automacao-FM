@@ -25,7 +25,7 @@
   const info=elem('mirrorInfo');
   function setInfo(message){info.textContent=message}
   async function sendFrame(){
-   if(!stream||sending||document.hidden||!video||video.readyState<2)return;
+   if(!stream||sending||!video||video.readyState<2)return;
    sending=true;
    try{
     const width=Math.min(video.videoWidth,1200);
