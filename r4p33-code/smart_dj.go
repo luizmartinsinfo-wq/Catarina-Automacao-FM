@@ -455,7 +455,7 @@ func (a *App) smartDraftForEntry(ctx context.Context, st State, s SmartScript, a
 		if s.TextProvider == "google" {
 			input, webSources, e = a.smartGooglePrompt(ctx, input, s.SearchWeb)
 		} else {
-			input, webSources, e = a.smartPrompt(ctx, input, s.SearchWeb)
+			input, webSources, e = a.smartPromptModel(ctx, input, s.SearchWeb, smartProgramTextModel(&st, s))
 		}
 		if e != nil {
 			return result, e
