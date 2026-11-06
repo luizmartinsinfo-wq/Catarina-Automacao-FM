@@ -1,0 +1,46 @@
+/* R4P41 — edição rápida sem sair do Estúdio. */
+html body .studio-prompt-quick-dialog{
+  position:fixed;inset:0;margin:auto;padding:0;
+  width:min(760px,calc(100vw - 42px));height:min(82dvh,800px);
+  max-width:calc(100vw - 42px);max-height:calc(100dvh - 42px);
+  border:1px solid #4b9c93;border-radius:15px;background:#162731;
+  color:#e8f9fa;box-shadow:0 30px 100px #000c;overflow:hidden;
+}
+.studio-prompt-quick-dialog::backdrop{background:#030b12b9;backdrop-filter:blur(3px)}
+.studio-prompt-quick-dialog[open]{display:flex;flex-direction:column}
+.studio-prompt-quick-head{
+  flex:0 0 auto;padding:13px 18px;background:#1d3d4a;
+  border-bottom:1px solid #43847c;display:flex;align-items:center;
+  justify-content:space-between;gap:12px;
+}
+.studio-prompt-quick-head small{font-size:9px;letter-spacing:1.2px;color:#a7e0d5}
+.studio-prompt-quick-head h2{margin:3px 0 0;color:white;font-size:19px}
+.studio-prompt-quick-head button{font-size:23px;min-width:38px;min-height:36px;padding:2px 9px}
+.studio-prompt-quick-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.studio-prompt-quick-body #smartForm{padding:17px 20px 25px;gap:13px}
+.studio-prompt-quick-body #smartForm textarea{min-height:140px}
+.studio-prompt-quick-body #smartForm .form-row{gap:10px}
+.studio-prompt-quick-body #smartForm .inline{flex-wrap:wrap}
+.studio-prompt-quick-body #smartForm button[type=submit]{min-width:180px}
+/* The full navigation is intentionally smaller and centered on desktop.
+   Consistent dimensions avoid the apparent fullscreen/random-size behavior. */
+html body .sidebar#studioMenuDialog{
+  left:50%!important;top:50%!important;right:auto!important;bottom:auto!important;
+  transform:translate(-50%,-50%)!important;
+  width:min(1080px,calc(100vw - 42px))!important;
+  height:min(760px,calc(100dvh - 42px))!important;
+  max-width:calc(100vw - 42px)!important;max-height:calc(100dvh - 42px)!important;
+  margin:0!important;overflow:hidden!important;
+}
+@media(max-width:650px){
+  html body .sidebar#studioMenuDialog{
+    width:calc(100vw - 12px)!important;height:calc(100dvh - 14px)!important;
+    max-width:calc(100vw - 12px)!important;max-height:calc(100dvh - 14px)!important;
+  }
+  html body .studio-prompt-quick-dialog{
+    width:calc(100vw - 14px);height:calc(100dvh - 16px);
+    max-width:calc(100vw - 14px);max-height:calc(100dvh - 16px);
+  }
+  .studio-prompt-quick-body #smartForm{padding:12px;gap:11px}
+  .studio-prompt-quick-body #smartForm .form-row{grid-template-columns:1fr}
+}
