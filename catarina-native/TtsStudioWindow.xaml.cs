@@ -119,6 +119,9 @@ public partial class TtsStudioWindow : Window
         TtsStatus.Text = $"Chave {Provider} disponível somente enquanto o programa estiver aberto. Não foi gravada.";
     }
 
+    private void VariablesButton_Click(object sender, RoutedEventArgs e) =>
+        new TtsVariablesWindow { Owner = this }.ShowDialog();
+
     private void SaveCommandButton_Click(object sender, RoutedEventArgs e)
     {
         var model = ModelCombo.Text.Trim();

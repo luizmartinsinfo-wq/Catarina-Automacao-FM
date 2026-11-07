@@ -53,7 +53,7 @@ public static class TtsCommandStore
     }
 
     public static async Task<IReadOnlyDictionary<string, string>> PrepareCodesAsync(
-        string rawCodes, bool permitApiCalls)
+        string rawCodes, bool permitApiCalls, PlannedTxtBlock? block = null)
     {
         var commands = Load();
         var resolved = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -67,8 +67,10 @@ public static class TtsCommandStore
             try
             {
                 var key = permitApiCalls && SessionKeys.TryGetValue(preset.Provider, out var value) ? value : "";
+                var spoken = TtsTemplateResolver.Resolve(preset.Text, block, DateTime.Now);
+                var direction = TtsTemplateResolver.Resolve(preset.Instruction, block, DateTime.Now);
                 var result = await TtsGateway.GenerateAsync(preset.Provider, key, preset.Model,
-                    preset.Voice, preset.Instruction, preset.Text);
+                    preset.Voice, direction, spoken);
                 resolved[code] = result.Path;
             }
             catch (Exception ex)

@@ -20,6 +20,8 @@ public partial class MainWindow : Window
     private readonly StudioPlaybackEngine _engine = new();
     private readonly ObservableCollection<QueueEntry> _queue = [];
     private readonly ObservableCollection<QueueEntry> _library = [];
+    private readonly List<string> _recentMusic = [];
+    private QueueEntry? _lastStarted;
     private readonly List<AudioDeviceOption> _devices = [];
     private Point _dragStart;
     private bool _loading = true;
@@ -48,6 +50,15 @@ public partial class MainWindow : Window
         _engine.NowPlayingChanged += entry => OnUi(() =>
         {
             NowPlayingText.Text = entry?.Title ?? "Nenhum áudio em reprodução";
+            if (entry is not null && _lastStarted is not null && IsMusic(_lastStarted) &&
+                entry.Id != _lastStarted.Id)
+            {
+                _recentMusic.Add(_lastStarted.Title);
+                if (_recentMusic.Count > 5) _recentMusic.RemoveAt(0);
+            }
+            _lastStarted = entry;
+            var nextMusic = _engine.QueueSnapshot().FirstOrDefault(IsMusic)?.Title;
+            TtsTemplateResolver.SetPlaybackContext(_recentMusic, nextMusic);
             UpdateTransport();
         });
         _engine.Warning += message => OnUi(() => SetStatus(message, true));
@@ -132,6 +143,10 @@ public partial class MainWindow : Window
 
     private string PickExistingDevice(string? id) =>
         _devices.Any(d => d.Id == id) ? id! : "";
+
+    private static bool IsMusic(QueueEntry entry) =>
+        entry.Kind.Equals("music", StringComparison.OrdinalIgnoreCase) ||
+        entry.Kind.Equals("música", StringComparison.OrdinalIgnoreCase);
 
     private void RefreshQueue()
     {
@@ -344,7 +359,7 @@ public partial class MainWindow : Window
                 throw new FileNotFoundException("Vincule primeiro o cadastro.json da automação.");
             var catalog = LegacyCatalogReader.Load(_catalogFile);
             var generated = await TtsCommandStore.PrepareCodesAsync(block.Codes,
-                AutomaticTtsCheckbox.IsChecked == true);
+                AutomaticTtsCheckbox.IsChecked == true, block);
             var prepared = catalog.PrepareTestBlock(block, clockFolder: _hourBankFolder,
                 generatedTts: generated);
             if (!prepared.IsReady)
@@ -599,7 +614,7 @@ public partial class MainWindow : Window
                 _ttsPrewarmAttempts.Add(keyToWarm);
                 try
                 {
-                    await TtsCommandStore.PrepareCodesAsync(upcoming.Codes, true);
+                    await TtsCommandStore.PrepareCodesAsync(upcoming.Codes, true, upcoming);
                     HardScheduleStatus.Text = $"TTS do bloco {upcoming.Start} preparado antecipadamente.";
                 }
                 catch (Exception ex) { HardScheduleStatus.Text = "TTS antecipado indisponível: " + ex.Message; }
@@ -635,7 +650,7 @@ public partial class MainWindow : Window
             {
                 // At the exact clock boundary only cached TTS is accepted.
                 // Network generation on a hard deadline could delay commercials.
-                var generated = await TtsCommandStore.PrepareCodesAsync(block.Codes, false);
+                var generated = await TtsCommandStore.PrepareCodesAsync(block.Codes, false, block);
                 var prepared = LegacyCatalogReader.Load(_catalogFile)
                     .PrepareTestBlock(block, allowHardStart: true, clockFolder: _hourBankFolder,
                         generatedTts: generated);
@@ -722,7 +737,7 @@ public partial class MainWindow : Window
                 try
                 {
                     var generated = await TtsCommandStore.PrepareCodesAsync(block.Codes,
-                        AutomaticTtsCheckbox.IsChecked == true);
+                        AutomaticTtsCheckbox.IsChecked == true, block);
                     prepared = rows.Catalog.PrepareTestBlock(block, clockFolder: hourBankFolder,
                         generatedTts: generated);
                 }

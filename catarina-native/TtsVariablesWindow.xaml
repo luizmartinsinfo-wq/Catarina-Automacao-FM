@@ -1,0 +1,45 @@
+<Window x:Class="Catarina.Native.TtsVariablesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Catarina · Dados dinâmicos TTS" Width="700" Height="700"
+        WindowStartupLocation="CenterOwner" Background="#15202A" Foreground="White">
+  <Window.Resources>
+    <Style TargetType="TextBlock"><Setter Property="Margin" Value="0,5,0,2"/></Style>
+    <Style TargetType="TextBox"><Setter Property="Padding" Value="7"/></Style>
+  </Window.Resources>
+  <DockPanel Margin="18">
+    <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+      <Button Content="SALVAR DADOS DINÂMICOS" Click="SaveButton_Click"
+              Background="#126C5B" Foreground="White" Padding="12"/>
+      <TextBlock x:Name="StatusText" Foreground="#FFCC88" TextWrapping="Wrap" />
+    </StackPanel>
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel>
+        <TextBlock FontSize="22" Foreground="#80F0CF" FontWeight="Bold">DADOS PARA LOCUÇÕES TTS</TextBlock>
+        <TextBlock TextWrapping="Wrap" Foreground="#B9C7D1">Preencha somente valores confirmados. A data e a hora são calculadas pelo programa. Campos vazios impedem locuções que dependam deles.</TextBlock>
+        <TextBlock>Programa · {{programa}}</TextBlock>
+        <TextBox Text="{Binding Programa, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBlock>Temperatura · {{temperatura}}</TextBlock>
+        <TextBox Text="{Binding Temperatura, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBlock>Mínima · {{minima}}</TextBlock>
+        <TextBox Text="{Binding Minima, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBlock>Máxima · {{maxima}}</TextBlock>
+        <TextBox Text="{Binding Maxima, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBlock>Condição do tempo · {{condicao}}</TextBlock>
+        <TextBox Text="{Binding Condicao, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBlock>Últimas músicas · {{ultimas_musicas}}</TextBlock>
+        <TextBox Text="{Binding UltimasMusicas, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBlock>Próxima música · {{proxima_musica}}</TextBlock>
+        <TextBox Text="{Binding ProximaMusica, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBlock>Artista · {{artista}}</TextBlock>
+        <TextBox Text="{Binding Artista, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBlock>Música · {{musica}}</TextBlock>
+        <TextBox Text="{Binding Musica, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBlock>Ano de lançamento · {{ano_lancamento}}</TextBlock>
+        <TextBox Text="{Binding AnoLancamento, UpdateSourceTrigger=PropertyChanged}" />
+        <TextBlock>Curiosidade musical · {{curiosidade_musical}}</TextBlock>
+        <TextBox Text="{Binding CuriosidadeMusical, UpdateSourceTrigger=PropertyChanged}" />
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

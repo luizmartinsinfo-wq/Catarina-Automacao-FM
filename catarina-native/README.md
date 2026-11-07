@@ -53,6 +53,13 @@ não substitui ou instala automaticamente nenhum programa.
 
 ## Comandos TTS nomeados na grade (experimental)
 
+## Campos dinâmicos de locução
+
+- O botão **Dados dinâmicos** no Estúdio TTS permite preencher `{{programa}}`, `{{temperatura}}`, `{{minima}}`, `{{maxima}}`, `{{condicao}}`, `{{artista}}`, `{{musica}}`, `{{ano_lancamento}}`, `{{curiosidade_musical}}`, `{{ultimas_musicas}}` e `{{proxima_musica}}`; `{{data}}` e `{{hora}}` vêm do relógio/schedule.
+- O nome do programa no comentário do bloco TXT tem prioridade sobre o campo manual. Os últimos títulos musicais reconhecidos pelo motor e o próximo título na fila são usados quando disponíveis, sem inventar metadados de artistas ou previsão.
+- O programa valida todas as substituições antes de gerar; se faltar um campo, o bloco é suspenso com aviso. Em blocos não rígidos, horário/últimas/próxima música não são preparados com mais de dois minutos de antecedência para evitar desatualização.
+- Os valores manuais ficam no estado próprio do Catarina Nativo. A previsão do tempo ainda não é obtida automaticamente; o operador precisa atualizar os campos.
+
 - Em **Locutores TTS**, defina nome, modelo, locutor, instrução e texto; use **Salvar como comando da grade**. O sistema cria um código como `@TTS_BOLETIM_RURAL`, que pode ser usado nos TXT e no teste manual.
 - **Gerar comando e inserir** prepara o arquivo na hora e coloca a locução na fila, reutilizando o cache quando os dados não mudaram.
 - Na programação TXT, a leitura de comandos nomeados é bloqueada enquanto faltar áudio em cache e a opção **Permitir gerar TTS novo automaticamente** estiver desligada. A ativação exige confirmação porque pode consumir créditos.
