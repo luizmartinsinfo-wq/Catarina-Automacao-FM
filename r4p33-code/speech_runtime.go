@@ -242,8 +242,8 @@ func (a *App) prepareSpeechCommand(w http.ResponseWriter, r *http.Request) {
 	at := time.Now()
 	if q.At != "" {
 		parsed, e := time.Parse(time.RFC3339Nano, q.At)
-		if e != nil || parsed.Before(at.Add(-time.Minute)) || parsed.After(at.Add(5*time.Minute)) {
-			fail(w, errors.New("prepare para agora ou para os próximos 5 minutos"), 400)
+		if e != nil || parsed.Before(at.Add(-time.Minute)) || parsed.After(at.Add(15*time.Minute)) {
+			fail(w, errors.New("prepare para agora ou para os próximos 15 minutos"), 400)
 			return
 		}
 		at = parsed.In(time.Local)
