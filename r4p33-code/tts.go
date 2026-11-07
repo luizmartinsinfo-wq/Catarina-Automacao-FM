@@ -120,6 +120,9 @@ func (a *App) generateSpeech(ctx context.Context, q SpeechRequest, path string) 
 			q.Key = os.Getenv("GOOGLE_API_KEY")
 		}
 		err = googleSpeech(ctx, q, path, "https://generativelanguage.googleapis.com/v1beta/interactions", &http.Client{Timeout: 110 * time.Second})
+	case "elevenlabs":
+		if q.Key == "" { q.Key = os.Getenv("ELEVENLABS_API_KEY") }
+		err = elevenLabsSpeech(ctx, q, path, "https://api.elevenlabs.io", &http.Client{Timeout: 110 * time.Second})
 	case "openai":
 		if q.Instruction != "" {
 			q.Style = q.Instruction
