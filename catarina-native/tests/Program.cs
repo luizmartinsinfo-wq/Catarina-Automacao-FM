@@ -59,6 +59,7 @@ Check(TransitionFadePolicy.Duration(0, 3) == 0, "fade desativado");
 var testRoot = Path.Combine(Path.GetTempPath(), "CatarinaNativeSmoke_" + Guid.NewGuid().ToString("N"));
 try
 {
+    Directory.CreateDirectory(testRoot);
     var statePath = Path.Combine(testRoot, "studio.json");
     var wave = Path.Combine(testRoot, "voz.wav");
     var mp3 = Path.Combine(testRoot, "voz.mp3");
