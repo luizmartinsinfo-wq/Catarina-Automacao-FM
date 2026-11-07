@@ -66,12 +66,33 @@ public static class TtsCommandStore
             await GenerationGate.WaitAsync();
             try
             {
+                string? preparedFingerprint = null;
+                if (block is not null)
+                {
+                    var identity = $"{block.Source}|{block.ScheduledAt:O}|{block.SourceFile}|{code}";
+                    var signature = string.Join("\u001f", preset.Provider, preset.Model,
+                        preset.Voice, preset.Instruction, preset.Text);
+                    preparedFingerprint = TtsPreparedAudioIndex.Fingerprint(identity, signature);
+                    var already = TtsPreparedAudioIndex.Find(preparedFingerprint,
+                        preset.Provider == "ElevenLabs");
+                    if (already is not null)
+                    {
+                        resolved[code] = already;
+                        continue;
+                    }
+                }
                 var key = permitApiCalls && SessionKeys.TryGetValue(preset.Provider, out var value) ? value : "";
                 var spoken = TtsTemplateResolver.Resolve(preset.Text, block, DateTime.Now);
                 var direction = TtsTemplateResolver.Resolve(preset.Instruction, block, DateTime.Now);
                 var result = await TtsGateway.GenerateAsync(preset.Provider, key, preset.Model,
                     preset.Voice, direction, spoken);
                 resolved[code] = result.Path;
+                if (preparedFingerprint is not null)
+                {
+                    try { TtsPreparedAudioIndex.Remember(preparedFingerprint, result.Path); }
+                    catch (IOException) { /* the generated audio remains valid without the index */ }
+                    catch (UnauthorizedAccessException) { /* keep playing from the fresh cache */ }
+                }
             }
             catch (Exception ex)
             {

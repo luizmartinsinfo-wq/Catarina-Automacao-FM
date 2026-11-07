@@ -69,11 +69,26 @@ try
     File.WriteAllBytes(wave, audioBytes);
     Check(TtsGateway.CacheIsValid(wave, false), "cache WAV com cabecalho valido");
     Check(!TtsGateway.CacheIsValid(wave, true), "WAV nao pode ser reaproveitado como MP3");
+    var indexRoot = Path.Combine(testRoot, "indexes");
+    var indexKey = TtsPreparedAudioIndex.Fingerprint("GRADE|2026-11-08T08:00|domingo.txt|@TTS_TESTE",
+        "Google|modelo|Kore|instrucao|texto");
+    Check(indexKey == TtsPreparedAudioIndex.Fingerprint(
+        "GRADE|2026-11-08T08:00|domingo.txt|@TTS_TESTE", "Google|modelo|Kore|instrucao|texto"),
+        "indice estavel para o mesmo comando e bloco");
+    Check(indexKey != TtsPreparedAudioIndex.Fingerprint(
+        "GRADE|2026-11-08T08:00|domingo.txt|@TTS_TESTE", "Google|modelo|Kore|outra instrucao|texto"),
+        "alteracao na instrucao invalida audio preparado");
+    TtsPreparedAudioIndex.Remember(indexKey, wave, indexRoot);
+    Check(TtsPreparedAudioIndex.Find(indexKey, false, indexRoot) == wave,
+        "audio preparado pode ser recuperado apos reinicio");
     audioBytes[0] = (byte)'I'; audioBytes[1] = (byte)'D'; audioBytes[2] = (byte)'3';
     File.WriteAllBytes(mp3, audioBytes);
     Check(TtsGateway.CacheIsValid(mp3, true), "cache MP3 com cabecalho valido");
     File.WriteAllText(mp3, "incompleto");
     Check(!TtsGateway.CacheIsValid(mp3, true), "cache incompleto deve ser rejeitado");
+    File.WriteAllText(wave, "incompleto");
+    Check(TtsPreparedAudioIndex.Find(indexKey, false, indexRoot) is null,
+        "indice nunca aponta para cache danificado");
     PrototypeStateStore.SaveTo(new PrototypeState { LibraryFolder = "primeira" }, statePath);
     PrototypeStateStore.SaveTo(new PrototypeState { LibraryFolder = "segunda" }, statePath);
     Check(PrototypeStateStore.LoadFrom(statePath).LibraryFolder == "segunda", "estado principal salvo");
