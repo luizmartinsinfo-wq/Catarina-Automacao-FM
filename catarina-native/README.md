@@ -22,6 +22,15 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - A preparação manual de um único bloco também verifica duplicações e códigos estáticos antes de solicitar a geração de TTS.
 - Fluxo de Windows x64: `Catarina_Nativo_Estudio_24H_03_Windows_x64`.
 
+## Novas funções — pacote 04
+
+- **Pré-escuta da programação de 24 horas:** nas linhas de áudio, um duplo clique ou o botão de pré-escuta reproduz apenas pelo canal CUE, sem disparar PLAY no AR. O caminho real MP3/WAV vem da resolução do cadastro; códigos dinâmicos, arquivos ausentes e hora certa ainda sem arquivo não são apresentados como áudio reproduzível.
+- **Ir para agora:** seleciona e abre a faixa horária corrente na visão central, sem alterar o item tocando.
+- **Próxima pendência / Só pendências:** facilita percorrer e filtrar problemas de GRADE/MAPA. A pesquisa continua disponível e as 24 faixas horárias permanecem completas.
+- **Conferir sequência:** simula a próxima preparação de até 2 blocos, mostrando quantidades e impedimentos sem inserir nada na fila e sem precisar parar o AR. A ação de inserir continua com confirmação e proteções próprias.
+- A aba ÁUDIOS indica o nome do arquivo MP3/WAV efetivamente escolhido; a seleção por pasta continua estável por bloco.
+- Pacote de Windows x64: `Catarina_Nativo_Estudio_24H_04_Windows_x64`.
+
 ## O que esta base já implementa no código
 
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.

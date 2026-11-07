@@ -4,7 +4,19 @@ namespace Catarina.Native.Services;
 
 public sealed record PlannedAudioRow(DateTime ScheduledAt, string Time, string Origin,
     string BlockLabel, string Code, string Description, string Status, int Position,
-    PlannedTxtBlock Block);
+    PlannedTxtBlock Block)
+{
+    // Only a resolved, concrete MP3/WAV receives a path. Dynamic commands,
+    // missing files and hour-clock placeholders never masquerade as previews.
+    public string AudioPath { get; init; } = "";
+    public string AudioFileName => string.IsNullOrWhiteSpace(AudioPath)
+        ? "—" : System.IO.Path.GetFileName(AudioPath);
+    public bool CanPreview => !string.IsNullOrWhiteSpace(AudioPath) &&
+        System.IO.Path.IsPathFullyQualified(AudioPath) &&
+        (System.IO.Path.GetExtension(AudioPath).Equals(".mp3", StringComparison.OrdinalIgnoreCase) ||
+         System.IO.Path.GetExtension(AudioPath).Equals(".wav", StringComparison.OrdinalIgnoreCase)) &&
+        System.IO.File.Exists(AudioPath);
+}
 
 // Flatten a day plan without adding anything to the on-air queue.
 // A pending reference is visible instead of hiding the rest of the day.
@@ -43,10 +55,12 @@ public static class PlannedAudioProjection
                     ? "DINÂMICO" : "CADASTRADO";
                 var colon = info.IndexOf(':');
                 var description = colon >= 0 ? info[(colon + 1)..].Trim() : info;
+                var audioPath = "";
                 if (selection?[i] is { } selected)
                 {
                     description = selected.Title;
                     status = prepared?.IsReady == true ? "SELECIONADO" : "RESOLVIDO";
+                    audioPath = selected.Path;
                 }
                 else if (prepared is not null && prepared.PreviewErrors.TryGetValue(i, out var error))
                 {
@@ -55,7 +69,7 @@ public static class PlannedAudioProjection
                 }
                 result.Add(new PlannedAudioRow(block.ScheduledAt, i == 0 ? block.Start : "·",
                     block.Source, i == 0 ? (block.HardStart ? "RÍGIDO" : "NORMAL") : "·",
-                    code, description, status, i + 1, block));
+                    code, description, status, i + 1, block) { AudioPath = audioPath });
             }
         }
         return result;

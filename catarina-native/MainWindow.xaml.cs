@@ -399,6 +399,92 @@ public partial class MainWindow : Window
     private void ClearMainTimelineSearchButton_Click(object sender, RoutedEventArgs e) =>
         MainTimelineSearchText.Clear();
 
+    private void OnlyTimelineIssuesCheckbox_Click(object sender, RoutedEventArgs e) =>
+        ApplyMainTimelineSearch();
+
+    private void GoToCurrentHourButton_Click(object sender, RoutedEventArgs e)
+    {
+        var now = DateTime.Now;
+        var hour = (MainHoursGrid.ItemsSource as IEnumerable<HourTimelineSlot>)?
+            .FirstOrDefault(item => now >= item.Start && now < item.End);
+        if (hour is null)
+        {
+            _ = RefreshMainTimelineAsync();
+            SetStatus("Atualizando as 24 horas para localizar o bloco atual.");
+            return;
+        }
+        MainTimelineTabs.SelectedIndex = 0;
+        MainHoursGrid.SelectedItem = hour;
+        MainHoursGrid.ScrollIntoView(hour);
+        SetStatus($"Posicionado em {hour.Label}: {hour.GradeBlocks} GRADE, {hour.MapBlocks} MAPA.");
+    }
+
+    private void MainAudioTimelineGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (MainAudioDetailText is null) return;
+        var row = MainAudioTimelineGrid.SelectedItem as PlannedAudioRow;
+        MainAudioDetailText.Text = row is null ? "" : row.CanPreview
+            ? "Prévia: " + row.AudioFileName
+            : $"Sem MP3/WAV para prévia · {row.Status}";
+    }
+
+    private void MainAudioTimelineGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        var gridRow = ItemsControl.ContainerFromElement(MainAudioTimelineGrid,
+            e.OriginalSource as DependencyObject) as DataGridRow;
+        if (gridRow?.Item is PlannedAudioRow row) PreviewPlannedAudio(row);
+    }
+
+    private void PreviewPlannedAudioButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (MainTimelineTabs.SelectedIndex != 1)
+        {
+            MainTimelineTabs.SelectedIndex = 1;
+            SetStatus("Selecione um áudio na linha do tempo para pré-escutar.");
+            return;
+        }
+        if (MainAudioTimelineGrid.SelectedItem is PlannedAudioRow row)
+            PreviewPlannedAudio(row);
+        else SetStatus("Selecione um áudio na linha do tempo para pré-escutar.", true);
+    }
+
+    private void PreviewPlannedAudio(PlannedAudioRow row)
+    {
+        if (!row.CanPreview)
+        {
+            SetStatus($"{row.Code}: MP3/WAV ainda não disponível para pré-escuta.", true);
+            return;
+        }
+        try
+        {
+            _engine.Preview(row.AudioPath);
+            SetStatus($"Pré-escuta: {row.AudioFileName} · saída CUE independente do AR.");
+        }
+        catch (Exception ex) { SetStatus("Pré-escuta indisponível: " + ex.Message, true); }
+    }
+
+    private void NextTimelineIssueButton_Click(object sender, RoutedEventArgs e)
+    {
+        var current = MainAudioTimelineGrid.SelectedItem as PlannedAudioRow;
+        var index = -1;
+        for (var i = 0; i < _mainAllRows.Count; i++)
+            if (ReferenceEquals(_mainAllRows[i], current)) { index = i; break; }
+        var issue = _mainAllRows.Skip(index + 1).Concat(_mainAllRows.Take(index + 1))
+            .FirstOrDefault(row => row.Status is "PENDENTE" or "SEM CADASTRO" or "DINÂMICO");
+        if (issue is null)
+        {
+            SetStatus("Nenhuma pendência identificada na última leitura das 24 horas.");
+            return;
+        }
+        MainTimelineSearchText.Clear();
+        OnlyTimelineIssuesCheckbox.IsChecked = true;
+        ApplyMainTimelineSearch();
+        MainTimelineTabs.SelectedIndex = 1;
+        MainAudioTimelineGrid.SelectedItem = issue;
+        MainAudioTimelineGrid.ScrollIntoView(issue);
+        SetStatus($"Pendência: {issue.Origin} {issue.ScheduledAt:dd/MM HH:mm} · {issue.Code}.");
+    }
+
     private void CopyMainTimelineIssuesButton_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -434,30 +520,43 @@ public partial class MainWindow : Window
         if (MainTimelineSearchText is null || MainAudioTimelineGrid is null ||
             MainBlocksGrid is null || MainTimelineFilterStatus is null) return;
         var search = MainTimelineSearchText.Text.Trim();
-        var audio = search.Length == 0 ? _mainAllRows :
-            _mainAllRows.Where(row =>
+        var onlyIssues = OnlyTimelineIssuesCheckbox?.IsChecked == true;
+        var issueKeys = onlyIssues ? _mainAllRows.Where(row =>
+            row.Status is "PENDENTE" or "SEM CADASTRO" or "DINÂMICO")
+            .Select(row => ManualBatchPreparationPlanner.Key(row.Block))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
+        var audio = _mainAllRows.Where(row =>
+            (!onlyIssues || row.Status is "PENDENTE" or "SEM CADASTRO" or "DINÂMICO") &&
+            (search.Length == 0 ||
                 row.Code.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                 row.Description.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                 row.Origin.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                 row.Time.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                row.Block.Program.Contains(search, StringComparison.OrdinalIgnoreCase)).ToArray();
-        var blocks = search.Length == 0 ? _mainAllBlocks :
-            _mainAllBlocks.Where(block =>
+                row.Block.Program.Contains(search, StringComparison.OrdinalIgnoreCase))).ToArray();
+        var blocks = _mainAllBlocks.Where(block =>
+            (!onlyIssues || issueKeys!.Contains(ManualBatchPreparationPlanner.Key(block))) &&
+            (search.Length == 0 ||
                 block.Source.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                 block.Start.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                 block.Codes.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                 block.Program.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                block.SourceFile.Contains(search, StringComparison.OrdinalIgnoreCase)).ToArray();
+                block.SourceFile.Contains(search, StringComparison.OrdinalIgnoreCase))).ToArray();
         MainAudioTimelineGrid.ItemsSource = audio;
         MainBlocksGrid.ItemsSource = blocks;
-        MainTimelineFilterStatus.Text = search.Length == 0 ? "" :
+        MainTimelineFilterStatus.Text = search.Length == 0 && !onlyIssues ? "" :
             $"{audio.Count} áudio(s) · {blocks.Count} bloco(s)";
     }
 
-    private async void PrepareNextBlocksButton_Click(object sender, RoutedEventArgs e)
+    private async void PrepareNextBlocksButton_Click(object sender, RoutedEventArgs e) =>
+        await ReviewNextBlocksAsync(true);
+
+    private async void ReviewNextBlocksButton_Click(object sender, RoutedEventArgs e) =>
+        await ReviewNextBlocksAsync(false);
+
+    private async Task ReviewNextBlocksAsync(bool insertIntoQueue)
     {
-        if (_engine.IsPlaying || _engine.IsPaused ||
-            AutoTxtCheckbox.IsChecked == true || HardScheduleCheckbox.IsChecked == true)
+        if (insertIntoQueue && (_engine.IsPlaying || _engine.IsPaused ||
+            AutoTxtCheckbox.IsChecked == true || HardScheduleCheckbox.IsChecked == true))
         {
             SetStatus("Para o lote manual, pare o AR e desative o alimentador TXT e os horários rígidos.", true);
             return;
@@ -497,8 +596,8 @@ public partial class MainWindow : Window
                             : new BlockPreparation([], staticError);
                     });
             });
-            if (_engine.IsPlaying || _engine.IsPaused ||
-                AutoTxtCheckbox.IsChecked == true || HardScheduleCheckbox.IsChecked == true)
+            if (insertIntoQueue && (_engine.IsPlaying || _engine.IsPaused ||
+                AutoTxtCheckbox.IsChecked == true || HardScheduleCheckbox.IsChecked == true))
             {
                 SetStatus("O estado do AR ou do alimentador mudou. Lote cancelado sem alterações.", true);
                 return;
@@ -506,7 +605,7 @@ public partial class MainWindow : Window
             var warnings = string.Join("\n", plan.Skipped.Take(4));
             if (plan.Ready.Count == 0)
             {
-                MessageBox.Show(this, "Nenhum bloco completo disponível para preparar.\n\n" +
+                MessageBox.Show(this, "Nenhum bloco completo disponível na próxima sequência.\n\n" +
                     (warnings.Length > 0 ? warnings : "Não há novos blocos nas próximas 4 horas."),
                     "Catarina Nativo · fila preservada",
                     MessageBoxButton.OK, MessageBoxImage.Information);
@@ -514,6 +613,18 @@ public partial class MainWindow : Window
             }
             var selected = string.Join("\n", plan.Ready.Select(item =>
                 $"{item.Block.Source} {item.Block.ScheduledAt:dd/MM HH:mm} · {item.Items.Count} áudio(s)"));
+            if (!insertIntoQueue)
+            {
+                MessageBox.Show(this,
+                    $"CONFERÊNCIA · PRÓXIMOS BLOCOS\n\n{selected}\n\n" +
+                    $"Total: {plan.Ready.Count} bloco(s), {plan.AudioCount} áudio(s).\n" +
+                    "Esta simulação não altera o AR, a fila ou os TXT." +
+                    (warnings.Length > 0 ? "\n\nItens ignorados:\n" + warnings : ""),
+                    "Catarina Nativo · sequência conferida",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                SetStatus($"Conferência: {plan.Ready.Count} bloco(s) aptos. Nenhuma alteração realizada.");
+                return;
+            }
             var message = $"Preparar {plan.Ready.Count} bloco(s), {plan.AudioCount} áudio(s), " +
                 $"na fila de TESTES?\n\n{selected}\n\n" +
                 "Horários rígidos e blocos incompletos ficam de fora. " +
@@ -555,11 +666,17 @@ public partial class MainWindow : Window
     {
         var row = ItemsControl.ContainerFromElement(MainHoursGrid,
             e.OriginalSource as DependencyObject) as DataGridRow;
-        if (row?.Item is not HourTimelineSlot slot ||
-            MainAudioTimelineGrid.ItemsSource is not IEnumerable<PlannedAudioRow> rows) return;
-        var first = rows.FirstOrDefault(item =>
+        if (row?.Item is not HourTimelineSlot slot) return;
+        var first = _mainAllRows.FirstOrDefault(item =>
             item.ScheduledAt >= slot.Start && item.ScheduledAt < slot.End);
-        if (first is null) return;
+        if (first is null)
+        {
+            SetStatus($"{slot.Label}: não há áudios programados nesta faixa.");
+            return;
+        }
+        MainTimelineSearchText.Clear();
+        OnlyTimelineIssuesCheckbox.IsChecked = false;
+        ApplyMainTimelineSearch();
         MainTimelineTabs.SelectedIndex = 1;
         MainAudioTimelineGrid.SelectedItem = first;
         MainAudioTimelineGrid.ScrollIntoView(first);

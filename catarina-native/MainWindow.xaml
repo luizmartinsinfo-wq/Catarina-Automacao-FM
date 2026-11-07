@@ -166,6 +166,7 @@
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
                   <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <DockPanel Grid.Row="0" Margin="4,3,4,7">
@@ -189,6 +190,7 @@
                     <ColumnDefinition Width="180" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                   </Grid.ColumnDefinitions>
                   <TextBlock Grid.Column="0" Foreground="{StaticResource MutedBrush}"
@@ -202,11 +204,28 @@
                   <Button Grid.Column="3" Content="＋ Próximos 2 blocos (teste)"
                           Click="PrepareNextBlocksButton_Click"
                           ToolTip="Prepara até 2 blocos completos e 12 áudios com o AR parado. Exige confirmação." />
-                  <TextBlock x:Name="MainTimelineFilterStatus" Grid.Column="4" FontSize="11"
+                  <Button Grid.Column="4" Content="Conferir sequência" Click="ReviewNextBlocksButton_Click"
+                          ToolTip="Simula o próximo lote sem alterar a fila nem executar áudio." />
+                  <TextBlock x:Name="MainTimelineFilterStatus" Grid.Column="5" FontSize="11"
                              Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
                              TextTrimming="CharacterEllipsis" Margin="6,0,0,0" />
                 </Grid>
-                <TabControl x:Name="MainTimelineTabs" Grid.Row="2" SelectedIndex="0"
+                <DockPanel Grid.Row="2" Margin="3,0,3,7">
+                  <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                    <Button Content="◷ Ir para agora" Click="GoToCurrentHourButton_Click" />
+                    <Button Content="▶ Pré-escutar áudio" Click="PreviewPlannedAudioButton_Click"
+                            ToolTip="Utiliza somente a saída de pré-escuta, não a saída AR." />
+                    <Button Content="■ Parar prévia" Click="StopPreviewButton_Click" />
+                    <Button Content="Próxima pendência" Click="NextTimelineIssueButton_Click" />
+                    <CheckBox x:Name="OnlyTimelineIssuesCheckbox" Content="Só pendências"
+                              VerticalAlignment="Center" Margin="8,0,6,0"
+                              Click="OnlyTimelineIssuesCheckbox_Click" />
+                  </StackPanel>
+                  <TextBlock x:Name="MainAudioDetailText" DockPanel.Dock="Right"
+                             VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis"
+                             Foreground="{StaticResource MutedBrush}" MaxWidth="220" />
+                </DockPanel>
+                <TabControl x:Name="MainTimelineTabs" Grid.Row="3" SelectedIndex="0"
                             Background="{StaticResource PanelBackground}"
                             BorderBrush="{StaticResource PanelBorder}">
                   <TabItem Header="24 HORAS · BLOCOS HORÁRIOS">
@@ -269,7 +288,9 @@
                   <TabItem Header="ÁUDIOS · LINHA DO TEMPO">
                     <DataGrid x:Name="MainAudioTimelineGrid" IsReadOnly="True" CanUserAddRows="False"
                               AutoGenerateColumns="False" AlternatingRowBackground="#263342"
-                              GridLinesVisibility="None" HeadersVisibility="Column">
+                              GridLinesVisibility="None" HeadersVisibility="Column"
+                              MouseDoubleClick="MainAudioTimelineGrid_MouseDoubleClick"
+                              SelectionChanged="MainAudioTimelineGrid_SelectionChanged">
                       <DataGrid.RowStyle>
                         <Style TargetType="DataGridRow">
                           <Style.Triggers>
@@ -293,6 +314,7 @@
                         <DataGridTextColumn Header="#" Binding="{Binding Position}" Width="35" />
                         <DataGridTextColumn Header="CÓDIGO" Binding="{Binding Code}" Width="90" />
                         <DataGridTextColumn Header="ARQUIVO / REFERÊNCIA" Binding="{Binding Description}" Width="3*" />
+                        <DataGridTextColumn Header="MP3/WAV" Binding="{Binding AudioFileName}" Width="130" />
                         <DataGridTextColumn Header="ESTADO" Binding="{Binding Status}" Width="110" />
                       </DataGrid.Columns>
                     </DataGrid>

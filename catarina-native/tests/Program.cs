@@ -376,6 +376,9 @@ try
     Check(autoPreview.Count == 6 && autoPreview.All(x => x.Status == "SELECIONADO") &&
         autoPreview.All(x => !x.Description.Contains("seleção automática", StringComparison.OrdinalIgnoreCase)),
         "timeline de 24 horas mostra nomes reais dos audios VHT MUSIC selecionados");
+    Check(autoPreview.All(x => x.CanPreview &&
+        File.Exists(x.AudioPath) && x.AudioFileName == Path.GetFileName(x.AudioPath)),
+        "pre-escuta da timeline usa caminho concreto ja resolvido no cadastro");
     var partialBlock = autoBlock with { Codes = "VHT CODIGO_INEXISTENTE MUSIC" };
     var partialPreparation = catalog.PrepareTestBlock(partialBlock);
     var partialPreview = PlannedAudioProjection.Create([partialBlock], catalog.Resolve,
@@ -390,6 +393,9 @@ try
         partialPreview[0].Description == partialPreparation.PreviewItems[0]!.Title &&
         partialPreview[2].Description == partialPreparation.PreviewItems[2]!.Title,
         "preview destaca codigo pendente sem esconder musicas resolvidas ou enfileirar bloco parcial");
+    Check(partialPreview[0].CanPreview && !partialPreview[1].CanPreview &&
+        partialPreview[1].AudioPath == "" && partialPreview[2].CanPreview,
+        "pre-escuta bloqueia codigo pendente sem bloquear os audios saudaveis do mesmo bloco");
     var mapWithMusic = autoBlock with { Source = "MAPA", Codes = "MUSIC" };
     Check(!catalog.PrepareTestBlock(mapWithMusic).IsReady,
         "MUSIC automatico nunca entra em um bloco MAPA comercial");
