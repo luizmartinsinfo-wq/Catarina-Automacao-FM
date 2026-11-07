@@ -205,6 +205,47 @@ Check(duplicatedRows[0].ExecutionState == "TOCANDO AGORA" &&
 TimelineExecutionProjection.Apply(duplicatedRows, new QueueEntry { Code = "M002" }, []);
 Check(duplicatedRows.All(x => x.ExecutionState == "PROGRAMADO"),
     "audio manual sem chave do bloco nao vira falso indicador no AR");
+var vhtEnter = new QueueEntry { Code = "VHT_ENTRADA", Title = "Abertura do comercial" };
+var commercial = new QueueEntry { Code = "C014", Title = "Comercial disponível" };
+var vhtExit = new QueueEntry { Code = "VHT_SAIDA", Title = "Saída do comercial" };
+var missingCommercial = new BlockPreparation([], "C047: código não encontrado")
+{
+    PreviewItems = [vhtEnter, null, commercial, vhtExit],
+    PreviewErrors = new Dictionary<int, string> { [1] = "C047: código não encontrado." }
+};
+var partialPlayable = MissingAudioBlockPolicy.Recover(missingCommercial);
+Check(partialPlayable.IsReady && partialPlayable.Items.Count == 3 &&
+    ReferenceEquals(partialPlayable.Items[0], vhtEnter) &&
+    ReferenceEquals(partialPlayable.Items[1], commercial) &&
+    ReferenceEquals(partialPlayable.Items[2], vhtExit) &&
+    partialPlayable.PreviewErrors.Count == 1,
+    "bloco comercial pula MP3 ausente sem trocar VHT ou ordem dos demais comerciais");
+var missingAll = new BlockPreparation([], "C047: código não encontrado")
+{
+    PreviewItems = [null],
+    PreviewErrors = new Dictionary<int, string> { [0] = "C047: código não encontrado." }
+};
+Check(!MissingAudioBlockPolicy.Recover(missingAll).IsReady,
+    "bloco totalmente sem arquivos nao entra vazio na fila");
+var failedTts = missingCommercial with
+{
+    PreviewErrors = new Dictionary<int, string>
+    {
+        [1] = "C047: código não encontrado.",
+        [3] = "@TTS_A: áudio TTS ainda não foi preparado."
+    }
+};
+Check(!MissingAudioBlockPolicy.Recover(failedTts).IsReady,
+    "falha TTS nunca e escondida pelo salto de MP3 ausente");
+var invalidGenre = missingCommercial with
+{
+    PreviewErrors = new Dictionary<int, string>
+    {
+        [1] = "C047: música não pode entrar no MAPA comercial."
+    }
+};
+Check(!MissingAudioBlockPolicy.Recover(invalidGenre).IsReady,
+    "regra de nao misturar musica e comercial continua obrigatoria");
 var hourSlots = HourTimelineProjection.Create(
     new DateTime(2026, 11, 8, 7, 37, 0), draft.Blocks, projected);
 Check(hourSlots.Count == 24 &&
@@ -424,6 +465,11 @@ try
     Check(partialPreview[0].CanPreview && !partialPreview[1].CanPreview &&
         partialPreview[1].AudioPath == "" && partialPreview[2].CanPreview,
         "pre-escuta bloqueia codigo pendente sem bloquear os audios saudaveis do mesmo bloco");
+    var realRecovered = MissingAudioBlockPolicy.Recover(partialPreparation);
+    Check(realRecovered.IsReady && realRecovered.Items.Count == 2 &&
+        realRecovered.Items[0].Code == "VHT" && realRecovered.Items[1].Code == "MUSIC" &&
+        realRecovered.PreviewErrors.Count == 1,
+        "preparacao real pula apenas codigo ausente e preserva ordem das referencias validas");
     var mapWithMusic = autoBlock with { Source = "MAPA", Codes = "MUSIC" };
     Check(!catalog.PrepareTestBlock(mapWithMusic).IsReady,
         "MUSIC automatico nunca entra em um bloco MAPA comercial");

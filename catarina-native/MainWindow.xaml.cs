@@ -949,6 +949,8 @@ public partial class MainWindow : Window
         }
         try
         {
+            if (block.HardStart)
+                throw new InvalidOperationException("Bloco com horário rígido: use apenas o agendador de teste.");
             var key = ManualBatchPreparationPlanner.Key(block);
             if (_preparedKeys.Contains(key) ||
                 _engine.QueueSnapshot().Any(item => item.BlockKey == key))
@@ -959,9 +961,17 @@ public partial class MainWindow : Window
             if (!File.Exists(_catalogFile))
                 throw new FileNotFoundException("Vincule primeiro o cadastro.json da automação.");
             var catalog = _catalogCache.Get(_catalogFile, _txtMapFolder, _libraryFolder);
-            var staticError = catalog.StaticCodesError(block, _hourBankFolder);
-            if (!string.IsNullOrWhiteSpace(staticError))
-                throw new InvalidOperationException(staticError);
+            var nonTts = PlanDraftEditor.Tokens(block)
+                .Where(code => !code.StartsWith("@TTS_", StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (nonTts.Length > 0)
+            {
+                var preflight = catalog.PrepareTestBlock(block with
+                {
+                    Codes = string.Join(" ", nonTts)
+                }, clockFolder: _hourBankFolder);
+                if (!preflight.IsReady && !MissingAudioBlockPolicy.HasOnlyMissingAudio(preflight))
+                    throw new InvalidOperationException(preflight.Error);
+            }
             var generated = await TtsCommandStore.PrepareCodesAsync(block.Codes,
                 AutomaticTtsCheckbox.IsChecked == true, block);
             if (_engine.IsPlaying || _engine.IsPaused)
@@ -969,17 +979,22 @@ public partial class MainWindow : Window
                 SetStatus("AR ativado durante o preparo. Bloco não inserido.", true);
                 return;
             }
-            var prepared = catalog.PrepareTestBlock(block, clockFolder: _hourBankFolder,
-                generatedTts: generated);
+            var prepared = MissingAudioBlockPolicy.Recover(catalog.PrepareTestBlock(block,
+                clockFolder: _hourBankFolder, generatedTts: generated));
             if (!prepared.IsReady)
             {
                 MessageBox.Show(this, "Bloco não inserido:\n\n" + prepared.Error,
                     "Códigos pendentes", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
+            var removed = prepared.PreviewErrors.Count == 0 ? "" :
+                $"\n\nARQUIVOS IGNORADOS ({prepared.PreviewErrors.Count}):\n" +
+                string.Join("\n", prepared.PreviewErrors.Values.Take(6)) +
+                "\nConfira antes de confirmar. Os demais itens mantêm a ordem do TXT.";
             var answer = MessageBox.Show(this,
                 $"Adicionar {prepared.Items.Count} áudio(s) do bloco {block.Source} de {block.Start} à grade de TESTES?\n\n" +
-                "Nenhum arquivo TXT ou cadastro será modificado. O bloco não será iniciado automaticamente.",
+                "Nenhum arquivo TXT ou cadastro será modificado. O bloco não será iniciado automaticamente." +
+                removed,
                 "Confirmar bloco", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (answer != MessageBoxResult.Yes) return;
             if (!_engine.TryAppendTestBlock(prepared.Items, key))
@@ -989,6 +1004,10 @@ public partial class MainWindow : Window
                 return;
             }
             _preparedKeys.Add(key);
+            if (prepared.PreviewErrors.Count > 0)
+                StudioEventLog.Write("TXT_AUDIO_AUSENTE_IGNORADO",
+                    $"Preparação manual: {block.Source} {block.Start}, " +
+                    $"{prepared.PreviewErrors.Count} arquivo(s) ausente(s).");
             SaveSession();
             SetStatus($"Bloco {block.Source} {block.Start}: {prepared.Items.Count} itens inseridos na fila de testes.");
             StudioProgramTabs.SelectedIndex = 1;
@@ -1420,8 +1439,9 @@ public partial class MainWindow : Window
             HardScheduleStatus.Text = $"Próximo horário rígido: {next.Source} {next.ScheduledAt:dd/MM HH:mm}.";
     }
 
-    // Conservative experimental feeder: no playback triggers, hard-time scheduler
-    // or partially resolved blocks. Commercial Cxxx rotations are frozen per slot.
+    // Conservative experimental feeder: never triggers playback or a hard-time
+    // cut. Missing MP3/WAV positions may be skipped, but unsafe commands cannot.
+    // Commercial Cxxx rotations remain frozen per time slot.
     private async Task ScanTxtAsync(bool manual = false)
     {
         if (_loading || _autoScanBusy || (!manual && AutoTxtCheckbox.IsChecked != true)) return;
@@ -1461,6 +1481,7 @@ public partial class MainWindow : Window
             var total = queue.Count;
             var barrier = "Sem blocos novos nas próximas 4 horas.";
             var skipped = 0;
+            var ignoredFiles = 0;
             var firstSkippedReason = "";
             void Skip(string reason)
             {
@@ -1500,24 +1521,37 @@ public partial class MainWindow : Window
                     barrier = "Limite da fila atingido: 2 blocos ou 12 itens.";
                     break;
                 }
-                if (!BlockPreparationCapacity.CanRequest(total, inserted, block.Codes))
+                var staticTokens = PlanDraftEditor.Tokens(block)
+                    .Where(code => !code.StartsWith("@TTS_", StringComparison.OrdinalIgnoreCase))
+                    .ToArray();
+                // Validate static commands before any TTS API call. File-not-found
+                // positions are recoverable; all other failures block the sequence.
+                if (staticTokens.Length > 0)
                 {
-                    Skip($"{block.Source} {block.Start}: bloco maior que o espaço disponível na fila.");
-                    continue;
-                }
-                var staticError = rows.Catalog.StaticCodesError(block, hourBankFolder);
-                if (!string.IsNullOrWhiteSpace(staticError))
-                {
-                    Skip($"{block.Source} {block.Start}: {staticError}");
-                    continue;
+                    var preflight = rows.Catalog.PrepareTestBlock(block with
+                    {
+                        Codes = string.Join(" ", staticTokens)
+                    }, clockFolder: hourBankFolder);
+                    if (!preflight.IsReady && !MissingAudioBlockPolicy.HasOnlyMissingAudio(preflight))
+                    {
+                        Skip($"{block.Source} {block.Start}: {preflight.Error}");
+                        continue;
+                    }
+                    if (!preflight.IsReady && !PlanDraftEditor.Tokens(block).Any(code =>
+                            code.StartsWith("@TTS_", StringComparison.OrdinalIgnoreCase)) &&
+                        preflight.PreviewItems.All(item => item is null))
+                    {
+                        Skip($"{block.Source} {block.Start}: nenhum áudio disponível no bloco.");
+                        continue;
+                    }
                 }
                 BlockPreparation prepared;
                 try
                 {
                     var generated = await TtsCommandStore.PrepareCodesAsync(block.Codes,
                         AutomaticTtsCheckbox.IsChecked == true, block);
-                    prepared = rows.Catalog.PrepareTestBlock(block, clockFolder: hourBankFolder,
-                        generatedTts: generated);
+                    prepared = MissingAudioBlockPolicy.Recover(rows.Catalog.PrepareTestBlock(
+                        block, clockFolder: hourBankFolder, generatedTts: generated));
                 }
                 catch (Exception ex)
                 {
@@ -1543,6 +1577,15 @@ public partial class MainWindow : Window
                     Skip($"Bloco {block.Source} {block.Start} já presente ou não disponível.");
                     continue;
                 }
+                if (prepared.PreviewErrors.Count > 0)
+                {
+                    ignoredFiles += prepared.PreviewErrors.Count;
+                    var note = $"{block.Source} {block.Start}: " +
+                        $"{prepared.PreviewErrors.Count} áudio(s) ausente(s) ignorado(s); " +
+                        $"{prepared.Items.Count} válido(s) preservado(s).";
+                    StudioEventLog.Write("TXT_AUDIO_AUSENTE_IGNORADO", note);
+                    if (firstSkippedReason.Length == 0) firstSkippedReason = note;
+                }
                 inserted++;
                 _ttsRetryCooldown.Succeeded(key);
                 total += prepared.Items.Count;
@@ -1553,7 +1596,8 @@ public partial class MainWindow : Window
                 foreach (var old in _pendingWarningsLogged.OrderBy(x => x.Value)
                              .Take(_pendingWarningsLogged.Count - 400).Select(x => x.Key).ToArray())
                     _pendingWarningsLogged.Remove(old);
-            AutoTxtStatus.Text = $"{inserted} bloco(s) preparado(s) · {skipped} pendente(s). " +
+            AutoTxtStatus.Text = $"{inserted} bloco(s) preparado(s) · {skipped} bloqueado(s) · " +
+                $"{ignoredFiles} áudio(s) ausente(s) ignorado(s). " +
                 (firstSkippedReason.Length > 0 ? firstSkippedReason : barrier) + " Não inicia o PLAY.";
         }
         catch (Exception ex)

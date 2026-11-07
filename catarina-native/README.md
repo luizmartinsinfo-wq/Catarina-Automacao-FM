@@ -40,6 +40,16 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - A execução, o alimentador TXT, os arquivos originais e a transição seca das vinhetas não foram modificados nesta atualização.
 - Pacote de Windows x64: `Catarina_Nativo_Estudio_24H_05_Windows_x64`.
 
+## Novas funções — pacote 06
+
+- O alimentador automático de **blocos sem horário rígido** pode preservar os áudios válidos de um bloco parcialmente ausente. Ele ignora somente posições cujo diagnóstico indica código sem arquivo, MP3/WAV indisponível ou grupo comercial sem versões ativas, sem reordenar os demais itens.
+- Um bloco sem nenhum áudio recuperável **não** é enviado para a fila. TTS não preparado, hora certa sem banco, comandos dinâmicos não resolvidos, mistura de música/comercial e versões ambíguas **continuam bloqueando o bloco inteiro**, evitando transmissão incorreta.
+- O botão manual **Preparar bloco (teste)** oferece a mesma recuperação controlada, exibindo na confirmação quais códigos/arquivos foram ignorados. O operador pode cancelar; não altera TXT, cadastro ou MP3.
+- O Estúdio registra `TXT_AUDIO_AUSENTE_IGNORADO` no log de eventos e mostra quantos arquivos foram ignorados na última passagem do alimentador.
+- Os **horários rígidos e a preparação em lote** continuam com validação integral; não aplicamos a recuperação parcial a cortes automáticos nem a lotes sem aviso explícito.
+- Testes simulados cobrem preservação de VHT de entrada e saída, ordem dos comerciais, bloco inteiramente ausente e bloqueio de comandos inseguros.
+- Pacote de Windows x64: `Catarina_Nativo_Estudio_24H_06_Windows_x64`.
+
 ## O que esta base já implementa no código
 
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.
