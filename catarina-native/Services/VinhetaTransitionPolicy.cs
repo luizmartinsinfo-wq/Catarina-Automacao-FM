@@ -29,11 +29,13 @@ public static class VinhetaTransitionPolicy
         var segments = path.Split('\\', StringSplitOptions.RemoveEmptyEntries);
         if (segments.Any(segment => segment.Equals("Vinhetas", StringComparison.OrdinalIgnoreCase) ||
             segment.Equals("Vinheta", StringComparison.OrdinalIgnoreCase) ||
-            segment.Equals("Vinhetas Cantadas", StringComparison.OrdinalIgnoreCase))) return true;
+            segment.Equals("Vinhetas Cantadas", StringComparison.OrdinalIgnoreCase) ||
+            segment.StartsWith("VINHETAS_", StringComparison.OrdinalIgnoreCase))) return true;
         var name = System.IO.Path.GetFileNameWithoutExtension(item.Path);
         return name.StartsWith("VINHETA_", StringComparison.OrdinalIgnoreCase) ||
             name.StartsWith("VINHETA ", StringComparison.OrdinalIgnoreCase) ||
-            name.StartsWith("VHT_", StringComparison.OrdinalIgnoreCase);
+            name.StartsWith("VHT_", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("VHT", StringComparison.OrdinalIgnoreCase);
     }
 
     public static TransitionStyle Style(QueueEntry? outgoing, QueueEntry? incoming) =>

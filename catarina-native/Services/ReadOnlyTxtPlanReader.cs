@@ -1,4 +1,5 @@
 using System.IO;
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -36,11 +37,14 @@ public static class ReadOnlyTxtPlanReader
         {
             var source = ResolveDayFile(folder, day, sourceName);
             if (source is null) continue;
+            if (new FileInfo(source).Length > 1024 * 1024)
+                throw new FormatException($"{Path.GetFileName(source)}: TXT maior que 1 MB.");
             var activeWeekday = (int)day.DayOfWeek;
             var sectionWeekday = activeWeekday;
             var anyDay = false;
             var lineNo = 0;
-            foreach (var original in File.ReadLines(source, Encoding.UTF8))
+            var dailyTimes = new HashSet<DateTime>();
+            foreach (var original in File.ReadLines(source, new UTF8Encoding(false, true)))
             {
                 lineNo++;
                 var line = original.Trim().TrimStart('\uFEFF');
@@ -53,7 +57,7 @@ public static class ReadOnlyTxtPlanReader
                     line = line[..hash].Trim();
                 }
                 if (line.Length == 0) continue;
-                var section = line.Trim('[', ']', ' ').ToUpperInvariant();
+                var section = NormalizeDayName(line.Trim('[', ']', ' '));
                 if (section == "TODOS") { anyDay = true; continue; }
                 var namedDay = Array.FindIndex(Weekdays, x => x == section);
                 if (namedDay >= 0) { sectionWeekday = namedDay; anyDay = false; continue; }
@@ -66,6 +70,8 @@ public static class ReadOnlyTxtPlanReader
                     throw new FormatException($"{Path.GetFileName(source)}, linha {lineNo}: horário inválido.");
                 if (!anyDay && sectionWeekday != activeWeekday) continue;
                 var at = day.AddHours(hour).AddMinutes(minute);
+                if (!dailyTimes.Add(at))
+                    throw new FormatException($"{Path.GetFileName(source)}, linha {lineNo}: horário repetido {at:HH:mm}.");
                 if (at < from || at >= end) continue;
                 rows.Add(new PlannedTxtBlock(at, at.ToString("HH:mm"),
                     parts.Groups[5].Value.Trim(), program, Path.GetFileName(source),
@@ -78,18 +84,33 @@ public static class ReadOnlyTxtPlanReader
 
     private static string? ResolveDayFile(string folder, DateTime day, string sourceName)
     {
-        var names = new List<string>
+        var files = Directory.EnumerateFiles(folder).Where(p =>
+            Path.GetExtension(p).Equals(".txt", StringComparison.OrdinalIgnoreCase)).ToArray();
+        var dated = files.FirstOrDefault(p => Path.GetFileNameWithoutExtension(p)
+            .Equals(day.ToString("dd-MM-yyyy"), StringComparison.OrdinalIgnoreCase));
+        if (dated is not null) return dated;
+        var weekly = files.FirstOrDefault(p => NormalizeDayName(Path.GetFileNameWithoutExtension(p))
+            .Equals(Weekdays[(int)day.DayOfWeek], StringComparison.Ordinal));
+        if (weekly is not null) return weekly;
+        if (sourceName == "MAPA")
         {
-            day.ToString("dd-MM-yyyy") + ".txt", Weekdays[(int)day.DayOfWeek] + ".txt"
-        };
-        if (sourceName == "MAPA") names.Add("MAPA.txt");
-        var files = Directory.EnumerateFiles(folder, "*.txt").ToArray();
-        foreach (var name in names)
-        {
-            var found = files.FirstOrDefault(p =>
-                Path.GetFileName(p).Equals(name, StringComparison.OrdinalIgnoreCase));
-            if (found is not null) return found;
+            if ((int)day.DayOfWeek >= 1 && (int)day.DayOfWeek <= 5)
+            {
+                var businessWeek = files.FirstOrDefault(p => Path.GetFileName(p)
+                    .Equals("SEMANA.txt", StringComparison.OrdinalIgnoreCase));
+                if (businessWeek is not null) return businessWeek;
+            }
+            return files.FirstOrDefault(p => Path.GetFileName(p)
+                .Equals("MAPA.txt", StringComparison.OrdinalIgnoreCase));
         }
         return null;
+    }
+
+    private static string NormalizeDayName(string raw)
+    {
+        var decomposed = raw.Trim().ToUpperInvariant().Normalize(NormalizationForm.FormD);
+        var withoutMarks = new string(decomposed.Where(c =>
+            CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray());
+        return withoutMarks.EndsWith("-FEIRA", StringComparison.Ordinal) ? withoutMarks[..^6] : withoutMarks;
     }
 }

@@ -66,6 +66,8 @@ var standardMusic = new QueueEntry { Title = "Canção", Kind = "Música",
     Path = @"C:\Catarina\Musicas\ARTISTA - MUSICA.mp3" };
 Check(VinhetaTransitionPolicy.IsVinheta(vinheta) &&
     VinhetaTransitionPolicy.IsVinheta(vignetteByFolder) &&
+    VinhetaTransitionPolicy.IsVinheta(new QueueEntry {
+        Kind = "jingle", Path = @"C:\CATARINA_AUTOMACAO_NATIVO\VINHETAS_CANTADAS\ABERTURA.mp3" }) &&
     !VinhetaTransitionPolicy.IsVinheta(standardMusic), "vinheta identificada por cadastro e pasta");
 Check(VinhetaTransitionPolicy.Style(standardMusic, vinheta) == TransitionStyle.VinhetaEntering &&
     VinhetaTransitionPolicy.Style(vinheta, standardMusic) == TransitionStyle.VinhetaLeaving,
@@ -177,6 +179,27 @@ try
     var commercialsDir = Path.Combine(testRoot, "COMERCIAIS");
     Directory.CreateDirectory(mapDir);
     Directory.CreateDirectory(commercialsDir);
+    var gradeDir = Path.Combine(testRoot, "GRADE");
+    Directory.CreateDirectory(gradeDir);
+    var tuesday = new DateTime(2026, 11, 10, 7, 0, 0);
+    File.WriteAllText(Path.Combine(gradeDir, "TERÇA-FEIRA.txt"),
+        "[TERÇA-FEIRA]\n08:00 M001 M002\n");
+    File.WriteAllText(Path.Combine(mapDir, "SEMANA.txt"), "08:15 C000\n");
+    var detected = PlanFolderDiscovery.Find([testRoot]);
+    Check(detected.Grade == gradeDir && detected.Mapa == mapDir,
+        "inicio encontra automaticamente GRADE e MAPA ao lado da pasta de musicas");
+    Check(ReadOnlyTxtPlanReader.Read24Hours(gradeDir, tuesday).Single().Start == "08:00",
+        "GRADE reconhece nome e secao com acento e sufixo -FEIRA");
+    Check(ReadOnlyTxtPlanReader.Read24Hours(mapDir, tuesday, "MAPA").Single().Start == "08:15",
+        "MAPA reconhece modelo SEMANA.txt de segunda a sexta");
+    File.WriteAllText(Path.Combine(gradeDir, "10-11-2026.txt"), "09:00 M003\n");
+    Check(ReadOnlyTxtPlanReader.Read24Hours(gradeDir, tuesday).Single().Start == "09:00",
+        "arquivo de data exata tem prioridade sobre o nome do dia da semana");
+    File.WriteAllText(Path.Combine(gradeDir, "10-11-2026.txt"), "09:00 M003\n09:00 M004\n");
+    var duplicateRejected = false;
+    try { ReadOnlyTxtPlanReader.Read24Hours(gradeDir, tuesday); }
+    catch (FormatException ex) { duplicateRejected = ex.Message.Contains("repetido"); }
+    Check(duplicateRejected, "grade rejeita dois blocos do mesmo dia no mesmo minuto");
     var fallbackAd = Path.Combine(commercialsDir, "C000_CEPRAG_PIX.mp3");
     var ad1 = Path.Combine(commercialsDir, "spot_um.mp3");
     var ad2 = Path.Combine(commercialsDir, "spot_dois.mp3");

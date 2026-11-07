@@ -24,6 +24,7 @@
     <Compile Include="../Services/PlannedAudioProjection.cs" Link="PlannedAudioProjection.cs" />
     <Compile Include="../Services/BlockPreparationCapacity.cs" Link="BlockPreparationCapacity.cs" />
     <Compile Include="../Services/QueueTimeForecast.cs" Link="QueueTimeForecast.cs" />
+    <Compile Include="../Services/PlanFolderDiscovery.cs" Link="PlanFolderDiscovery.cs" />
     <Compile Include="../Services/PrototypeStateStore.cs" Link="PrototypeStateStore.cs" />
     <Compile Include="../Models/QueueEntry.cs" Link="QueueEntry.cs" />
   </ItemGroup>

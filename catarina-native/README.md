@@ -17,6 +17,8 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - Vinhetas identificadas pelo tipo ou pasta têm transição seca de 0,4 s, sem alterar o ganho da própria vinheta. O crossfade regular permanece para músicas.
 - Análise de silêncio opcional e em segundo plano (inícios/finais de MP3/WAV), sem alterar originais.
 - Prévia da GRADE TXT das próximas 24 horas, somente leitura, respeitando arquivo por data ou dia da semana.
+- Leitor compatível com nomes semanais acentuados (`TERÇA-FEIRA.txt`), com `SEMANA.txt` no MAPA de segunda a sexta e com prioridade para `dd-MM-yyyy.txt`. Rejeita UTF-8 inválido, TXT acima de 1 MB e horários repetidos.
+- Ao iniciar, tenta localizar GRADE/MAPA ao lado do executável ou da pasta de músicas já configurada, sem pesquisar discos inteiros nem alterar escolhas válidas do operador.
 - Consulta combinada GRADE/MAPA 24 horas e resolução de códigos pelo cadastro.json original, sem reproduzir automaticamente.
 - Editor de rascunho dos códigos de cada bloco, com exportação TXT independente por data e GRADE/MAPA, sem alterar a programação no AR.
 - Resolução de `Cxxx` no MAPA: lê os grupos comerciais do cadastro com validade por campanha e versão, seleciona MP3/WAV de forma estável por horário e localiza arquivos `C000_...mp3` nas pastas COMERCIAIS, SPOTS e JINGLES associadas ao MAPA ou à raiz de mídia cadastrada. Leitura estritamente passiva.

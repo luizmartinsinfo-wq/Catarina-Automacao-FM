@@ -127,9 +127,19 @@ public partial class MainWindow : Window
 
             _libraryFolder = state.LibraryFolder;
             _txtGradeFolder = state.TxtGradeFolder;
+            _txtMapFolder = state.TxtMapFolder;
+            var discovered = PlanFolderDiscovery.Find([
+                AppContext.BaseDirectory,
+                Path.GetDirectoryName(_libraryFolder),
+                Path.GetDirectoryName(_txtGradeFolder),
+                Path.GetDirectoryName(_txtMapFolder)
+            ]);
+            if (!Directory.Exists(_txtGradeFolder) && !string.IsNullOrWhiteSpace(discovered.Grade))
+                _txtGradeFolder = discovered.Grade;
+            if (!Directory.Exists(_txtMapFolder) && !string.IsNullOrWhiteSpace(discovered.Mapa))
+                _txtMapFolder = discovered.Mapa;
             TxtGradeFolderText.Text = string.IsNullOrWhiteSpace(_txtGradeFolder)
                 ? "Nenhuma pasta GRADE selecionada" : _txtGradeFolder;
-            _txtMapFolder = state.TxtMapFolder;
             _hourBankFolder = state.HourClockFolder;
             HourBankStatus.Text = Directory.Exists(_hourBankFolder)
                 ? _hourBankFolder : "Nenhum banco vinculado · HHmm.mp3";
