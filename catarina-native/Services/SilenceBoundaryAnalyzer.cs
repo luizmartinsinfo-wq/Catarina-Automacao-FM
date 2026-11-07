@@ -69,7 +69,7 @@ public static class SilenceBoundaryAnalyzer
         long processedFrames = 0;
         while ((double)processedFrames / sampleRate < headEnd)
         {
-            var count = samples.Read(buffer, 0, buffer.Length);
+            var count = samples.Read(buffer.AsSpan());
             if (count == 0) break;
             for (var i = 0; i < count; i += channels)
             {
@@ -89,7 +89,7 @@ public static class SilenceBoundaryAnalyzer
         var lastSound = -1d;
         while (true)
         {
-            var count = samples.Read(buffer, 0, buffer.Length);
+            var count = samples.Read(buffer.AsSpan());
             if (count == 0) break;
             for (var i = 0; i < count; i += channels)
             {
