@@ -1,0 +1,50 @@
+using System.IO;
+
+namespace Catarina.Native.Services;
+
+// Read-only projection for the main Studio. It never inserts an audio into
+// the playback queue and never writes to GRADE, MAPA or cadastro.json.
+public sealed record Studio24HourSnapshot(
+    IReadOnlyList<PlannedTxtBlock> Blocks,
+    IReadOnlyList<PlannedAudioRow> Audio,
+    int CatalogCodes)
+{
+    public int Pending => Audio.Count(row =>
+        row.Status is "PENDENTE" or "DINÂMICO" or "SEM CADASTRO");
+    public int Ready => Audio.Count(row =>
+        row.Status is "SELECIONADO" or "RESOLVIDO");
+    public int CommercialBlocks => Blocks.Count(block => block.Source == "MAPA");
+    public int MusicBlocks => Blocks.Count(block => block.Source == "GRADE");
+    public string Summary => $"{Blocks.Count} blocos · {Audio.Count} posições · " +
+        $"{Ready} áudios identificados · {Pending} pendências · " +
+        $"{MusicBlocks} GRADE / {CommercialBlocks} MAPA";
+}
+
+public static class Studio24HourSchedule
+{
+    public static Studio24HourSnapshot Build(
+        string gradeFolder, string mapFolder, LegacyCatalogReader? catalog,
+        DateTime from, string clockFolder = "")
+    {
+        var blocks = new List<PlannedTxtBlock>();
+        if (Directory.Exists(gradeFolder))
+            blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(gradeFolder, from, "GRADE"));
+        if (Directory.Exists(mapFolder))
+            blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(mapFolder, from, "MAPA"));
+
+        var ordered = blocks
+            .OrderBy(block => block.ScheduledAt)
+            .ThenBy(block => block.Source == "MAPA" ? 0 : 1)
+            .ToArray();
+
+        // The catalog preview does not generate TTS or trigger playback.
+        // A block with missing codes is shown, not silently hidden.
+        var rows = PlannedAudioProjection.Create(ordered,
+            catalog?.Resolve,
+            catalog is null ? null :
+                block => catalog.PrepareTestBlock(block,
+                    allowHardStart: true, clockFolder: clockFolder));
+
+        return new Studio24HourSnapshot(ordered, rows, catalog?.RegisteredCodes ?? 0);
+    }
+}
