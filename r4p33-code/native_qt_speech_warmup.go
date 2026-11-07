@@ -11,7 +11,7 @@ import (
 const (
 	qtSpeechWarmMinRemaining = 15.0
 	qtSpeechWarmMaxRemaining = 110.0
-	qtSpeechWarmTimeout      = 115 * time.Second
+	qtSpeechWarmTimeout      = 250 * time.Second
 	qtSpeechWarmRetryDelay   = 25 * time.Second
 	qtSpeechWarmMaxAttempts  = 2
 )
@@ -45,8 +45,8 @@ func (a *App) qtSpeechWarmCandidate(health automationHealthResult, session strin
 			return "", time.Time{}, false
 		}
 	}
-	// Never turn a manually triggered voice, live reading or unmixed bed into
-	// an automatic playout. The ordinary preparation API still handles them.
+	// Never turn a manually triggered voice or live reading into automatic
+	// playout. Background beds are mixed by the native queue preparation.
 	if speechModeForState(st, head.TrackID) != "auto" {
 		return "", time.Time{}, false
 	}
