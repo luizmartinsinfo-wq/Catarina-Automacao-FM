@@ -1,4 +1,5 @@
 using System.IO;
+using System.Collections.Concurrent;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -14,6 +15,7 @@ public sealed record TtsVoice(string Name, string Id)
 
 public static class TtsGateway
 {
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> GenerationLocks = new();
     public static readonly string[] GoogleVoices =
     ["Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Leda", "Orus", "Aoede",
      "Callirrhoe", "Autonoe", "Enceladus", "Iapetus", "Umbriel", "Algieba",
@@ -65,8 +67,43 @@ public static class TtsGateway
         var fingerprint = Convert.ToHexString(SHA256.HashData(
             Encoding.UTF8.GetBytes(string.Join("\u001f", provider, model, voice, instruction, spokenText))));
         var output = Path.Combine(CacheDirectory, fingerprint + extension);
-        if (File.Exists(output) && new FileInfo(output).Length > 100)
+        if (CacheIsValid(output, eleven))
             return (output, true);
+        var gate = GenerationLocks.GetOrAdd(fingerprint, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(token);
+        try
+        {
+            // A second caller must recheck after the first one has finished.
+            // That prevents repeated API billing and competing .partial writes.
+            if (CacheIsValid(output, eleven)) return (output, true);
+            return await GenerateUncachedAsync(provider, key, model, voice,
+                instruction, spokenText, output, eleven, token);
+        }
+        finally { gate.Release(); }
+    }
+
+    public static bool CacheIsValid(string file, bool eleven)
+    {
+        try
+        {
+            if (!File.Exists(file) || new FileInfo(file).Length <= 100) return false;
+            using var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            Span<byte> header = stackalloc byte[12];
+            if (stream.Read(header) != header.Length) return false;
+            if (eleven)
+                return (header[0] == 'I' && header[1] == 'D' && header[2] == '3') ||
+                    (header[0] == 0xff && (header[1] & 0xe0) == 0xe0);
+            return header[..4].SequenceEqual("RIFF"u8) &&
+                header[8..12].SequenceEqual("WAVE"u8);
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    private static async Task<(string Path, bool FromCache)> GenerateUncachedAsync(
+        string provider, string key, string model, string voice, string instruction,
+        string spokenText, string output, bool eleven, CancellationToken token)
+    {
         if (string.IsNullOrWhiteSpace(key)) throw new InvalidOperationException("Informe a chave de API para gerar um áudio novo.");
 
         using var http = NewClient();

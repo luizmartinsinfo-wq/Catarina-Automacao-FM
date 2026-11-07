@@ -60,6 +60,19 @@ var testRoot = Path.Combine(Path.GetTempPath(), "CatarinaNativeSmoke_" + Guid.Ne
 try
 {
     var statePath = Path.Combine(testRoot, "studio.json");
+    var wave = Path.Combine(testRoot, "voz.wav");
+    var mp3 = Path.Combine(testRoot, "voz.mp3");
+    var audioBytes = new byte[128];
+    "RIFF"u8.CopyTo(audioBytes);
+    "WAVE"u8.CopyTo(audioBytes.AsSpan(8));
+    File.WriteAllBytes(wave, audioBytes);
+    Check(TtsGateway.CacheIsValid(wave, false), "cache WAV com cabecalho valido");
+    Check(!TtsGateway.CacheIsValid(wave, true), "WAV nao pode ser reaproveitado como MP3");
+    audioBytes[0] = (byte)'I'; audioBytes[1] = (byte)'D'; audioBytes[2] = (byte)'3';
+    File.WriteAllBytes(mp3, audioBytes);
+    Check(TtsGateway.CacheIsValid(mp3, true), "cache MP3 com cabecalho valido");
+    File.WriteAllText(mp3, "incompleto");
+    Check(!TtsGateway.CacheIsValid(mp3, true), "cache incompleto deve ser rejeitado");
     PrototypeStateStore.SaveTo(new PrototypeState { LibraryFolder = "primeira" }, statePath);
     PrototypeStateStore.SaveTo(new PrototypeState { LibraryFolder = "segunda" }, statePath);
     Check(PrototypeStateStore.LoadFrom(statePath).LibraryFolder == "segunda", "estado principal salvo");
