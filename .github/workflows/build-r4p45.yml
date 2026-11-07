@@ -55,7 +55,7 @@ jobs:
         working-directory: work-r4p45
         shell: pwsh
         run: |
-          node --check web/smart-program-profiles-r4p45.js
+          node --check web/smart-program-profiles-r4p44.js
           if ($LASTEXITCODE -ne 0) { throw 'Erro de sintaxe no editor de perfis' }
           node --check web/speech-commands.js
           if ($LASTEXITCODE -ne 0) { throw 'Erro de sintaxe na preparacao dos TTS' }
