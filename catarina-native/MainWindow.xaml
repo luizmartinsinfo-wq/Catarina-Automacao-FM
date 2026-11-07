@@ -206,9 +206,9 @@
                   <DataTemplate>
                     <Border Background="#111B25" Padding="10" Margin="2,0,2,7">
                       <StackPanel>
-                        <TextBlock Text="{Binding Block.Program, StringFormat=Programa: {0}}"
+                        <TextBlock Text="{Binding Block.Program}"
                                    Foreground="#7AE8CB" />
-                        <TextBlock Text="{Binding Block.Codes, StringFormat=Códigos do bloco: {0}}"
+                        <TextBlock Text="{Binding Block.Codes}"
                                    Foreground="#C5E5ED" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding Block.ResolutionDetails}"
                                    Foreground="#C5E5ED" TextWrapping="Wrap" />
