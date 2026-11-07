@@ -70,7 +70,7 @@ func (a *App) ttsPreset(w http.ResponseWriter, r *http.Request) {
 		if p.Voice == "" || len(p.Voice) > 256 || strings.ContainsFunc(p.Voice, unicode.IsControl) {
 			return errors.New("selecione uma voz válida")
 		}
-		if (p.Provider == "google" && !voiceIdentifier.MatchString(p.Voice)) || (p.Provider == "openai" && !openAIVoiceAllowed(p.Voice)) || (p.Provider == "elevenlabs" && !voiceIdentifier.MatchString(p.Voice)) {
+		if (p.Provider == "google" && !voiceIdentifier.MatchString(p.Voice)) || (p.Provider == "openai" && !openAIVoiceAllowed(p.Voice)) || (p.Provider == "elevenlabs" && !elevenVoiceID.MatchString(p.Voice)) {
 			return errors.New("voz incompatível com o serviço escolhido")
 		}
 		if p.Instruction == "" || utf8.RuneCountInString(p.Instruction) > 6000 {
