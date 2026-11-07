@@ -1,0 +1,60 @@
+<Window x:Class="Catarina.Native.TtsStudioWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Catarina · Estúdio TTS" Height="760" Width="860"
+        WindowStartupLocation="CenterOwner" Background="#121A24" Foreground="#F4F6F8">
+  <Window.Resources>
+    <Style TargetType="Button"><Setter Property="Margin" Value="3"/><Setter Property="Padding" Value="10,7"/></Style>
+    <Style TargetType="TextBlock"><Setter Property="Margin" Value="0,3,0,5"/></Style>
+  </Window.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="20">
+      <TextBlock FontSize="22" FontWeight="Bold" Foreground="#80F0CF">CATARINA · LOCUTORES TTS</TextBlock>
+      <TextBlock Foreground="#C0CAD5">Google Gemini 3.8 Flash TTS / ElevenLabs · geração manual com cache · TESTE</TextBlock>
+      <Grid Margin="0,9,0,6">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0" Margin="0,0,9,0">
+          <TextBlock>Motor de voz</TextBlock>
+          <ComboBox x:Name="ProviderCombo" SelectionChanged="ProviderCombo_SelectionChanged">
+            <ComboBoxItem Content="Google" IsSelected="True"/>
+            <ComboBoxItem Content="ElevenLabs"/>
+          </ComboBox>
+          <TextBlock>Chave de API (somente nesta sessão)</TextBlock>
+          <PasswordBox x:Name="ApiKeyBox" Height="29"/>
+          <TextBlock>Modelo</TextBlock>
+          <ComboBox x:Name="ModelCombo" IsEditable="True"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Margin="9,0,0,0">
+          <TextBlock>Locutor</TextBlock>
+          <ComboBox x:Name="VoiceCombo" DisplayMemberPath="Name" SelectedValuePath="Id" IsEditable="False" />
+          <Button x:Name="LoadVoicesButton" Content="Buscar vozes salvas do ElevenLabs"
+                  Click="LoadVoicesButton_Click" IsEnabled="False"/>
+          <TextBlock>Nome do áudio (para exportar)</TextBlock>
+          <TextBox x:Name="AudioNameBox" Text="Locucao_Catarina"/>
+        </StackPanel>
+      </Grid>
+      <TextBlock>Nome da instrução</TextBlock>
+      <DockPanel>
+        <ComboBox x:Name="InstructionsCombo" DockPanel.Dock="Left" Width="310"
+                  SelectionChanged="InstructionsCombo_SelectionChanged" />
+        <Button Content="Salvar instrução" Click="SaveInstructionButton_Click"/>
+      </DockPanel>
+      <TextBox x:Name="InstructionNameBox" Text="Locução natural" Margin="0,5,0,0"/>
+      <TextBlock>Direção da voz (tom, ritmo, estilo)</TextBlock>
+      <TextBox x:Name="InstructionTextBox" Height="85" AcceptsReturn="True" TextWrapping="Wrap"
+               VerticalScrollBarVisibility="Auto" Text="Locução brasileira natural, dinâmica, com ritmo de rádio FM."/>
+      <TextBlock>Texto que será falado</TextBlock>
+      <TextBox x:Name="ScriptTextBox" Height="205" AcceptsReturn="True" TextWrapping="Wrap"
+               VerticalScrollBarVisibility="Auto"/>
+      <WrapPanel Margin="0,12,0,0">
+        <Button x:Name="GenerateButton" Content="✦ GERAR VOZ" Click="GenerateButton_Click"
+                Background="#126C5B" Foreground="White"/>
+        <Button x:Name="AddToQueueButton" Content="＋ Adicionar à grade" Click="AddToQueueButton_Click" IsEnabled="False"/>
+        <Button x:Name="ExportButton" Content="Salvar cópia como…" Click="ExportButton_Click" IsEnabled="False"/>
+      </WrapPanel>
+      <TextBlock x:Name="TtsStatus" Foreground="#FFCA7B" TextWrapping="Wrap"
+                 Margin="0,14,0,0">Nenhuma chamada foi feita. Áudios idênticos são reutilizados do cache local.</TextBlock>
+      <TextBlock Foreground="#9EADB8" TextWrapping="Wrap" Margin="0,15,0,0">As chaves não são gravadas no estado do programa. A geração ocorre somente ao clicar em GERAR VOZ. O Google salva WAV e o ElevenLabs MP3. A integração automática de comandos na grade virá após os testes.</TextBlock>
+    </StackPanel>
+  </ScrollViewer>
+</Window>

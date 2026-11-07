@@ -241,6 +241,15 @@ public partial class MainWindow : Window
         SaveSession(silent: true);
     }
 
+    private void OpenTtsStudioButton_Click(object sender, RoutedEventArgs e)
+    {
+        new TtsStudioWindow(entry =>
+        {
+            _engine.Insert(entry, (QueueGrid.SelectedItem as QueueEntry)?.Id);
+            SaveSession(silent: true);
+        }) { Owner = this }.Show();
+    }
+
     private void InsertHourClockButton_Click(object sender, RoutedEventArgs e)
     {
         if (!Directory.Exists(_hourBankFolder))

@@ -100,7 +100,7 @@
           <Button Content="☷  Vincular cadastro" Click="ChooseLegacyCatalogButton_Click" HorizontalContentAlignment="Left" />
           <TextBlock x:Name="CatalogFileText" Foreground="{StaticResource MutedBrush}"
                      Margin="8,2,0,8" FontSize="10" TextWrapping="Wrap">Cadastro não encontrado</TextBlock>
-          <Button Content="≋  Locutores TTS" IsEnabled="False" HorizontalContentAlignment="Left" />
+          <Button Content="≋  Locutores TTS" Click="OpenTtsStudioButton_Click" HorizontalContentAlignment="Left" />
           <Button Content="✦  Locutor Inteligente" IsEnabled="False" HorizontalContentAlignment="Left" />
           <Button Content="↺  Histórico" IsEnabled="False" HorizontalContentAlignment="Left" />
           <TextBlock Foreground="{StaticResource MutedBrush}" Margin="9,28,0,0" TextWrapping="Wrap"

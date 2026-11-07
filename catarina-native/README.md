@@ -49,6 +49,14 @@ O programa atual continua como referência oficial. A compilação de teste
 não substitui ou instala automaticamente nenhum programa.
 # Alimentador e agendador TXT (protótipo)
 
+## Estúdio TTS manual
+
+- Janela nativa de locução com os 30 nomes de voz Google 3.8 e consulta às vozes da conta ElevenLabs (`GET /v2/voices`).
+- As chaves são informadas na janela somente para a sessão, sem persistência no cadastro ou estado do protótipo. Não são incorporadas ao executável.
+- Para Google 3.8 o retorno é WAV; ElevenLabs retorna MP3. O modelo selecionado e a direção de estilo são incluídos na chave do cache. ElevenLabs não aceita instrução livre separada; o campo é apenas referência salva neste provedor.
+- Geração somente ao clicar no botão; áudio idêntico já armazenado no cache não dispara nova requisição. A locução pode ser adicionada à grade ou exportada com nome definido pelo usuário.
+- Comandos TTS automáticos na grade ainda não são executados; esta etapa valida primeiro a integração por acionamento manual, tratamento de falhas e cache.
+
 ## +HC e checkpoints
 
 - Escolha uma pasta com `0000.mp3`, `0001.mp3` … `2359.mp3` (WAV também é aceito). O código `+HC` pode ser inserido manualmente ou em um bloco TXT.
