@@ -263,7 +263,10 @@
               <Border Background="#624826" CornerRadius="7" Padding="11" Margin="0,4">
                 <StackPanel>
                   <TextBlock FontWeight="Bold">HC · HORA CERTA</TextBlock>
-                  <TextBlock FontSize="11" Foreground="#E3C9A4">Integração prevista · não ativa</TextBlock>
+                  <Button Content="Selecionar banco de horas" Click="ChooseHourBankButton_Click" />
+                  <Button Content="＋ HC na grade" Click="InsertHourClockButton_Click" />
+                  <TextBlock x:Name="HourBankStatus" FontSize="11" Foreground="#E3C9A4"
+                             TextWrapping="Wrap">Nenhum banco vinculado · HHmm.mp3</TextBlock>
                 </StackPanel>
               </Border>
               <Border Background="#624826" CornerRadius="7" Padding="11" Margin="0,4">

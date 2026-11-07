@@ -27,6 +27,8 @@ public partial class MainWindow : Window
     private string _txtGradeFolder = "";
     private string _txtMapFolder = "";
     private string _catalogFile = "";
+    private string _hourBankFolder = "";
+    private readonly DispatcherTimer _checkpointTimer = new() { Interval = TimeSpan.FromSeconds(15) };
     private readonly DispatcherTimer _autoTxtTimer = new() { Interval = TimeSpan.FromSeconds(12) };
     private readonly HashSet<string> _preparedKeys = new(StringComparer.OrdinalIgnoreCase);
     private bool _autoScanBusy;
@@ -49,6 +51,7 @@ public partial class MainWindow : Window
         _engine.Warning += message => OnUi(() => SetStatus(message, true));
         _autoTxtTimer.Tick += async (_, _) => await ScanTxtAsync();
         _clockTimer.Tick += async (_, _) => await ClockTickAsync();
+        _checkpointTimer.Tick += (_, _) => SaveSession(silent: true);
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -94,6 +97,9 @@ public partial class MainWindow : Window
             TxtGradeFolderText.Text = string.IsNullOrWhiteSpace(_txtGradeFolder)
                 ? "Nenhuma pasta GRADE selecionada" : _txtGradeFolder;
             _txtMapFolder = state.TxtMapFolder;
+            _hourBankFolder = state.HourClockFolder;
+            HourBankStatus.Text = Directory.Exists(_hourBankFolder)
+                ? _hourBankFolder : "Nenhum banco vinculado · HHmm.mp3";
             TxtMapFolderText.Text = string.IsNullOrWhiteSpace(_txtMapFolder)
                 ? "Nenhuma pasta MAPA selecionada" : _txtMapFolder;
             _catalogFile = !string.IsNullOrWhiteSpace(state.LegacyCatalogFile)
@@ -103,6 +109,7 @@ public partial class MainWindow : Window
             _loading = false;
             _autoTxtTimer.Start();
             _clockTimer.Start();
+            _checkpointTimer.Start();
             AutoTxtStatus.Text = AutoTxtCheckbox.IsChecked == true
                 ? "Ativado · monitorando blocos de testes." : "Desligado · não inicia o PLAY.";
             HardScheduleStatus.Text = HardScheduleCheckbox.IsChecked == true
@@ -216,6 +223,40 @@ public partial class MainWindow : Window
         SetStatus("Pasta MAPA TXT selecionada para consulta, sem editar comerciais.");
     }
 
+    private void ChooseHourBankButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Banco de hora certa (0000.mp3 até 2359.mp3)",
+            InitialDirectory = Directory.Exists(_hourBankFolder) ? _hourBankFolder : "",
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        _hourBankFolder = dialog.FolderName;
+        HourBankStatus.Text = _hourBankFolder;
+        var found = HourClockBank.Resolve(_hourBankFolder, DateTime.Now);
+        SetStatus(found is not null
+            ? "Banco HC vinculado; arquivo do minuto atual encontrado."
+            : "Banco HC vinculado; minuto atual ausente (confira HHmm.mp3).", found is null);
+        SaveSession(silent: true);
+    }
+
+    private void InsertHourClockButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!Directory.Exists(_hourBankFolder))
+        {
+            SetStatus("Escolha primeiro a pasta do banco de hora certa.", true);
+            return;
+        }
+        _engine.Insert(new QueueEntry
+        {
+            Code = "+HC", Title = "HORA CERTA · momento da execução",
+            Kind = "clock", ClockFolder = _hourBankFolder
+        }, (QueueGrid.SelectedItem as QueueEntry)?.Id);
+        SaveSession(silent: true);
+        SetStatus("+HC inserido: selecionará HHmm.mp3 quando chegar a vez de tocar.");
+    }
+
     private void ChooseLegacyCatalogButton_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog
@@ -290,7 +331,7 @@ public partial class MainWindow : Window
             if (!File.Exists(_catalogFile))
                 throw new FileNotFoundException("Vincule primeiro o cadastro.json da automação.");
             var catalog = LegacyCatalogReader.Load(_catalogFile);
-            var prepared = catalog.PrepareTestBlock(block);
+            var prepared = catalog.PrepareTestBlock(block, clockFolder: _hourBankFolder);
             if (!prepared.IsReady)
             {
                 MessageBox.Show(this, "Bloco não inserido:\n\n" + prepared.Error,
@@ -548,7 +589,7 @@ public partial class MainWindow : Window
             try
             {
                 var prepared = LegacyCatalogReader.Load(_catalogFile)
-                    .PrepareTestBlock(block, allowHardStart: true);
+                    .PrepareTestBlock(block, allowHardStart: true, clockFolder: _hourBankFolder);
                 if (!prepared.IsReady)
                 {
                     _preparedKeys.Add(key);
@@ -598,6 +639,7 @@ public partial class MainWindow : Window
             var gradeFolder = _txtGradeFolder;
             var mapFolder = _txtMapFolder;
             var catalogFile = _catalogFile;
+            var hourBankFolder = _hourBankFolder;
             var rows = await Task.Run(() =>
             {
                 var blocks = new List<PlannedTxtBlock>();
@@ -608,7 +650,8 @@ public partial class MainWindow : Window
                 var catalog = LegacyCatalogReader.Load(catalogFile);
                 return blocks.OrderBy(x => x.ScheduledAt)
                     .ThenBy(x => x.Source == "MAPA" ? 0 : 1)
-                    .Select(x => (Block: x, Preparation: x.HardStart ? null : catalog.PrepareTestBlock(x)))
+                    .Select(x => (Block: x, Preparation: x.HardStart ? null :
+                        catalog.PrepareTestBlock(x, clockFolder: hourBankFolder)))
                     .ToArray();
             });
             var inserted = 0;
@@ -660,7 +703,7 @@ public partial class MainWindow : Window
         finally { _autoScanBusy = false; }
     }
 
-    private void SaveSession()
+    private void SaveSession(bool silent = false)
     {
         try
         {
@@ -670,6 +713,7 @@ public partial class MainWindow : Window
                 TxtGradeFolder = _txtGradeFolder,
                 TxtMapFolder = _txtMapFolder,
                 LegacyCatalogFile = _catalogFile,
+                HourClockFolder = _hourBankFolder,
                 AirDeviceId = _engine.GetOutput(StudioRoute.Air),
                 CueDeviceId = _engine.GetOutput(StudioRoute.Cue),
                 AuxiliaryDeviceId = _engine.GetOutput(StudioRoute.Auxiliary),
@@ -683,7 +727,7 @@ public partial class MainWindow : Window
                 PreparedBlockKeys = _preparedKeys.TakeLast(5000).ToList(),
                 Queue = _engine.QueueSnapshot().ToList()
             });
-            SetStatus("Grade do protótipo salva separadamente, sem alterar a automação atual.");
+            if (!silent) SetStatus("Grade do protótipo salva separadamente, sem alterar a automação atual.");
         }
         catch (Exception ex) { SetStatus("Não foi possível salvar: " + ex.Message, true); }
     }
@@ -692,6 +736,7 @@ public partial class MainWindow : Window
     {
         _autoTxtTimer.Stop();
         _clockTimer.Stop();
+        _checkpointTimer.Stop();
         SaveSession();
         _engine.Dispose();
     }

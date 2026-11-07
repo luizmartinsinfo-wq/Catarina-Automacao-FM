@@ -242,7 +242,7 @@ public sealed class StudioPlaybackEngine : IDisposable
             lock (_sync)
             {
                 _skipSilence = value;
-                paths = value ? _queue.Select(x => x.Path).Distinct().ToArray() : [];
+                paths = value ? _queue.Select(x => x.Path).Where(File.Exists).Distinct().ToArray() : [];
             }
             foreach (var path in paths) SilenceBoundaryAnalyzer.WarmUp(path);
         }
@@ -263,8 +263,9 @@ public sealed class StudioPlaybackEngine : IDisposable
         {
             if (_playing) throw new InvalidOperationException("Pare a grade antes de restaurá-la.");
             _queue.Clear();
-            _queue.AddRange(items.Where(i => !string.IsNullOrWhiteSpace(i.Path)).Select(Copy));
-            paths = _skipSilence ? _queue.Select(x => x.Path).Distinct().ToArray() : [];
+            _queue.AddRange(items.Where(i => !string.IsNullOrWhiteSpace(i.Path) ||
+                !string.IsNullOrWhiteSpace(i.ClockFolder)).Select(Copy));
+            paths = _skipSilence ? _queue.Select(x => x.Path).Where(File.Exists).Distinct().ToArray() : [];
         }
         foreach (var path in paths) SilenceBoundaryAnalyzer.WarmUp(path);
         QueueChanged?.Invoke();
@@ -512,6 +513,9 @@ public sealed class StudioPlaybackEngine : IDisposable
                     try
                     {
                         idle.Envelope = 0;
+                        if (!string.IsNullOrWhiteSpace(candidate.ClockFolder))
+                            candidate.Path = HourClockBank.Resolve(candidate.ClockFolder, DateTime.Now)
+                                ?? throw new FileNotFoundException("Hora certa HHmm não encontrada no banco de MP3.");
                         idle.Play(candidate.Path, _skipSilence);
                         _outgoingDeck = _currentDeck;
                         _currentDeck = idle;
@@ -585,6 +589,9 @@ public sealed class StudioPlaybackEngine : IDisposable
             try
             {
                 _currentDeck.Envelope = 1;
+                if (!string.IsNullOrWhiteSpace(next.ClockFolder))
+                    next.Path = HourClockBank.Resolve(next.ClockFolder, DateTime.Now)
+                        ?? throw new FileNotFoundException("Hora certa HHmm não encontrada no banco de MP3.");
                 _currentDeck.Play(next.Path, SkipSilence);
                 NowPlayingChanged?.Invoke(Copy(next));
                 return;
@@ -609,7 +616,8 @@ public sealed class StudioPlaybackEngine : IDisposable
     {
         Id = item.Id, Code = item.Code, Title = item.Title,
         Kind = item.Kind, Path = item.Path, Loop = item.Loop,
-        BlockKey = item.BlockKey, BlockLabel = item.BlockLabel
+        BlockKey = item.BlockKey, BlockLabel = item.BlockLabel,
+        ClockFolder = item.ClockFolder
     };
 
     private void ThrowIfDisposed()

@@ -106,7 +106,8 @@ public sealed class LegacyCatalogReader
         return new CodePreview(summary, string.Join(Environment.NewLine, lines), missing, alternatives);
     }
 
-    public BlockPreparation PrepareTestBlock(PlannedTxtBlock block, bool allowHardStart = false)
+    public BlockPreparation PrepareTestBlock(PlannedTxtBlock block, bool allowHardStart = false,
+        string clockFolder = "")
     {
         if (block.HardStart && !allowHardStart)
             return new BlockPreparation([], "Bloco com horário rígido (!HH:MM): aguarde a implementação do agendador.");
@@ -118,6 +119,19 @@ public sealed class LegacyCatalogReader
         foreach (var code in Regex.Split(block.Codes, @"[\s,;|]+")
                      .Where(x => x.Length > 0).Select(x => x.Trim().ToUpperInvariant()))
         {
+            if (code is "+HC" or "@HC" or "HC")
+            {
+                if (!Directory.Exists(clockFolder))
+                    problems.Add("+HC: selecione a pasta com arquivos HHmm.mp3 ou HHmm.wav.");
+                else
+                    entries.Add(new QueueEntry
+                    {
+                        Code = "+HC", Title = "HORA CERTA · no momento da execução",
+                        Kind = "clock", ClockFolder = clockFolder,
+                        BlockKey = key, BlockLabel = label
+                    });
+                continue;
+            }
             if (IsDynamicCode(code))
             {
                 problems.Add($"{code}: comando dinâmico ainda não preparado para reprodução.");

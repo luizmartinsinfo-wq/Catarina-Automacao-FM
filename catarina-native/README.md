@@ -49,6 +49,13 @@ O programa atual continua como referência oficial. A compilação de teste
 não substitui ou instala automaticamente nenhum programa.
 # Alimentador e agendador TXT (protótipo)
 
+## +HC e checkpoints
+
+- Escolha uma pasta com `0000.mp3`, `0001.mp3` … `2359.mp3` (WAV também é aceito). O código `+HC` pode ser inserido manualmente ou em um bloco TXT.
+- A hora certa é resolvida **no instante da reprodução**, evitando anunciar a hora do momento em que a grade foi carregada.
+- A fila do protótipo é salva automaticamente a cada 15 segundos para recuperar itens pendentes após fechar ou reiniciar. O áudio que estava tocando não retoma na posição exata após uma queda de energia.
+- Se faltar o arquivo exato `HHmm`, o comando gera aviso e é ignorado; não reproduz uma hora errada.
+
 - O alimentador TXT é opcional e acrescenta somente blocos com todos os arquivos resolvidos; limita a preparação a 12 itens na fila e 2 blocos por leitura.
 - O relógio de horários rígidos (`!HH:MM`) possui um segundo controle opcional, desligado inicialmente, com verificação por segundo e atualização da lista TXT a cada 20 segundos.
 - Horários rígidos executam somente blocos integralmente resolvidos, em até 8 segundos do horário indicado; atrasos maiores são sinalizados e não disparados. A entrada força uma transição direta no protótipo.

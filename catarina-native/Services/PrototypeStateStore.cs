@@ -11,6 +11,7 @@ public sealed class PrototypeState
     public string TxtGradeFolder { get; set; } = "";
     public string TxtMapFolder { get; set; } = "";
     public string LegacyCatalogFile { get; set; } = "";
+    public string HourClockFolder { get; set; } = "";
     public string? AirDeviceId { get; set; }
     public string? CueDeviceId { get; set; }
     public string? AuxiliaryDeviceId { get; set; }
