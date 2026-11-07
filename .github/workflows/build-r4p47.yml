@@ -1,0 +1,87 @@
+name: Catarina Automacao FM R4P47 - EXE TTS antecipado e Hora Certa
+
+on:
+  push:
+    branches: [r4p47]
+    paths:
+      - r4p33-code/**
+      - .github/workflows/build-r4p47.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-2022
+    steps:
+      - name: Baixar fonte e correcoes
+        uses: actions/checkout@v4
+
+      - name: Instalar Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: r4p33-code/go.mod
+          cache: false
+
+      - name: Montar fonte R4P32 e aplicar R4P47
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Expand-Archive -LiteralPath 'Catarina_Automacao_FM_R4P32_Fonte.zip' -DestinationPath 'work-r4p47' -Force
+          $base = (Resolve-Path 'r4p33-code').Path
+          Get-ChildItem -LiteralPath $base -File -Recurse | ForEach-Object {
+            $relative = $_.FullName.Substring($base.Length + 1)
+            $dest = Join-Path 'work-r4p47' $relative
+            New-Item -ItemType Directory -Path (Split-Path $dest -Parent) -Force | Out-Null
+            Copy-Item -LiteralPath $_.FullName -Destination $dest -Force
+          }
+          if (-not (Test-Path 'work-r4p47/go.mod')) { throw 'go.mod ausente apos extracao' }
+
+      - name: Testes do motor Go
+        working-directory: work-r4p47
+        run: go test ./...
+
+      - name: Testes JavaScript da interface
+        working-directory: work-r4p47
+        shell: pwsh
+        run: |
+          $tests = @(Get-ChildItem -File -Filter '*.test.cjs' | ForEach-Object { $_.FullName })
+          node --test @tests
+          if ($LASTEXITCODE -ne 0) { throw 'Testes da interface falharam' }
+
+      - name: Validar scripts da interface
+        working-directory: work-r4p47
+        shell: pwsh
+        run: |
+          $scripts = @('web/smart-program-profiles-r4p44.js','web/speech-commands.js','web/app.js','web/automation.js','web/speech.js','web/credentials.js','web/elevenlabs-r4p46.js','web/studio-speech-modal-r4p46.js','web/studio-clock-modal-r4p47.js')
+          foreach ($script in $scripts) {
+            node --check $script
+            if ($LASTEXITCODE -ne 0) { throw "Erro de sintaxe em $script" }
+          }
+
+      - name: Analise estatica
+        working-directory: work-r4p47
+        run: go vet -unsafeptr=false ./...
+
+      - name: Compilar EXE Windows 11
+        working-directory: work-r4p47
+        shell: pwsh
+        run: |
+          $env:GOOS = 'windows'
+          $env:GOARCH = 'amd64'
+          $env:CGO_ENABLED = '0'
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          go build -buildvcs=false -trimpath -ldflags='-s -w -H=windowsgui' -o dist/Catarina_Automacao_FM_R4P47_Windows11.exe .
+          if ($LASTEXITCODE -ne 0) { throw 'Compilacao Go falhou' }
+          $exe = Get-Item 'dist/Catarina_Automacao_FM_R4P47_Windows11.exe'
+          if ($exe.Length -lt 1000000) { throw 'EXE inesperadamente pequeno' }
+          Write-Host "EXE pronto: $($exe.Length) bytes"
+
+      - name: Disponibilizar executavel R4P47
+        uses: actions/upload-artifact@v4
+        with:
+          name: Catarina_Automacao_FM_R4P47_Windows11
+          path: work-r4p47/dist/Catarina_Automacao_FM_R4P47_Windows11.exe
+          if-no-files-found: error
+          retention-days: 30
