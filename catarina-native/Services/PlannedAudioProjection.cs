@@ -1,11 +1,25 @@
 using System.Text.RegularExpressions;
+using System.ComponentModel;
 
 namespace Catarina.Native.Services;
 
 public sealed record PlannedAudioRow(DateTime ScheduledAt, string Time, string Origin,
     string BlockLabel, string Code, string Description, string Status, int Position,
-    PlannedTxtBlock Block)
+    PlannedTxtBlock Block) : INotifyPropertyChanged
 {
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private string _executionState = "PROGRAMADO";
+    // Updated on the UI dispatcher without replacing the row or its scroll position.
+    public string ExecutionState
+    {
+        get => _executionState;
+        set
+        {
+            if (_executionState == value) return;
+            _executionState = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ExecutionState)));
+        }
+    }
     // Only a resolved, concrete MP3/WAV receives a path. Dynamic commands,
     // missing files and hour-clock placeholders never masquerade as previews.
     public string AudioPath { get; init; } = "";

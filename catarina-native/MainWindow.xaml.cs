@@ -45,6 +45,8 @@ public partial class MainWindow : Window
     private string _mainTimelineSignature = "";
     private IReadOnlyList<PlannedTxtBlock> _mainAllBlocks = [];
     private IReadOnlyList<PlannedAudioRow> _mainAllRows = [];
+    private readonly HashSet<string> _airedTimelineRows = new(StringComparer.OrdinalIgnoreCase);
+    private string? _currentTimelineRowKey;
     private readonly HashSet<string> _preparedKeys = new(StringComparer.OrdinalIgnoreCase);
     private bool _autoScanBusy;
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -62,12 +64,27 @@ public partial class MainWindow : Window
         InitializeComponent();
         QueueGrid.ItemsSource = _queue;
         LibraryGrid.ItemsSource = _library;
-        _engine.QueueChanged += () => OnUi(() => { RefreshQueue(); TryContinueAir(); });
+        _engine.QueueChanged += () => OnUi(() =>
+        {
+            RefreshQueue();
+            UpdateTimelineExecutionState();
+            TryContinueAir();
+        });
         _engine.NowPlayingChanged += entry => OnUi(() =>
         {
             // Crossfade and hard-clock callbacks can reach the dispatcher
             // after a newer deck has started. Ignore obsolete notifications.
             if (entry?.Id != _engine.CurrentEntrySnapshot()?.Id) return;
+            if (entry is null) _currentTimelineRowKey = null;
+            else if (_lastStarted?.Id != entry.Id)
+            {
+                var matched = TimelineExecutionProjection.Match(entry, _mainAllRows,
+                    _airedTimelineRows);
+                _currentTimelineRowKey = matched is null ? null :
+                    TimelineExecutionProjection.RowKey(matched);
+                if (_currentTimelineRowKey is not null)
+                    _airedTimelineRows.Add(_currentTimelineRowKey);
+            }
             NowPlayingText.Text = entry?.Title ?? "Nenhum áudio em reprodução";
             if (entry is not null && _lastStarted is not null && IsMusic(_lastStarted) &&
                 entry.Id != _lastStarted.Id)
@@ -76,6 +93,7 @@ public partial class MainWindow : Window
                 if (_recentMusic.Count > 5) _recentMusic.RemoveAt(0);
             }
             _lastStarted = entry;
+            UpdateTimelineExecutionState();
             StudioEventLog.Write(entry is null ? "AR_SEM_AUDIO" : "AR_INICIO", entry?.Code);
             var nextMusic = _engine.QueueSnapshot().FirstOrDefault(IsMusic)?.Title;
             TtsTemplateResolver.SetPlaybackContext(_recentMusic, nextMusic);
@@ -247,6 +265,13 @@ public partial class MainWindow : Window
         PlayButton.Content = _engine.IsPaused ? "▶ RETOMAR" : "▶ PLAY";
     }
 
+    private void UpdateTimelineExecutionState()
+    {
+        if (_mainAllRows.Count == 0) return;
+        TimelineExecutionProjection.Apply(_mainAllRows, _engine.CurrentEntrySnapshot(),
+            _engine.QueueSnapshot(), _airedTimelineRows, _currentTimelineRowKey);
+    }
+
     private void SetStatus(string message, bool isError = false)
     {
         StatusText.Text = message;
@@ -405,18 +430,42 @@ public partial class MainWindow : Window
     private void GoToCurrentHourButton_Click(object sender, RoutedEventArgs e)
     {
         var now = DateTime.Now;
-        var hour = (MainHoursGrid.ItemsSource as IEnumerable<HourTimelineSlot>)?
-            .FirstOrDefault(item => now >= item.Start && now < item.End);
-        if (hour is null)
+        var current = _mainAllRows.LastOrDefault(row => row.ScheduledAt <= now) ??
+            _mainAllRows.FirstOrDefault();
+        if (current is null)
         {
             _ = RefreshMainTimelineAsync();
-            SetStatus("Atualizando as 24 horas para localizar o bloco atual.");
+            SetStatus("Atualizando as 24 horas para localizar o áudio atual.");
             return;
         }
-        MainTimelineTabs.SelectedIndex = 0;
-        MainHoursGrid.SelectedItem = hour;
-        MainHoursGrid.ScrollIntoView(hour);
-        SetStatus($"Posicionado em {hour.Label}: {hour.GradeBlocks} GRADE, {hour.MapBlocks} MAPA.");
+        SelectTimelineRow(current);
+        SetStatus($"Posicionado em {current.ScheduledAt:dd/MM HH:mm}: {current.Origin} · {current.Code}.");
+    }
+
+    private void GoToOnAirTimelineButton_Click(object sender, RoutedEventArgs e)
+    {
+        var current = _engine.CurrentEntrySnapshot();
+        var row = current is null ? null :
+            _mainAllRows.FirstOrDefault(item =>
+                TimelineExecutionProjection.RowKey(item) == _currentTimelineRowKey) ??
+            TimelineExecutionProjection.Match(current, _mainAllRows);
+        if (row is null)
+        {
+            SetStatus("Nenhum item do TXT está tocando no AR neste momento; o áudio pode ser manual.");
+            return;
+        }
+        SelectTimelineRow(row);
+        SetStatus($"No AR: {row.Code} · {row.Origin} {row.ScheduledAt:dd/MM HH:mm}.");
+    }
+
+    private void SelectTimelineRow(PlannedAudioRow row)
+    {
+        MainTimelineSearchText.Clear();
+        OnlyTimelineIssuesCheckbox.IsChecked = false;
+        ApplyMainTimelineSearch();
+        MainTimelineTabs.SelectedIndex = 1;
+        MainAudioTimelineGrid.SelectedItem = row;
+        MainAudioTimelineGrid.ScrollIntoView(row);
     }
 
     private void MainAudioTimelineGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -785,6 +834,11 @@ public partial class MainWindow : Window
                     ? $"{selectedBlock.ScheduledAt:O}|{selectedBlock.Source}" : null;
                 _mainAllBlocks = result.Blocks;
                 _mainAllRows = result.Rows;
+                _airedTimelineRows.IntersectWith(result.Rows.Select(TimelineExecutionProjection.RowKey));
+                if (_currentTimelineRowKey is not null &&
+                    !result.Rows.Any(row => TimelineExecutionProjection.RowKey(row) == _currentTimelineRowKey))
+                    _currentTimelineRowKey = null;
+                UpdateTimelineExecutionState();
                 MainHoursGrid.ItemsSource = result.Hours;
                 ApplyMainTimelineSearch();
                 if (selectedHour is not null)
@@ -803,13 +857,14 @@ public partial class MainWindow : Window
                 }), DispatcherPriority.Loaded);
                 _mainTimelineSignature = signature;
             }
+            UpdateTimelineExecutionState();
             var pending = result.Rows.Count(row => row.Status is "PENDENTE" or "DINÂMICO" or "SEM CADASTRO");
             var sources = $"GRADE {(Directory.Exists(gradeFolder) ? "OK" : "AUSENTE")} · " +
                 $"MAPA {(Directory.Exists(mapFolder) ? "OK" : "AUSENTE")} · " +
                 $"CADASTRO {(File.Exists(catalogFile) ? "OK" : "AUSENTE")}";
             MainTimelineStatus.Text = $"24 horas · {result.Blocks.Length} blocos · {result.Rows.Count} áudios/referências · " +
                 $"{pending} pendente(s) · {result.CatalogCount} códigos no cadastro · {sources} · atualização {result.UpdatedAt:HH:mm}. " +
-                "Somente consulta: a fila e o áudio no AR permanecem independentes.";
+                "A programação consulta os TXT; indicadores do AR acompanham a fila real sem iniciar áudio.";
         }
         catch (Exception ex)
         {

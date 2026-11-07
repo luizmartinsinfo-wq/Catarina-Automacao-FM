@@ -177,6 +177,34 @@ Check(projected.Count == 5 && projected[0].Code == "M002" &&
     projected[3].BlockLabel == "RÍGIDO", "previsao de 24 horas mostra cada audio na ordem");
 Check(projected.All(x => x.Status == "SEM CADASTRO"),
     "referencias continuam visiveis se cadastro nao estiver vinculado");
+var liveRows = projected.Take(3).Select(x => x with { Status = "SELECIONADO" }).ToArray();
+liveRows[1] = liveRows[1] with { Status = "PENDENTE" };
+var liveBlockKey = ManualBatchPreparationPlanner.Key(edited);
+var liveEntry = new QueueEntry { Id = "live", BlockKey = liveBlockKey, Code = "M002" };
+var queuedEntry = new QueueEntry { Id = "queued", BlockKey = liveBlockKey, Code = "M003" };
+TimelineExecutionProjection.Apply(liveRows, liveEntry, [queuedEntry]);
+Check(liveRows[0].ExecutionState == "TOCANDO AGORA" &&
+    liveRows[1].ExecutionState == "ARQUIVO AUSENTE" &&
+    liveRows[2].ExecutionState == "NA FILA",
+    "linha do tempo mostra AR, pendencia e fila sem modificar os audios");
+var startedKey = TimelineExecutionProjection.RowKey(liveRows[0]);
+TimelineExecutionProjection.Apply(liveRows, null, [queuedEntry],
+    new HashSet<string>(StringComparer.OrdinalIgnoreCase) { startedKey });
+Check(liveRows[0].ExecutionState == "JÁ TOCADO" &&
+    liveRows[2].ExecutionState == "NA FILA", "faixa que entrou no AR e distinguida da fila");
+var duplicatedBlock = edited with { Codes = "M002 M002" };
+var duplicatedRows = PlannedAudioProjection.Create([duplicatedBlock])
+    .Select(x => x with { Status = "SELECIONADO" }).ToArray();
+var duplicateKey = ManualBatchPreparationPlanner.Key(duplicatedBlock);
+var duplicateEntry1 = new QueueEntry { Id = "first", BlockKey = duplicateKey, Code = "M002" };
+var duplicateEntry2 = new QueueEntry { Id = "second", BlockKey = duplicateKey, Code = "M002" };
+TimelineExecutionProjection.Apply(duplicatedRows, duplicateEntry1, [duplicateEntry2]);
+Check(duplicatedRows[0].ExecutionState == "TOCANDO AGORA" &&
+    duplicatedRows[1].ExecutionState == "NA FILA",
+    "codigos repetidos dentro do bloco nao recebem a mesma marcacao no AR");
+TimelineExecutionProjection.Apply(duplicatedRows, new QueueEntry { Code = "M002" }, []);
+Check(duplicatedRows.All(x => x.ExecutionState == "PROGRAMADO"),
+    "audio manual sem chave do bloco nao vira falso indicador no AR");
 var hourSlots = HourTimelineProjection.Create(
     new DateTime(2026, 11, 8, 7, 37, 0), draft.Blocks, projected);
 Check(hourSlots.Count == 24 &&

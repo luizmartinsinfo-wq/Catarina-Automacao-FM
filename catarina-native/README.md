@@ -31,6 +31,15 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - A aba ÁUDIOS indica o nome do arquivo MP3/WAV efetivamente escolhido; a seleção por pasta continua estável por bloco.
 - Pacote de Windows x64: `Catarina_Nativo_Estudio_24H_04_Windows_x64`.
 
+## Novas funções — pacote 05
+
+- A aba **PROGRAMAÇÃO COMPLETA · ÁUDIO A ÁUDIO** agora abre primeiro no Estúdio 24H. Exibe todos os códigos de GRADE/MAPA em ordem temporal; a visão **RESUMO · 24 HORAS** continua disponível, mas sem pintar uma hora inteira de vermelho quando falta um único arquivo.
+- A tabela detalhada separa **CADASTRO** (resolução do TXT) de **EXECUÇÃO / AR**. A situação real vem do motor: **TOCANDO AGORA**, **NA FILA**, **DESATIVADO** e **JÁ TOCADO** (item que entrou no AR nesta sessão). Pendências permanecem **ARQUIVO AUSENTE** e não recebem falsamente o estado "na fila".
+- Os indicadores se atualizam ao iniciar/trocar áudio e quando a fila muda, sem recriar as linhas, reposicionar a rolagem ou operar os decks de áudio. A correspondência exige a chave exata do bloco e, quando fornecidos, o código e o caminho do arquivo, respeitando códigos repetidos no mesmo bloco.
+- **Ir para agora** vai diretamente à programação áudio a áudio perto do horário atual. **Localizar no AR** encontra o item realmente tocando, se ele veio de um bloco TXT (não confunde áudio manual com programação). A lista preserva a ordem da programação, sem permitir ordenação acidental pelas colunas.
+- A execução, o alimentador TXT, os arquivos originais e a transição seca das vinhetas não foram modificados nesta atualização.
+- Pacote de Windows x64: `Catarina_Nativo_Estudio_24H_05_Windows_x64`.
+
 ## O que esta base já implementa no código
 
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.

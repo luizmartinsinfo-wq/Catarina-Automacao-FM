@@ -25,6 +25,7 @@
     <Compile Include="../Services/StableCatalogPicker.cs" Link="StableCatalogPicker.cs" />
     <Compile Include="../Services/CatalogSnapshotCache.cs" Link="CatalogSnapshotCache.cs" />
     <Compile Include="../Services/PlannedAudioProjection.cs" Link="PlannedAudioProjection.cs" />
+    <Compile Include="../Services/TimelineExecutionProjection.cs" Link="TimelineExecutionProjection.cs" />
     <Compile Include="../Services/HourTimelineProjection.cs" Link="HourTimelineProjection.cs" />
     <Compile Include="../Services/ManualBatchPreparationPlanner.cs" Link="ManualBatchPreparationPlanner.cs" />
     <Compile Include="../Services/BlockPreparationCapacity.cs" Link="BlockPreparationCapacity.cs" />

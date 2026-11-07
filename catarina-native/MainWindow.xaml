@@ -213,6 +213,8 @@
                 <DockPanel Grid.Row="2" Margin="3,0,3,7">
                   <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
                     <Button Content="◷ Ir para agora" Click="GoToCurrentHourButton_Click" />
+                    <Button Content="▶ Localizar no AR" Click="GoToOnAirTimelineButton_Click"
+                            ToolTip="Encontra o áudio efetivamente tocando quando ele veio de um bloco TXT." />
                     <Button Content="▶ Pré-escutar áudio" Click="PreviewPlannedAudioButton_Click"
                             ToolTip="Utiliza somente a saída de pré-escuta, não a saída AR." />
                     <Button Content="■ Parar prévia" Click="StopPreviewButton_Click" />
@@ -225,24 +227,15 @@
                              VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis"
                              Foreground="{StaticResource MutedBrush}" MaxWidth="220" />
                 </DockPanel>
-                <TabControl x:Name="MainTimelineTabs" Grid.Row="3" SelectedIndex="0"
+                <TabControl x:Name="MainTimelineTabs" Grid.Row="3" SelectedIndex="1"
                             Background="{StaticResource PanelBackground}"
                             BorderBrush="{StaticResource PanelBorder}">
-                  <TabItem Header="24 HORAS · BLOCOS HORÁRIOS">
+                  <TabItem Header="RESUMO · 24 HORAS">
                     <DataGrid x:Name="MainHoursGrid" IsReadOnly="True" CanUserAddRows="False"
                               AutoGenerateColumns="False" AlternatingRowBackground="#263342"
                               GridLinesVisibility="None" HeadersVisibility="Column"
                               MouseDoubleClick="MainHoursGrid_MouseDoubleClick"
                               RowDetailsVisibilityMode="VisibleWhenSelected">
-                      <DataGrid.RowStyle>
-                        <Style TargetType="DataGridRow">
-                          <Style.Triggers>
-                            <DataTrigger Binding="{Binding HasPending}" Value="True">
-                              <Setter Property="Background" Value="#57353A" />
-                            </DataTrigger>
-                          </Style.Triggers>
-                        </Style>
-                      </DataGrid.RowStyle>
                       <DataGrid.RowDetailsTemplate>
                         <DataTemplate>
                           <Border Background="#111B25" Padding="9" Margin="2,0,2,6">
@@ -278,30 +271,46 @@
                         <DataGridTextColumn Header="GRADE" Binding="{Binding GradeBlocks}" Width="70" />
                         <DataGridTextColumn Header="MAPA" Binding="{Binding MapBlocks}" Width="70" />
                         <DataGridTextColumn Header="ÁUDIOS" Binding="{Binding AudioCount}" Width="70" />
-                        <DataGridTextColumn Header="PENDENTES" Binding="{Binding PendingCount}" Width="90" />
+                        <DataGridTextColumn Header="PENDENTES" Binding="{Binding PendingCount}" Width="90">
+                          <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                              <Setter Property="Foreground" Value="#9BB0BF" />
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding HasPending}" Value="True">
+                                  <Setter Property="Foreground" Value="#FFAC83" />
+                                  <Setter Property="FontWeight" Value="SemiBold" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
                         <DataGridTextColumn Header="NA FILA" Binding="{Binding QueuedBlocks}" Width="65" />
                         <DataGridTextColumn Header="PREPARADOS" Binding="{Binding PreparedBlocks}" Width="85" />
                         <DataGridTextColumn Header="SITUAÇÃO" Binding="{Binding Status}" Width="*" />
                       </DataGrid.Columns>
                     </DataGrid>
                   </TabItem>
-                  <TabItem Header="ÁUDIOS · LINHA DO TEMPO">
+                  <TabItem Header="PROGRAMAÇÃO COMPLETA · ÁUDIO A ÁUDIO">
                     <DataGrid x:Name="MainAudioTimelineGrid" IsReadOnly="True" CanUserAddRows="False"
                               AutoGenerateColumns="False" AlternatingRowBackground="#263342"
+                              CanUserSortColumns="False" EnableRowVirtualization="True"
                               GridLinesVisibility="None" HeadersVisibility="Column"
                               MouseDoubleClick="MainAudioTimelineGrid_MouseDoubleClick"
                               SelectionChanged="MainAudioTimelineGrid_SelectionChanged">
                       <DataGrid.RowStyle>
                         <Style TargetType="DataGridRow">
                           <Style.Triggers>
-                            <DataTrigger Binding="{Binding Status}" Value="PENDENTE">
-                              <Setter Property="Background" Value="#57353A" />
+                            <DataTrigger Binding="{Binding ExecutionState}" Value="ARQUIVO AUSENTE">
+                              <Setter Property="Background" Value="#382B32" />
                             </DataTrigger>
-                            <DataTrigger Binding="{Binding Status}" Value="SEM CADASTRO">
-                              <Setter Property="Background" Value="#57353A" />
+                            <DataTrigger Binding="{Binding ExecutionState}" Value="TOCANDO AGORA">
+                              <Setter Property="Background" Value="#255D43" />
                             </DataTrigger>
-                            <DataTrigger Binding="{Binding Status}" Value="RESOLVIDO">
-                              <Setter Property="Background" Value="#4B432E" />
+                            <DataTrigger Binding="{Binding ExecutionState}" Value="NA FILA">
+                              <Setter Property="Background" Value="#5A4B29" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding ExecutionState}" Value="JÁ TOCADO">
+                              <Setter Property="Foreground" Value="#8699A8" />
                             </DataTrigger>
                           </Style.Triggers>
                         </Style>
@@ -315,7 +324,8 @@
                         <DataGridTextColumn Header="CÓDIGO" Binding="{Binding Code}" Width="90" />
                         <DataGridTextColumn Header="ARQUIVO / REFERÊNCIA" Binding="{Binding Description}" Width="3*" />
                         <DataGridTextColumn Header="MP3/WAV" Binding="{Binding AudioFileName}" Width="130" />
-                        <DataGridTextColumn Header="ESTADO" Binding="{Binding Status}" Width="110" />
+                        <DataGridTextColumn Header="EXECUÇÃO / AR" Binding="{Binding ExecutionState}" Width="135" />
+                        <DataGridTextColumn Header="CADASTRO" Binding="{Binding Status}" Width="100" />
                       </DataGrid.Columns>
                     </DataGrid>
                   </TabItem>
