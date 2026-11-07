@@ -47,3 +47,11 @@ MAPA, cadastro ou MP3 existente é alterado pelo protótipo.
 
 O programa atual continua como referência oficial. A compilação de teste
 não substitui ou instala automaticamente nenhum programa.
+# Alimentador e agendador TXT (protótipo)
+
+- O alimentador TXT é opcional e acrescenta somente blocos com todos os arquivos resolvidos; limita a preparação a 12 itens na fila e 2 blocos por leitura.
+- O relógio de horários rígidos (`!HH:MM`) possui um segundo controle opcional, desligado inicialmente, com verificação por segundo e atualização da lista TXT a cada 20 segundos.
+- Horários rígidos executam somente blocos integralmente resolvidos, em até 8 segundos do horário indicado; atrasos maiores são sinalizados e não disparados. A entrada força uma transição direta no protótipo.
+- Fila com áudio manual (inclusive o atual) impede o corte automático. Códigos dinâmicos ou comerciais ambíguos permanecem bloqueados.
+- Os blocos preparados/executados são registrados exclusivamente no estado do protótipo em `%LOCALAPPDATA%\CatarinaNative`. Nada é gravado no TXT/MAPA/cadastro original.
+- **Não usar no ar.** Ainda faltam validação de relógio sob carga, testes prolongados de 24 horas e recuperação após falhas de energia.

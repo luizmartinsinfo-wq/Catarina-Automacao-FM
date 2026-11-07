@@ -301,6 +301,27 @@ public sealed class StudioPlaybackEngine : IDisposable
         return true;
     }
 
+    // A clock-bound block is an atomic cutover. Only prototype TXT queue items
+    // can be interrupted; manual entries are never discarded by the scheduler.
+    public bool TryStartHardBlock(IReadOnlyList<QueueEntry> entries, string blockKey)
+    {
+        if (entries.Count == 0 || string.IsNullOrWhiteSpace(blockKey)) return false;
+        lock (_sync)
+        {
+            ThrowIfDisposed();
+            if ((_current is not null && string.IsNullOrWhiteSpace(_current.BlockKey)) ||
+                _queue.Any(x => string.IsNullOrWhiteSpace(x.BlockKey))) return false;
+            _queue.RemoveAll(x => x.BlockKey == blockKey);
+            _queue.InsertRange(0, entries.Select(Copy));
+            _playing = true;
+            _paused = false;
+            _current = null;
+            ResetAirDecks();
+        }
+        PlayNext();
+        return true;
+    }
+
     public void Remove(string id)
     {
         lock (_sync) _queue.RemoveAll(q => q.Id == id);

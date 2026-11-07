@@ -20,6 +20,7 @@ public sealed class PrototypeState
     public double CrossfadeSeconds { get; set; } = 2;
     public bool SkipSilence { get; set; }
     public bool AutoTxtEnabled { get; set; } // Always opt-in on first launch.
+    public bool HardScheduleEnabled { get; set; } // Experimental clock execution, opt-in.
     public List<string> PreparedBlockKeys { get; set; } = [];
     public List<QueueEntry> Queue { get; set; } = [];
 }

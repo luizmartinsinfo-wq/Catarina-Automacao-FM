@@ -30,6 +30,10 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _autoTxtTimer = new() { Interval = TimeSpan.FromSeconds(12) };
     private readonly HashSet<string> _preparedKeys = new(StringComparer.OrdinalIgnoreCase);
     private bool _autoScanBusy;
+    private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly List<PlannedTxtBlock> _clockBlocks = [];
+    private bool _clockRefreshing;
+    private DateTime _lastClockRefresh = DateTime.MinValue;
 
     public MainWindow()
     {
@@ -44,6 +48,7 @@ public partial class MainWindow : Window
         });
         _engine.Warning += message => OnUi(() => SetStatus(message, true));
         _autoTxtTimer.Tick += async (_, _) => await ScanTxtAsync();
+        _clockTimer.Tick += async (_, _) => await ClockTickAsync();
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -64,6 +69,7 @@ public partial class MainWindow : Window
             var state = PrototypeStateStore.Load();
             foreach (var key in state.PreparedBlockKeys ?? []) _preparedKeys.Add(key);
             AutoTxtCheckbox.IsChecked = state.AutoTxtEnabled;
+            HardScheduleCheckbox.IsChecked = state.HardScheduleEnabled;
             _engine.RestoreQueue(state.Queue);
             AirDeviceCombo.SelectedValue = PickExistingDevice(state.AirDeviceId);
             CueDeviceCombo.SelectedValue = PickExistingDevice(state.CueDeviceId);
@@ -96,8 +102,11 @@ public partial class MainWindow : Window
                 ? _catalogFile : "Cadastro não encontrado. Clique em Vincular cadastro.";
             _loading = false;
             _autoTxtTimer.Start();
+            _clockTimer.Start();
             AutoTxtStatus.Text = AutoTxtCheckbox.IsChecked == true
                 ? "Ativado · monitorando blocos de testes." : "Desligado · não inicia o PLAY.";
+            HardScheduleStatus.Text = HardScheduleCheckbox.IsChecked == true
+                ? "Relógio rígido ativado · somente ambiente de teste." : "Relógio rígido desligado.";
             RefreshQueue();
             UpdateTransport();
             if (Directory.Exists(_libraryFolder)) await LoadLibraryAsync(_libraryFolder);
@@ -469,6 +478,102 @@ public partial class MainWindow : Window
 
     private async void ScanTxtButton_Click(object sender, RoutedEventArgs e) => await ScanTxtAsync(true);
 
+    private async void HardScheduleCheckbox_Click(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        HardScheduleStatus.Text = HardScheduleCheckbox.IsChecked == true
+            ? "Relógio rígido ativado · aguardando leitura TXT." : "Relógio rígido desligado.";
+        _lastClockRefresh = DateTime.MinValue;
+        SaveSession();
+        if (HardScheduleCheckbox.IsChecked == true) await ClockTickAsync();
+    }
+
+    // One-second UI clock, with a periodically refreshed 24h snapshot. Missed
+    // deadlines are reported, never silently executed several minutes late.
+    private async Task ClockTickAsync()
+    {
+        if (_loading || HardScheduleCheckbox.IsChecked != true) return;
+        var now = DateTime.Now;
+        if (!_clockRefreshing && now - _lastClockRefresh > TimeSpan.FromSeconds(20))
+        {
+            _clockRefreshing = true;
+            _lastClockRefresh = now;
+            try
+            {
+                var grade = _txtGradeFolder;
+                var map = _txtMapFolder;
+                var snapshot = await Task.Run(() =>
+                {
+                    var result = new List<PlannedTxtBlock>();
+                    if (Directory.Exists(grade))
+                        result.AddRange(ReadOnlyTxtPlanReader.Read24Hours(grade, DateTime.Now.AddMinutes(-1), "GRADE"));
+                    if (Directory.Exists(map))
+                        result.AddRange(ReadOnlyTxtPlanReader.Read24Hours(map, DateTime.Now.AddMinutes(-1), "MAPA"));
+                    return result.Where(x => x.HardStart).OrderBy(x => x.ScheduledAt)
+                        .ThenBy(x => x.Source == "MAPA" ? 0 : 1).ToArray();
+                });
+                _clockBlocks.Clear();
+                _clockBlocks.AddRange(snapshot);
+            }
+            catch (Exception ex) { HardScheduleStatus.Text = "Erro na leitura de horário: " + ex.Message; }
+            finally { _clockRefreshing = false; }
+        }
+        if (HardScheduleCheckbox.IsChecked != true) return;
+        now = DateTime.Now;
+        foreach (var block in _clockBlocks)
+        {
+            var key = $"{block.Source}|{block.ScheduledAt:yyyy-MM-ddTHH:mm}|{block.SourceFile}";
+            if (_preparedKeys.Contains(key)) continue;
+            var delta = now - block.ScheduledAt;
+            if (delta < TimeSpan.Zero) continue;
+            if (_clockBlocks.Count(x => x.ScheduledAt == block.ScheduledAt) > 1)
+            {
+                _preparedKeys.Add(key);
+                HardScheduleStatus.Text = $"CONFLITO {block.Start}: dois blocos rígidos no mesmo horário; execução bloqueada.";
+                SaveSession();
+                continue;
+            }
+            if (delta > TimeSpan.FromSeconds(8))
+            {
+                _preparedKeys.Add(key);
+                HardScheduleStatus.Text = $"{block.Source} {block.Start}: horário perdido; não executado fora da hora.";
+                SaveSession();
+                continue;
+            }
+            if (!File.Exists(_catalogFile))
+            {
+                HardScheduleStatus.Text = "Cadastro ausente: horário rígido bloqueado.";
+                return;
+            }
+            try
+            {
+                var prepared = LegacyCatalogReader.Load(_catalogFile)
+                    .PrepareTestBlock(block, allowHardStart: true);
+                if (!prepared.IsReady)
+                {
+                    _preparedKeys.Add(key);
+                    HardScheduleStatus.Text = $"BLOQUEADO {block.Source} {block.Start}: {prepared.Error}";
+                    SaveSession();
+                    continue;
+                }
+                if (!_engine.TryStartHardBlock(prepared.Items, key))
+                {
+                    HardScheduleStatus.Text = "Horário rígido bloqueado: há áudio manual na fila.";
+                    return;
+                }
+                _preparedKeys.Add(key);
+                HardScheduleStatus.Text = $"EXECUTADO {block.Source} {block.Start}: {prepared.Items.Count} áudio(s) · TESTE.";
+                SaveSession();
+            }
+            catch (Exception ex) { HardScheduleStatus.Text = "Agendador bloqueado: " + ex.Message; }
+        }
+        var next = _clockBlocks.FirstOrDefault(x => x.ScheduledAt > now &&
+            !_preparedKeys.Contains($"{x.Source}|{x.ScheduledAt:yyyy-MM-ddTHH:mm}|{x.SourceFile}"));
+        if (next is not null && !HardScheduleStatus.Text.StartsWith("BLOQUEADO") &&
+            !HardScheduleStatus.Text.StartsWith("EXECUTADO"))
+            HardScheduleStatus.Text = $"Próximo horário rígido: {next.Source} {next.ScheduledAt:dd/MM HH:mm}.";
+    }
+
     // Conservative experimental feeder: no playback triggers, hard-time scheduler,
     // dynamic codes, random groups or partially resolved commercial blocks.
     private async Task ScanTxtAsync(bool manual = false)
@@ -574,6 +679,7 @@ public partial class MainWindow : Window
                 CrossfadeSeconds = _engine.CrossfadeSeconds,
                 SkipSilence = _engine.SkipSilence,
                 AutoTxtEnabled = AutoTxtCheckbox.IsChecked == true,
+                HardScheduleEnabled = HardScheduleCheckbox.IsChecked == true,
                 PreparedBlockKeys = _preparedKeys.TakeLast(5000).ToList(),
                 Queue = _engine.QueueSnapshot().ToList()
             });
@@ -585,6 +691,7 @@ public partial class MainWindow : Window
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
         _autoTxtTimer.Stop();
+        _clockTimer.Stop();
         SaveSession();
         _engine.Dispose();
     }

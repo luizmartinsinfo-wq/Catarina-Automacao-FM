@@ -106,9 +106,9 @@ public sealed class LegacyCatalogReader
         return new CodePreview(summary, string.Join(Environment.NewLine, lines), missing, alternatives);
     }
 
-    public BlockPreparation PrepareTestBlock(PlannedTxtBlock block)
+    public BlockPreparation PrepareTestBlock(PlannedTxtBlock block, bool allowHardStart = false)
     {
-        if (block.HardStart)
+        if (block.HardStart && !allowHardStart)
             return new BlockPreparation([], "Bloco com horário rígido (!HH:MM): aguarde a implementação do agendador.");
 
         var key = $"{block.Source}|{block.ScheduledAt:yyyy-MM-ddTHH:mm}|{block.SourceFile}";
