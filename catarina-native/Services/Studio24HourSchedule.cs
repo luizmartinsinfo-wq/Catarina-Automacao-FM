@@ -35,6 +35,16 @@ public static class Studio24HourSchedule
         var ordered = blocks
             .OrderBy(block => block.ScheduledAt)
             .ThenBy(block => block.Source == "MAPA" ? 0 : 1)
+            .Select(block =>
+            {
+                if (catalog is null) return block;
+                var result = catalog.Resolve(block.Codes);
+                return block with
+                {
+                    Resolution = result.Summary,
+                    ResolutionDetails = result.Details
+                };
+            })
             .ToArray();
 
         // The catalog preview does not generate TTS or trigger playback.
