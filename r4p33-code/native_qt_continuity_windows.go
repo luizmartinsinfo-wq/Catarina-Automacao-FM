@@ -48,6 +48,12 @@ func (a *App) enqueueQtNext(health automationHealthResult, now time.Time) error 
 	if err != nil {
 		return err
 	}
+	if track.Kind == "voice" || track.Kind == "news" {
+		// Match normal WASAPI playout: a TTS bed is prepared outside the
+		// real-time audio callback and travels with the queued PCM.
+		// If the bed is unavailable the voice itself still goes on air.
+		decoded.voiceBed, decoded.voiceBedGain = a.officialVoiceBackground(track)
+	}
 
 	mgr.opMu.Lock()
 	defer mgr.opMu.Unlock()
