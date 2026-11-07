@@ -50,6 +50,9 @@ public partial class MainWindow : Window
         _engine.QueueChanged += () => OnUi(() => { RefreshQueue(); TryContinueAir(); });
         _engine.NowPlayingChanged += entry => OnUi(() =>
         {
+            // Crossfade and hard-clock callbacks can reach the dispatcher
+            // after a newer deck has started. Ignore obsolete notifications.
+            if (entry?.Id != _engine.CurrentEntrySnapshot()?.Id) return;
             NowPlayingText.Text = entry?.Title ?? "Nenhum áudio em reprodução";
             if (entry is not null && _lastStarted is not null && IsMusic(_lastStarted) &&
                 entry.Id != _lastStarted.Id)

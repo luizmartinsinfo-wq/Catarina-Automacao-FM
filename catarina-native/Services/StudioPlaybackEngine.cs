@@ -250,6 +250,10 @@ public sealed class StudioPlaybackEngine : IDisposable
 
     public bool IsPlaying { get { lock (_sync) return _playing; } }
     public bool IsPaused { get { lock (_sync) return _paused; } }
+    public QueueEntry? CurrentEntrySnapshot()
+    {
+        lock (_sync) return _playing && _current is not null ? Copy(_current) : null;
+    }
 
     public IReadOnlyList<QueueEntry> QueueSnapshot()
     {
@@ -526,7 +530,9 @@ public sealed class StudioPlaybackEngine : IDisposable
                         _currentDeck = idle;
                         _current = candidate;
                         _fadeElapsed = 0;
-                        _fadeDuration = _crossfadeSeconds;
+                        _fadeDuration = TransitionFadePolicy.Duration(
+                            _crossfadeSeconds, idle.RemainingSeconds);
+                        if (_fadeDuration <= 0) _fadeDuration = 0.05;
                         _lastFadeTick = System.Diagnostics.Stopwatch.GetTimestamp();
                         _transitioning = true;
                         newCurrent = Copy(candidate);
@@ -566,47 +572,49 @@ public sealed class StudioPlaybackEngine : IDisposable
 
     private void PlayNext()
     {
-        while (true)
+        QueueEntry? started = null;
+        bool queueChanged = false;
+        bool ended = false;
+        List<string> warnings = [];
+        // Hold the transport lock through selection *and* deck start. Without
+        // this, a hard-clock cut can replace the queue after an item has been
+        // dequeued but before it actually starts playing on the old deck.
+        lock (_sync)
         {
-            QueueEntry? next;
-            lock (_sync)
+            while (_playing && !_paused && !_disposed)
             {
-                if (!_playing || _paused || _disposed) return;
                 if (_queue.Count == 0)
                 {
                     _playing = false;
                     _current = null;
-                    next = null;
+                    ended = true;
+                    break;
                 }
-                else
+                var next = _queue[0];
+                _queue.RemoveAt(0);
+                queueChanged = true;
+                _current = next;
+                try
                 {
-                    next = _queue[0];
-                    _queue.RemoveAt(0);
-                    _current = next;
+                    _currentDeck.Envelope = 1;
+                    if (!string.IsNullOrWhiteSpace(next.ClockFolder))
+                        next.Path = HourClockBank.Resolve(next.ClockFolder, DateTime.Now)
+                            ?? throw new FileNotFoundException("Hora certa HHmm não encontrada no banco de MP3.");
+                    _currentDeck.Play(next.Path, _skipSilence);
+                    started = Copy(next);
+                    break;
                 }
-            }
-            QueueChanged?.Invoke();
-            if (next is null)
-            {
-                NowPlayingChanged?.Invoke(null);
-                return;
-            }
-            try
-            {
-                _currentDeck.Envelope = 1;
-                if (!string.IsNullOrWhiteSpace(next.ClockFolder))
-                    next.Path = HourClockBank.Resolve(next.ClockFolder, DateTime.Now)
-                        ?? throw new FileNotFoundException("Hora certa HHmm não encontrada no banco de MP3.");
-                _currentDeck.Play(next.Path, SkipSilence);
-                NowPlayingChanged?.Invoke(Copy(next));
-                return;
-            }
-            catch (Exception ex)
-            {
-                Warning?.Invoke("Áudio ignorado (" + next.Title + "): " + ex.Message);
-                // A missing/corrupt file must not stop the rest of the grade.
+                catch (Exception ex)
+                {
+                    warnings.Add("Áudio ignorado (" + next.Title + "): " + ex.Message);
+                    // One corrupt MP3 must not block the remaining queue.
+                }
             }
         }
+        if (queueChanged) QueueChanged?.Invoke();
+        foreach (var warning in warnings) Warning?.Invoke(warning);
+        if (started is not null) NowPlayingChanged?.Invoke(started);
+        else if (ended) NowPlayingChanged?.Invoke(null);
     }
 
     private AudioDeck GetDeck(StudioRoute route) => route switch

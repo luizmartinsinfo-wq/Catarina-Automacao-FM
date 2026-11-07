@@ -52,6 +52,10 @@ Check(restartRecovery.Discarded == 2 && restartRecovery.Items.Count == 3 &&
     "reinicio preserva fila manual, blocos recentes e futuros sem repetir vencidos");
 Check(StartupQueueRecovery.Filter([recent], new DateTime(2026, 11, 8, 0, 20, 0)).Items.Count == 1,
     "limite inclusivo de trinta minutos");
+Check(TransitionFadePolicy.Duration(2, 4) == 2, "crossfade normal de dois segundos");
+Check(TransitionFadePolicy.Duration(2, 1) == 0.5, "vinheta curta utiliza fade reduzido");
+Check(TransitionFadePolicy.Duration(2, 0.1) == 0.05, "vinheta muito curta audivel");
+Check(TransitionFadePolicy.Duration(0, 3) == 0, "fade desativado");
 var testRoot = Path.Combine(Path.GetTempPath(), "CatarinaNativeSmoke_" + Guid.NewGuid().ToString("N"));
 try
 {
