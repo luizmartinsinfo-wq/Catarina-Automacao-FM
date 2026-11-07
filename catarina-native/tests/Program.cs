@@ -1,4 +1,5 @@
 using Catarina.Native.Services;
+using Catarina.Native.Models;
 
 static void Check(bool condition, string message)
 {
@@ -31,4 +32,12 @@ var recovery = timeline.Add(new DateTime(2026, 11, 8, 1, 0, 0), true,
     TimeSpan.FromMinutes(5))!;
 Check(recovery.HardCut == TimeSpan.Zero && recovery.End.Hour == 1 && recovery.End.Minute == 5,
     "nova ancora apos duracao desconhecida");
+var cutKey = "MAPA|2026-11-08T00:00|domingo.txt";
+var stale = new QueueEntry { Title = "Bloco anterior", BlockKey = "GRADE|2026-11-07T23:55|sabado.txt" };
+var same = new QueueEntry { Title = "Outro no mesmo horario", BlockKey = cutKey };
+var future = new QueueEntry { Title = "Bloco seguinte", BlockKey = "GRADE|2026-11-08T00:15|domingo.txt" };
+var manual = new QueueEntry { Title = "Entrada manual" };
+var kept = HardClockQueuePolicy.KeepAfterCut([stale, same, future, manual], cutKey);
+Check(kept.Count == 1 && ReferenceEquals(kept[0], future),
+    "corte rigido elimina blocos vencidos e preserva futuros");
 Console.WriteLine("SIMULACAO OK: meia-noite, corte, lacuna, atraso e recuperação.");

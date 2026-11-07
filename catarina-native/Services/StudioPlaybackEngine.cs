@@ -312,13 +312,18 @@ public sealed class StudioPlaybackEngine : IDisposable
             ThrowIfDisposed();
             if ((_current is not null && string.IsNullOrWhiteSpace(_current.BlockKey)) ||
                 _queue.Any(x => string.IsNullOrWhiteSpace(x.BlockKey))) return false;
-            _queue.RemoveAll(x => x.BlockKey == blockKey);
+            // Do not replay tracks from a superseded automatic block after
+            // its hard-clock cut. Preserve later scheduled blocks in order.
+            var remaining = HardClockQueuePolicy.KeepAfterCut(_queue, blockKey);
+            _queue.Clear();
+            _queue.AddRange(remaining);
             _queue.InsertRange(0, entries.Select(Copy));
             _playing = true;
             _paused = false;
             _current = null;
             ResetAirDecks();
         }
+        QueueChanged?.Invoke();
         PlayNext();
         return true;
     }
