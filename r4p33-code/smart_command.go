@@ -160,7 +160,7 @@ func smartPreparedTrack(st *State, en Entry, at time.Time) (Track, bool) {
 	if e != nil || !time.Now().Before(until) {
 		return Track{}, false
 	}
-	if script.Policy != "reuse" || speechDeliveryMode(script.DeliveryMode) == "text" || smartNeedsLiveContext(script) {
+	if speechDeliveryMode(script.DeliveryMode) == "text" || smartNeedsLiveContext(script) {
 		_, _, contextSignature := smartMusicContext(st, en.ID)
 		if en.Speech.ContextSignature != contextSignature {
 			return Track{}, false
@@ -304,7 +304,9 @@ func (a *App) prepareSmartEntry(ctx context.Context, entryID string, at time.Tim
 		t.Speech = &SpeechMetadata{Provider: q.Provider, Voice: q.Voice, PresetID: q.PresetID, PresetName: q.presetName, Text: q.Text, CommandID: script.ID, CommandCode: script.Code, Source: draft.Source}
 	}
 	until := at.Add(10 * time.Minute)
-	if script.Policy == "reuse" && !smartNeedsLiveContext(script) {
+	if !smartNeedsLiveContext(script) {
+		// 'fresh' means each NEW queue entry is a new recording, not that
+		// the same prepared entry is generated repeatedly while it waits.
 		until = time.Now().Add(10 * 365 * 24 * time.Hour)
 	}
 	prepared := &PreparedSpeech{TrackID: t.ID, ForTime: at.Format(time.RFC3339Nano), ValidUntil: until.Format(time.RFC3339Nano), Signature: signature, ContextSignature: contextSignature, Text: t.Speech.Text, Source: t.Speech.Source}
@@ -323,7 +325,7 @@ func (a *App) prepareSmartEntry(ctx context.Context, entryID string, at time.Tim
 		if e != nil || smartCommandSignature(current, voice) != signature {
 			return errors.New("prompt ou voz alterados; prepare o comando novamente")
 		}
-		if current.Policy != "reuse" || smartNeedsLiveContext(current) {
+		if smartNeedsLiveContext(current) {
 			_, _, latestContext := smartMusicContext(st, entryID)
 			if latestContext != contextSignature {
 				return errors.New("a sequência musical mudou durante a geração; prepare novamente")
