@@ -19,14 +19,23 @@
     <Border Grid.Row="1" BorderBrush="#374B58" BorderThickness="1" CornerRadius="8">
       <DataGrid x:Name="PreviewGrid" IsReadOnly="True" AutoGenerateColumns="False"
                 GridLinesVisibility="None" AlternatingRowBackground="#263342"
-                Background="#1B2733" Foreground="#EAF2F8" HeadersVisibility="Column">
+                Background="#1B2733" Foreground="#EAF2F8" HeadersVisibility="Column"
+                RowDetailsVisibilityMode="VisibleWhenSelected">
+        <DataGrid.RowDetailsTemplate>
+          <DataTemplate>
+            <Border Background="#111B25" Padding="12" Margin="2,0,2,7">
+              <TextBlock Text="{Binding ResolutionDetails}" TextWrapping="Wrap" Foreground="#C5E5ED" />
+            </Border>
+          </DataTemplate>
+        </DataGrid.RowDetailsTemplate>
         <DataGrid.Columns>
           <DataGridTextColumn Header="DATA" Binding="{Binding ScheduledAt, StringFormat=dd/MM/yyyy}" Width="115" />
           <DataGridTextColumn Header="HORA" Binding="{Binding Start}" Width="70" />
+          <DataGridTextColumn Header="ORIGEM" Binding="{Binding Source}" Width="75" />
           <DataGridCheckBoxColumn Header="RÍGIDO" Binding="{Binding HardStart}" Width="75" />
           <DataGridTextColumn Header="CÓDIGOS PROGRAMADOS" Binding="{Binding Codes}" Width="2*" />
+          <DataGridTextColumn Header="CADASTRO" Binding="{Binding Resolution}" Width="2*" />
           <DataGridTextColumn Header="PROGRAMA" Binding="{Binding Program}" Width="*" />
-          <DataGridTextColumn Header="ARQUIVO" Binding="{Binding SourceFile}" Width="140" />
         </DataGrid.Columns>
       </DataGrid>
     </Border>

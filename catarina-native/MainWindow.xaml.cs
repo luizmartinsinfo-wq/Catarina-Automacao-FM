@@ -24,6 +24,8 @@ public partial class MainWindow : Window
     private bool _loading = true;
     private string _libraryFolder = "";
     private string _txtGradeFolder = "";
+    private string _txtMapFolder = "";
+    private string _catalogFile = "";
 
     public MainWindow()
     {
@@ -78,6 +80,13 @@ public partial class MainWindow : Window
             _txtGradeFolder = state.TxtGradeFolder;
             TxtGradeFolderText.Text = string.IsNullOrWhiteSpace(_txtGradeFolder)
                 ? "Nenhuma pasta GRADE selecionada" : _txtGradeFolder;
+            _txtMapFolder = state.TxtMapFolder;
+            TxtMapFolderText.Text = string.IsNullOrWhiteSpace(_txtMapFolder)
+                ? "Nenhuma pasta MAPA selecionada" : _txtMapFolder;
+            _catalogFile = !string.IsNullOrWhiteSpace(state.LegacyCatalogFile)
+                ? state.LegacyCatalogFile : LegacyCatalogReader.DefaultFile;
+            CatalogFileText.Text = File.Exists(_catalogFile)
+                ? _catalogFile : "Cadastro não encontrado. Clique em Vincular cadastro.";
             _loading = false;
             RefreshQueue();
             UpdateTransport();
@@ -173,21 +182,77 @@ public partial class MainWindow : Window
         SetStatus("Pasta GRADE TXT selecionada para consulta. Nenhum arquivo foi alterado.");
     }
 
+    private void ChooseMapFolderButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Selecionar pasta MAPA TXT (somente leitura)",
+            InitialDirectory = Directory.Exists(_txtMapFolder) ? _txtMapFolder : "",
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        _txtMapFolder = dialog.FolderName;
+        TxtMapFolderText.Text = _txtMapFolder;
+        SetStatus("Pasta MAPA TXT selecionada para consulta, sem editar comerciais.");
+    }
+
+    private void ChooseLegacyCatalogButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Selecionar cadastro.json da R4P47 (somente leitura)",
+            Filter = "Cadastro da automação|cadastro.json|Arquivos JSON|*.json",
+            FileName = "cadastro.json",
+            InitialDirectory = Path.GetDirectoryName(_catalogFile) is { } dir && Directory.Exists(dir)
+                ? dir : Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            CheckFileExists = true
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        _catalogFile = dialog.FileName;
+        CatalogFileText.Text = _catalogFile;
+        SetStatus("Cadastro selecionado em modo de consulta. Não será alterado.");
+    }
+
     private async void PreviewTxtButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!Directory.Exists(_txtGradeFolder))
+        if (!Directory.Exists(_txtGradeFolder) && !Directory.Exists(_txtMapFolder))
         {
-            SetStatus("Escolha primeiro a pasta GRADE TXT na barra lateral.", true);
+            SetStatus("Escolha uma pasta GRADE TXT ou MAPA TXT na barra lateral.", true);
             return;
         }
         try
         {
             SetStatus("Lendo os próximos blocos TXT em segundo plano…");
-            var folder = _txtGradeFolder;
+            var gradeFolder = _txtGradeFolder;
+            var mapFolder = _txtMapFolder;
+            var catalogFile = _catalogFile;
             var now = DateTime.Now;
-            var blocks = await Task.Run(() => ReadOnlyTxtPlanReader.Read24Hours(folder, now));
-            new TxtPreviewWindow(folder, blocks) { Owner = this }.Show();
-            SetStatus($"Prévia de 24 horas aberta com {blocks.Count} blocos. Grade AR intacta.");
+            var preview = await Task.Run(() =>
+            {
+                var rows = new List<PlannedTxtBlock>();
+                if (Directory.Exists(gradeFolder))
+                    rows.AddRange(ReadOnlyTxtPlanReader.Read24Hours(gradeFolder, now, "GRADE"));
+                if (Directory.Exists(mapFolder))
+                    rows.AddRange(ReadOnlyTxtPlanReader.Read24Hours(mapFolder, now, "MAPA"));
+
+                LegacyCatalogReader? catalog = File.Exists(catalogFile)
+                    ? LegacyCatalogReader.Load(catalogFile) : null;
+                var resolved = rows.Select(block =>
+                {
+                    if (catalog is null) return block;
+                    var result = catalog.Resolve(block.Codes);
+                    return block with
+                    {
+                        Resolution = result.Summary,
+                        ResolutionDetails = result.Details
+                    };
+                }).OrderBy(x => x.ScheduledAt)
+                  .ThenBy(x => x.Source == "MAPA" ? 0 : 1).ToArray();
+                return (Blocks: resolved, CatalogCount: catalog?.RegisteredCodes ?? 0);
+            });
+            var paths = $"GRADE: {gradeFolder}\nMAPA: {mapFolder}\nCadastro: {catalogFile}";
+            new TxtPreviewWindow(paths, preview.Blocks) { Owner = this }.Show();
+            SetStatus($"Prévia: {preview.Blocks.Length} blocos e {preview.CatalogCount} códigos cadastrados. AR intacto.");
         }
         catch (Exception ex) { SetStatus("Não foi possível ler GRADE TXT: " + ex.Message, true); }
     }
@@ -347,6 +412,8 @@ public partial class MainWindow : Window
             {
                 LibraryFolder = _libraryFolder,
                 TxtGradeFolder = _txtGradeFolder,
+                TxtMapFolder = _txtMapFolder,
+                LegacyCatalogFile = _catalogFile,
                 AirDeviceId = _engine.GetOutput(StudioRoute.Air),
                 CueDeviceId = _engine.GetOutput(StudioRoute.Cue),
                 AuxiliaryDeviceId = _engine.GetOutput(StudioRoute.Auxiliary),

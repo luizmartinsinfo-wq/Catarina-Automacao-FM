@@ -13,6 +13,7 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - Crossfade experimental de 0 a 6 segundos com dois decks WASAPI e volumes independentes por deck.
 - Análise de silêncio opcional e em segundo plano (inícios/finais de MP3/WAV), sem alterar originais.
 - Prévia da GRADE TXT das próximas 24 horas, somente leitura, respeitando arquivo por data ou dia da semana.
+- Consulta combinada GRADE/MAPA 24 horas e resolução de códigos pelo cadastro.json original, sem reproduzir automaticamente.
 - Pré-escuta separada, com dispositivo e volume próprios.
 - Saída auxiliar para disparo independente do arquivo selecionado no acervo.
 - Salvamento **somente** em `%LOCALAPPDATA%\CatarinaNative\prototipo.json`.

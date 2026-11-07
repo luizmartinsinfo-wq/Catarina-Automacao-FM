@@ -5,7 +5,12 @@ using System.Text.RegularExpressions;
 namespace Catarina.Native.Services;
 
 public sealed record PlannedTxtBlock(DateTime ScheduledAt, string Start, string Codes,
-    string Program, string SourceFile, bool HardStart);
+    string Program, string SourceFile, bool HardStart)
+{
+    public string Source { get; init; } = "GRADE";
+    public string Resolution { get; init; } = "Cadastro ainda não selecionado";
+    public string ResolutionDetails { get; init; } = "";
+}
 
 // Compatible with the legacy text_plan.go grammar, strictly read-only.
 public static class ReadOnlyTxtPlanReader
@@ -21,14 +26,15 @@ public static class ReadOnlyTxtPlanReader
         @"^\s*PROGRAMA\s*:\s*(.+?)\s*$",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    public static IReadOnlyList<PlannedTxtBlock> Read24Hours(string folder, DateTime from)
+    public static IReadOnlyList<PlannedTxtBlock> Read24Hours(
+        string folder, DateTime from, string sourceName = "GRADE")
     {
         if (!Directory.Exists(folder)) throw new DirectoryNotFoundException("Pasta GRADE não encontrada.");
         var end = from.AddHours(24);
         var rows = new List<PlannedTxtBlock>();
         for (var day = from.Date; day < end; day = day.AddDays(1))
         {
-            var source = ResolveDayFile(folder, day);
+            var source = ResolveDayFile(folder, day, sourceName);
             if (source is null) continue;
             var activeWeekday = (int)day.DayOfWeek;
             var sectionWeekday = activeWeekday;
@@ -63,15 +69,20 @@ public static class ReadOnlyTxtPlanReader
                 if (at < from || at >= end) continue;
                 rows.Add(new PlannedTxtBlock(at, at.ToString("HH:mm"),
                     parts.Groups[5].Value.Trim(), program, Path.GetFileName(source),
-                    parts.Groups[1].Value == "!" || parts.Groups[4].Value == "!"));
+                    parts.Groups[1].Value == "!" || parts.Groups[4].Value == "!")
+                    { Source = sourceName });
             }
         }
         return rows.OrderBy(x => x.ScheduledAt).ThenByDescending(x => x.HardStart).ToArray();
     }
 
-    private static string? ResolveDayFile(string folder, DateTime day)
+    private static string? ResolveDayFile(string folder, DateTime day, string sourceName)
     {
-        var names = new[] { day.ToString("dd-MM-yyyy") + ".txt", Weekdays[(int)day.DayOfWeek] + ".txt" };
+        var names = new List<string>
+        {
+            day.ToString("dd-MM-yyyy") + ".txt", Weekdays[(int)day.DayOfWeek] + ".txt"
+        };
+        if (sourceName == "MAPA") names.Add("MAPA.txt");
         var files = Directory.EnumerateFiles(folder, "*.txt").ToArray();
         foreach (var name in names)
         {

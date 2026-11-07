@@ -9,6 +9,8 @@ public sealed class PrototypeState
 {
     public string LibraryFolder { get; set; } = "";
     public string TxtGradeFolder { get; set; } = "";
+    public string TxtMapFolder { get; set; } = "";
+    public string LegacyCatalogFile { get; set; } = "";
     public string? AirDeviceId { get; set; }
     public string? CueDeviceId { get; set; }
     public string? AuxiliaryDeviceId { get; set; }

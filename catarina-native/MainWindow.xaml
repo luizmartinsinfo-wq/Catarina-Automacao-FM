@@ -94,6 +94,12 @@
           <Button Content="◷  Prévia TXT · 24h" Click="PreviewTxtButton_Click" HorizontalContentAlignment="Left" />
           <TextBlock x:Name="TxtGradeFolderText" Foreground="{StaticResource MutedBrush}"
                      Margin="8,2,0,8" FontSize="10" TextWrapping="Wrap">Nenhuma pasta GRADE selecionada</TextBlock>
+          <Button Content="▦  Escolher MAPA TXT" Click="ChooseMapFolderButton_Click" HorizontalContentAlignment="Left" />
+          <TextBlock x:Name="TxtMapFolderText" Foreground="{StaticResource MutedBrush}"
+                     Margin="8,2,0,8" FontSize="10" TextWrapping="Wrap">Nenhuma pasta MAPA selecionada</TextBlock>
+          <Button Content="☷  Vincular cadastro" Click="ChooseLegacyCatalogButton_Click" HorizontalContentAlignment="Left" />
+          <TextBlock x:Name="CatalogFileText" Foreground="{StaticResource MutedBrush}"
+                     Margin="8,2,0,8" FontSize="10" TextWrapping="Wrap">Cadastro não encontrado</TextBlock>
           <Button Content="≋  Locutores TTS" IsEnabled="False" HorizontalContentAlignment="Left" />
           <Button Content="✦  Locutor Inteligente" IsEnabled="False" HorizontalContentAlignment="Left" />
           <Button Content="↺  Histórico" IsEnabled="False" HorizontalContentAlignment="Left" />
