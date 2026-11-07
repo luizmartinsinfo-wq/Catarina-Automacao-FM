@@ -87,6 +87,16 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - Testes cobrem comparação, conflito de origem, proteção das pastas de programação e preservação do TXT.
 - Pacote Windows x64: `Catarina_Nativo_Estudio_24H_10_Windows_x64`.
 
+## Atualização do Estúdio 24H — ocorrências por código (pacote 11)
+
+- Selecionar um áudio na programação de 24 horas destaca, em amarelo, as demais linhas que usam o **mesmo código** (GRADE ou MAPA). A comparação ignora diferenças entre letras maiúsculas e minúsculas e nunca destaca a linha fictícia `—`.
+- O rodapé da barra de operações exibe quantas ocorrências existem e os primeiros horários; ao passar o mouse sobre o resumo é possível consultar a relação completa, incluindo origem, posição e situação de cada áudio.
+- **Ocorrência anterior/próxima:** navega entre todas as repetições, inclusive quando houver filtros ativos, retornando ao começo/fim da lista conforme necessário.
+- **Copiar ocorrências:** fornece um relatório de texto com os horários e as posições para conferir inserções e veiculações; não escreve nos TXT nem muda a fila em transmissão.
+- Botões operacionais da programação passam a quebrar linha conforme a largura da janela, evitando esconder os comandos novos em monitores menores.
+- Simulação automatizada verifica código repetido, ordem temporal, navegação circular e texto exportado.
+- Pacote Windows x64: `Catarina_Nativo_Estudio_24H_11_Windows_x64`.
+
 ## O que esta base já implementa no código
 
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.

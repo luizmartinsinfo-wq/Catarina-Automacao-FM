@@ -1,4 +1,4 @@
-name: Catarina Nativo - Estudio 24h v10 Windows x64
+name: Catarina Nativo - Estudio 24h v11 Windows x64
 
 on:
   workflow_dispatch:
@@ -49,12 +49,12 @@ jobs:
       - name: Preparar pacote de testes
         shell: pwsh
         run: |
-          Compress-Archive -Path 'dist/CatarinaNative/*' -DestinationPath 'dist/Catarina_Nativo_Estudio_24H_10_Windows_x64.zip' -CompressionLevel Optimal
+          Compress-Archive -Path 'dist/CatarinaNative/*' -DestinationPath 'dist/Catarina_Nativo_Estudio_24H_11_Windows_x64.zip' -CompressionLevel Optimal
 
       - name: Disponibilizar download
         uses: actions/upload-artifact@v4
         with:
-          name: Catarina_Nativo_Estudio_24H_10_Windows_x64
-          path: dist/Catarina_Nativo_Estudio_24H_10_Windows_x64.zip
+          name: Catarina_Nativo_Estudio_24H_11_Windows_x64
+          path: dist/Catarina_Nativo_Estudio_24H_11_Windows_x64.zip
           retention-days: 30
           if-no-files-found: error

@@ -245,6 +245,30 @@ Check(projected.Count == 5 && projected[0].Code == "M002" &&
     projected[3].BlockLabel == "RÍGIDO", "previsao de 24 horas mostra cada audio na ordem");
 Check(projected.All(x => x.Status == "SEM CADASTRO"),
     "referencias continuam visiveis se cadastro nao estiver vinculado");
+var repeatedBlock = new PlannedTxtBlock(planDay.AddMinutes(30), "08:30", "M002 C001 m002",
+    "Bom Dia 87", "DOMINGO.txt", false);
+var repetitions = PlannedAudioProjection.Create([gradeBlock, mapBlock, repeatedBlock]);
+var repeatedM002 = TimelineOccurrenceIndex.Find(repetitions, "m002");
+Check(repeatedM002.Count == 3 && repeatedM002[0].ScheduledAt == planDay &&
+    repeatedM002[1].ScheduledAt == planDay.AddMinutes(30) &&
+    repeatedM002[1].Position == 1 && repeatedM002[2].Position == 3,
+    "ocorrencias repetidas ordenadas por horario e posicao sem diferenciar maiusculas");
+Check(ReferenceEquals(TimelineOccurrenceIndex.Navigate(repetitions, "M002", repeatedM002[0], 1),
+        repeatedM002[1]) &&
+    ReferenceEquals(TimelineOccurrenceIndex.Navigate(repetitions, "M002", repeatedM002[0], -1),
+        repeatedM002[2]) &&
+    ReferenceEquals(TimelineOccurrenceIndex.Navigate(repetitions, "M002", repeatedM002[2], 1),
+        repeatedM002[0]),
+    "navegacao de repeticoes em ambas as direcoes com retorno ao inicio");
+Check(TimelineOccurrenceIndex.Find(repetitions, "—").Count == 0 &&
+    TimelineOccurrenceIndex.Find(repetitions, "M999").Count == 0 &&
+    TimelineOccurrenceIndex.Navigate(repetitions, "M999", null, 1) is null,
+    "codigo vazio ou inexistente nao gera falso positivo");
+var repetitionReport = TimelineOccurrenceIndex.Report(repetitions, "M002");
+Check(repetitionReport.Contains("3 ocorrência(s)") &&
+    repetitionReport.Contains("08/11 08:30 | GRADE | #3") &&
+    repetitionReport.Contains("08/11 08:00 | GRADE | #2"),
+    "relatorio de ocorrencias inclui horarios, origem e posicao");
 var liveRows = projected.Take(3).Select(x => x with { Status = "SELECIONADO" }).ToArray();
 liveRows[1] = liveRows[1] with { Status = "PENDENTE" };
 var liveBlockKey = ManualBatchPreparationPlanner.Key(edited);

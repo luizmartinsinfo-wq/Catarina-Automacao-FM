@@ -10,6 +10,17 @@ public sealed record PlannedAudioRow(DateTime ScheduledAt, string Time, string O
     public event PropertyChangedEventHandler? PropertyChanged;
     private string _executionState = "PROGRAMADO";
     private string _draftState = "";
+    private bool _isRelatedCode;
+    public bool IsRelatedCode
+    {
+        get => _isRelatedCode;
+        set
+        {
+            if (_isRelatedCode == value) return;
+            _isRelatedCode = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsRelatedCode)));
+        }
+    }
     public string DraftState
     {
         get => _draftState;

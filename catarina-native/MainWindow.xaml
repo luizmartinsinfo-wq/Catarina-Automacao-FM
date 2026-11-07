@@ -213,8 +213,12 @@
                              Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
                              TextTrimming="CharacterEllipsis" Margin="6,0,0,0" />
                 </Grid>
-                <DockPanel Grid.Row="2" Margin="3,0,3,7">
-                  <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                <Grid Grid.Row="2" Margin="3,0,3,7">
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                  </Grid.RowDefinitions>
+                  <WrapPanel Grid.Row="0" Orientation="Horizontal">
                     <Button Content="◷ Ir para agora" Click="GoToCurrentHourButton_Click" />
                     <Button Content="▶ Localizar no AR" Click="GoToOnAirTimelineButton_Click"
                             ToolTip="Encontra o áudio efetivamente tocando quando ele veio de um bloco TXT." />
@@ -222,17 +226,23 @@
                             ToolTip="Utiliza somente a saída de pré-escuta, não a saída AR." />
                     <Button Content="■ Parar prévia" Click="StopPreviewButton_Click" />
                     <Button Content="Próxima pendência" Click="NextTimelineIssueButton_Click" />
+                    <Button Content="◀ Ocorrência" Click="PreviousCodeOccurrenceButton_Click"
+                            ToolTip="Localiza a ocorrência anterior do mesmo código nas 24 horas." />
+                    <Button Content="Ocorrência ▶" Click="NextCodeOccurrenceButton_Click"
+                            ToolTip="Localiza a próxima ocorrência do mesmo código nas 24 horas." />
+                    <Button Content="⧉ Ocorrências" Click="CopyCodeOccurrencesButton_Click"
+                            ToolTip="Copia a lista dos horários em que este código aparece." />
                     <CheckBox x:Name="OnlyTimelineIssuesCheckbox" Content="Só pendências"
                               VerticalAlignment="Center" Margin="8,0,6,0"
                               Click="OnlyTimelineIssuesCheckbox_Click" />
                     <CheckBox x:Name="OnlyEditedBlocksCheckbox" Content="Só editados"
                               VerticalAlignment="Center" Margin="4,0,6,0"
                               Click="OnlyEditedBlocksCheckbox_Click" />
-                  </StackPanel>
-                  <TextBlock x:Name="MainAudioDetailText" DockPanel.Dock="Right"
-                             VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis"
-                             Foreground="{StaticResource MutedBrush}" MaxWidth="220" />
-                </DockPanel>
+                  </WrapPanel>
+                  <TextBlock x:Name="MainAudioDetailText" Grid.Row="1"
+                             VerticalAlignment="Center" FontSize="11" TextWrapping="Wrap"
+                             Foreground="#FFE27A" Margin="4,4,0,0" />
+                </Grid>
                 <TabControl x:Name="MainTimelineTabs" Grid.Row="3" SelectedIndex="1"
                             Background="{StaticResource PanelBackground}"
                             BorderBrush="{StaticResource PanelBorder}">
@@ -306,6 +316,11 @@
                       <DataGrid.RowStyle>
                         <Style TargetType="DataGridRow">
                           <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsRelatedCode}" Value="True">
+                              <Setter Property="BorderBrush" Value="#FFE27A" />
+                              <Setter Property="BorderThickness" Value="2" />
+                              <Setter Property="Background" Value="#514627" />
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding ExecutionState}" Value="ARQUIVO AUSENTE">
                               <Setter Property="Background" Value="#382B32" />
                             </DataTrigger>

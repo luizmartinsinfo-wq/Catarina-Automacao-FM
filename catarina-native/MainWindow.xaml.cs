@@ -47,6 +47,7 @@ public partial class MainWindow : Window
     private IReadOnlyList<PlannedAudioRow> _mainAllRows = [];
     private readonly HashSet<string> _airedTimelineRows = new(StringComparer.OrdinalIgnoreCase);
     private string? _currentTimelineRowKey;
+    private string _selectedTimelineCode = "";
     private readonly TimelineDraftWorkspace _timelineDraft = new();
     private PlannedTxtBlock? _draftBlock;
     private Point _draftDragStart;
@@ -485,9 +486,63 @@ public partial class MainWindow : Window
     {
         if (MainAudioDetailText is null) return;
         var row = MainAudioTimelineGrid.SelectedItem as PlannedAudioRow;
-        MainAudioDetailText.Text = row is null ? "" : row.CanPreview
-            ? "Prévia: " + row.AudioFileName
-            : $"Sem MP3/WAV para prévia · {row.Status}";
+        _selectedTimelineCode = row?.Code ?? "";
+        UpdateCodeOccurrenceHighlight();
+    }
+
+    private void UpdateCodeOccurrenceHighlight()
+    {
+        var matches = TimelineOccurrenceIndex.Find(_mainAllRows, _selectedTimelineCode);
+        foreach (var item in _mainAllRows)
+            item.IsRelatedCode = matches.Count > 0 &&
+                string.Equals(item.Code, _selectedTimelineCode, StringComparison.OrdinalIgnoreCase);
+        if (MainAudioDetailText is null) return;
+        if (matches.Count == 0)
+        {
+            MainAudioDetailText.Text = "";
+            MainAudioDetailText.ToolTip = null;
+            return;
+        }
+        var row = MainAudioTimelineGrid.SelectedItem as PlannedAudioRow;
+        var times = string.Join(", ", matches.Take(4).Select(item =>
+            $"{item.ScheduledAt:dd/MM HH:mm}"));
+        MainAudioDetailText.Text = $"{_selectedTimelineCode}: {matches.Count}x · {times}" +
+            (matches.Count > 4 ? "…" : "");
+        MainAudioDetailText.ToolTip = TimelineOccurrenceIndex.Report(_mainAllRows, _selectedTimelineCode) +
+            (row?.CanPreview == true ? "\nPré-escuta: " + row.AudioFileName : "");
+    }
+
+    private void PreviousCodeOccurrenceButton_Click(object sender, RoutedEventArgs e) =>
+        NavigateCodeOccurrence(-1);
+
+    private void NextCodeOccurrenceButton_Click(object sender, RoutedEventArgs e) =>
+        NavigateCodeOccurrence(1);
+
+    private void NavigateCodeOccurrence(int direction)
+    {
+        var row = MainAudioTimelineGrid.SelectedItem as PlannedAudioRow;
+        if (row is null)
+        {
+            SetStatus("Selecione um código da programação para localizar outras ocorrências.", true);
+            return;
+        }
+        var next = TimelineOccurrenceIndex.Navigate(_mainAllRows, row.Code, row, direction);
+        if (next is null) return;
+        SelectTimelineRow(next);
+        var count = TimelineOccurrenceIndex.Find(_mainAllRows, next.Code).Count;
+        SetStatus($"{next.Code}: {count} ocorrência(s) nas 24 horas · {next.ScheduledAt:dd/MM HH:mm}.");
+    }
+
+    private void CopyCodeOccurrencesButton_Click(object sender, RoutedEventArgs e)
+    {
+        var row = MainAudioTimelineGrid.SelectedItem as PlannedAudioRow;
+        if (row is null) { SetStatus("Selecione um código antes de copiar as ocorrências.", true); return; }
+        try
+        {
+            Clipboard.SetText(TimelineOccurrenceIndex.Report(_mainAllRows, row.Code));
+            SetStatus($"Ocorrências de {row.Code} copiadas para conferência. Nenhum TXT alterado.");
+        }
+        catch (Exception ex) { SetStatus("Falha ao copiar as ocorrências: " + ex.Message, true); }
     }
 
     private void MainAudioTimelineGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -1131,6 +1186,7 @@ public partial class MainWindow : Window
                 _mainAllBlocks = result.Blocks;
                 _mainAllRows = result.Rows;
                 UpdateDraftMarkers();
+                UpdateCodeOccurrenceHighlight();
                 RefreshDraftView();
                 _airedTimelineRows.IntersectWith(result.Rows.Select(TimelineExecutionProjection.RowKey));
                 if (_currentTimelineRowKey is not null &&
