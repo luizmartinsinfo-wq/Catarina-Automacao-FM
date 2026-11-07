@@ -616,8 +616,9 @@ public partial class MainWindow : Window
             SetStatus("Selecione um áudio para abrir o rascunho rápido.", true);
             return false;
         }
+        var blockKey = ManualBatchPreparationPlanner.Key(block);
         var current = _mainAllBlocks.FirstOrDefault(item =>
-            ManualBatchPreparationPlanner.Key(item) == ManualBatchPreparationPlanner.Key(block));
+            ManualBatchPreparationPlanner.Key(item) == blockKey);
         if (current is not null && _timelineDraft.IsStale(current))
         {
             SetStatus("TXT original alterado: descarte o rascunho no editor completo para continuar.", true);
