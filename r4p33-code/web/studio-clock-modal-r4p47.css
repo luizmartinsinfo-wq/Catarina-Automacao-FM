@@ -1,0 +1,25 @@
+.studio-clock-config-dialog {
+  width: min(760px, calc(100vw - 32px));
+  max-width: min(760px, calc(100vw - 32px));
+}
+.studio-clock-config-dialog > #clockSettingsPanel {
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  padding: 12px 18px 20px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.studio-clock-config-dialog > #clockSettingsPanel .panel-head {
+  margin-bottom: 8px;
+}
+.studio-clock-config-dialog .studio-speech-commands-close {
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .studio-clock-config-dialog > #clockSettingsPanel { padding: 10px 12px 16px; }
+  .studio-clock-config-dialog .studio-speech-commands-close { font-size: 12px; }
+}
