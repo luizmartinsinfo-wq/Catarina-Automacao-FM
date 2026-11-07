@@ -10,6 +10,11 @@ public sealed record CodePreview(string Summary, string Details, int Missing, in
 public sealed record BlockPreparation(IReadOnlyList<QueueEntry> Items, string Error)
 {
     public bool IsReady => Error.Length == 0 && Items.Count > 0;
+    // Diagnostic-only projection: preserve each successfully resolved audio
+    // even when another code makes the entire block unsafe to enqueue.
+    public IReadOnlyList<QueueEntry?> PreviewItems { get; init; } = [];
+    public IReadOnlyDictionary<int, string> PreviewErrors { get; init; } =
+        new Dictionary<int, string>();
 }
 
 // Reads the existing cadastro.json as a snapshot. No migrations, writes or
@@ -384,18 +389,31 @@ public sealed class LegacyCatalogReader
         var label = $"{block.Source} {block.Start}";
         var entries = new List<QueueEntry>();
         var problems = new List<string>();
+        var previewItems = new List<QueueEntry?>();
+        var previewErrors = new Dictionary<int, string>();
+        void AddItem(int position, QueueEntry entry)
+        {
+            entries.Add(entry);
+            previewItems[position] = entry;
+        }
+        void AddProblem(int position, string error)
+        {
+            problems.Add(error);
+            previewErrors[position] = error;
+        }
         var usedInBlock = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var tokenPosition = 0;
         foreach (var code in Regex.Split(block.Codes, @"[\s,;|]+")
                      .Where(x => x.Length > 0).Select(x => x.Trim().ToUpperInvariant()))
         {
             var position = tokenPosition++;
+            previewItems.Add(null);
             if (code.StartsWith("@TTS_", StringComparison.OrdinalIgnoreCase))
             {
                 if (generatedTts is null || !generatedTts.TryGetValue(code, out var file) || !File.Exists(file))
-                    problems.Add($"{code}: áudio TTS ainda não foi preparado.");
+                    AddProblem(position, $"{code}: áudio TTS ainda não foi preparado.");
                 else
-                    entries.Add(new QueueEntry
+                    AddItem(position, new QueueEntry
                     {
                         Code = code, Title = "LOCUÇÃO TTS · " + code,
                         Kind = "Locução", Path = file,
@@ -406,9 +424,9 @@ public sealed class LegacyCatalogReader
             if (code is "+HC" or "@HC" or "HC")
             {
                 if (!Directory.Exists(clockFolder))
-                    problems.Add("+HC: selecione a pasta com arquivos HHmm.mp3 ou HHmm.wav.");
+                    AddProblem(position, "+HC: selecione a pasta com arquivos HHmm.mp3 ou HHmm.wav.");
                 else
-                    entries.Add(new QueueEntry
+                    AddItem(position, new QueueEntry
                     {
                         Code = "+HC", Title = "HORA CERTA · no momento da execução",
                         Kind = "clock", ClockFolder = clockFolder,
@@ -421,26 +439,26 @@ public sealed class LegacyCatalogReader
                 var selected = StableCatalogPicker.Choose(automatic, block, position, usedInBlock);
                 if (selected is null || !AudioExists(selected.Path))
                 {
-                    problems.Add($"{code}: nenhuma música/vinheta MP3/WAV disponível na pasta cadastrada.");
+                    AddProblem(position, $"{code}: nenhuma música/vinheta MP3/WAV disponível na pasta cadastrada.");
                     continue;
                 }
                 if (block.Source == "MAPA" && selected.Kind.Equals("music", StringComparison.OrdinalIgnoreCase))
                 {
-                    problems.Add($"{code}: música não pode entrar no MAPA comercial.");
+                    AddProblem(position, $"{code}: música não pode entrar no MAPA comercial.");
                     continue;
                 }
                 if (block.Source == "GRADE" && selected.Kind.Equals("commercial", StringComparison.OrdinalIgnoreCase))
                 {
-                    problems.Add($"{code}: comercial não pode entrar na GRADE musical.");
+                    AddProblem(position, $"{code}: comercial não pode entrar na GRADE musical.");
                     continue;
                 }
-                entries.Add(new QueueEntry { Code = code, Title = selected.Title,
+                AddItem(position, new QueueEntry { Code = code, Title = selected.Title,
                     Kind = selected.Kind, Path = selected.Path, BlockKey = key, BlockLabel = label });
                 continue;
             }
             if (IsDynamicCode(code))
             {
-                problems.Add($"{code}: comando dinâmico ainda não preparado para reprodução.");
+                AddProblem(position, $"{code}: comando dinâmico ainda não preparado para reprodução.");
                 continue;
             }
             if (block.Source == "MAPA" && _commercialGroups.TryGetValue(code, out var group))
@@ -456,18 +474,18 @@ public sealed class LegacyCatalogReader
                     .Select(x => _tracksById[x.TrackId]).ToArray();
                 if (eligible.Length == 0)
                 {
-                    problems.Add($"{code}: grupo sem comerciais MP3/WAV ativos e disponíveis nesta data.");
+                    AddProblem(position, $"{code}: grupo sem comerciais MP3/WAV ativos e disponíveis nesta data.");
                     continue;
                 }
                 var choice = eligible[CommercialGroupSelector.RotationIndex(code, block.ScheduledAt,
                     eligible.Length)];
-                entries.Add(new QueueEntry { Code = code, Title = choice.Title,
+                AddItem(position, new QueueEntry { Code = code, Title = choice.Title,
                     Kind = "commercial", Path = choice.Path, BlockKey = key, BlockLabel = label });
                 continue;
             }
             if (!_codes.TryGetValue(code, out var candidates) || candidates.Count == 0)
             {
-                problems.Add($"{code}: código não encontrado.");
+                AddProblem(position, $"{code}: código não encontrado.");
                 continue;
             }
             var distinctPaths = candidates.Select(x => x.Path)
@@ -476,7 +494,7 @@ public sealed class LegacyCatalogReader
                 Regex.IsMatch(code, @"^C\d{3}$") &&
                 candidates.All(x => x.Kind.Equals("commercial", StringComparison.OrdinalIgnoreCase))))
             {
-                problems.Add($"{code}: {candidates.Count} versões. Escolha e rodízio ainda não configurados.");
+                AddProblem(position, $"{code}: {candidates.Count} versões. Escolha e rodízio ainda não configurados.");
                 continue;
             }
             var candidatesForRotation = candidates.Where(x =>
@@ -490,20 +508,20 @@ public sealed class LegacyCatalogReader
                 !File.Exists(chosen.Path) ||
                 !new[] { ".mp3", ".wav" }.Contains(Path.GetExtension(chosen.Path), StringComparer.OrdinalIgnoreCase))
             {
-                problems.Add($"{code}: não é um MP3/WAV disponível no cadastro.");
+                AddProblem(position, $"{code}: não é um MP3/WAV disponível no cadastro.");
                 continue;
             }
             if (block.Source == "MAPA" && chosen.Kind.Equals("music", StringComparison.OrdinalIgnoreCase))
             {
-                problems.Add($"{code}: música não pode entrar em bloco comercial.");
+                AddProblem(position, $"{code}: música não pode entrar em bloco comercial.");
                 continue;
             }
             if (block.Source == "GRADE" && chosen.Kind.Equals("commercial", StringComparison.OrdinalIgnoreCase))
             {
-                problems.Add($"{code}: comercial não pode entrar em bloco musical.");
+                AddProblem(position, $"{code}: comercial não pode entrar em bloco musical.");
                 continue;
             }
-            entries.Add(new QueueEntry
+            AddItem(position, new QueueEntry
             {
                 Code = code,
                 Title = chosen.Title,
@@ -513,11 +531,12 @@ public sealed class LegacyCatalogReader
                 BlockLabel = label
             });
         }
-        return problems.Count > 0
+        var result = problems.Count > 0
             ? new BlockPreparation([], string.Join(Environment.NewLine, problems))
             : entries.Count == 0
                 ? new BlockPreparation([], "Bloco sem áudios reproduzíveis.")
                 : new BlockPreparation(entries, "");
+        return result with { PreviewItems = previewItems, PreviewErrors = previewErrors };
     }
 
     // Validate files, commercial validity and unsupported commands before paying

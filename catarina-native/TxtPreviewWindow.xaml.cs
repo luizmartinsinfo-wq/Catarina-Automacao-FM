@@ -34,7 +34,9 @@ public partial class TxtPreviewWindow : Window
             prepare = block => previewCatalog.PrepareTestBlock(block, allowHardStart: true);
         var items = PlannedAudioProjection.Create(_draft.Blocks, resolver, prepare);
         AudioTimelineGrid.ItemsSource = items;
-        CountText.Text = $"{_draft.Blocks.Count} blocos / {items.Count} referências nas próximas 24h.";
+        var pending = items.Count(x => x.Status is "PENDENTE" or "DINÂMICO" or "SEM CADASTRO");
+        CountText.Text = $"{_draft.Blocks.Count} blocos / {items.Count} referências · " +
+            $"{pending} pendente(s). Itens resolvidos em blocos pendentes não vão para a fila.";
         if (selected is not null) PreviewGrid.SelectedItem = selected;
     }
 

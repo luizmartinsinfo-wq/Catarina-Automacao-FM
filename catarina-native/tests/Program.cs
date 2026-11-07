@@ -227,6 +227,18 @@ try
     Check(ansiBlock.Start == "08:35" && ansiBlock.Program == "Acórda Catarina" &&
         ansiBlock.Codes == "VHT MUSIC",
         "TXT antigo salvo como ANSI e acentos em nome, secao e programa nao bloqueia leitura");
+    var gradeProgramDir = Path.Combine(testRoot, "GRADE_PROGRAMAS");
+    Directory.CreateDirectory(gradeProgramDir);
+    File.WriteAllText(Path.Combine(gradeProgramDir, "TERÇA-FEIRA.txt"),
+        "# PROGRAMA: BOM DIA 87\n[TERÇA-FEIRA]\n" +
+        "08:00 VHT MUSIC\n08:10 VHT MUSIC # PROGRAMA: CATARINA ESPORTES\n" +
+        "08:20 VHT MUSIC\n# PROGRAMA: CHEGA MAIS\n09:00 VHT MUSIC\n");
+    var programBlocks = ReadOnlyTxtPlanReader.Read24Hours(gradeProgramDir, tuesday);
+    Check(programBlocks.Count == 4 && programBlocks[0].Program == "BOM DIA 87" &&
+        programBlocks[1].Program == "CATARINA ESPORTES" &&
+        programBlocks[2].Program == "BOM DIA 87" &&
+        programBlocks[3].Program == "CHEGA MAIS",
+        "cabecalho PROGRAMA persiste e comentario inline muda apenas um bloco");
     File.WriteAllText(Path.Combine(gradeDir, "10-11-2026.txt"), "09:00 M003\n");
     Check(ReadOnlyTxtPlanReader.Read24Hours(gradeDir, tuesday).Single().Start == "09:00",
         "arquivo de data exata tem prioridade sobre o nome do dia da semana");
@@ -288,6 +300,20 @@ try
     Check(autoPreview.Count == 6 && autoPreview.All(x => x.Status == "SELECIONADO") &&
         autoPreview.All(x => !x.Description.Contains("seleção automática", StringComparison.OrdinalIgnoreCase)),
         "timeline de 24 horas mostra nomes reais dos audios VHT MUSIC selecionados");
+    var partialBlock = autoBlock with { Codes = "VHT CODIGO_INEXISTENTE MUSIC" };
+    var partialPreparation = catalog.PrepareTestBlock(partialBlock);
+    var partialPreview = PlannedAudioProjection.Create([partialBlock], catalog.Resolve,
+        b => catalog.PrepareTestBlock(b, allowHardStart: true));
+    Check(!partialPreparation.IsReady && partialPreparation.Items.Count == 0 &&
+        partialPreparation.PreviewItems.Count == 3 &&
+        partialPreparation.PreviewItems[0] is not null &&
+        partialPreparation.PreviewItems[1] is null &&
+        partialPreparation.PreviewItems[2] is not null &&
+        partialPreparation.PreviewErrors[1].Contains("não encontrado") &&
+        partialPreview.Select(x => x.Status).SequenceEqual(["RESOLVIDO", "PENDENTE", "RESOLVIDO"]) &&
+        partialPreview[0].Description == partialPreparation.PreviewItems[0]!.Title &&
+        partialPreview[2].Description == partialPreparation.PreviewItems[2]!.Title,
+        "preview destaca codigo pendente sem esconder musicas resolvidas ou enfileirar bloco parcial");
     var mapWithMusic = autoBlock with { Source = "MAPA", Codes = "MUSIC" };
     Check(!catalog.PrepareTestBlock(mapWithMusic).IsReady,
         "MUSIC automatico nunca entra em um bloco MAPA comercial");

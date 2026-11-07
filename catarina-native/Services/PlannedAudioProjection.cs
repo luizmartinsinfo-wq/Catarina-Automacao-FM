@@ -20,11 +20,11 @@ public static class PlannedAudioProjection
         {
             var codes = Regex.Split(block.Codes.Trim(), @"[\s,;|]+")
                 .Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
-            // A read-only selection shows the real song/jingle the slot would
-            // play, not just a placeholder such as VHT or MUSIC.
+            // Keep selected filenames visible for the healthy positions of a
+            // partially invalid block; never imply the whole block is ready.
             var prepared = prepare?.Invoke(block);
-            var selection = prepared is { IsReady: true } && prepared.Items.Count == codes.Length
-                ? prepared.Items : null;
+            var selection = prepared?.PreviewItems.Count == codes.Length
+                ? prepared.PreviewItems : null;
             if (codes.Length == 0)
             {
                 result.Add(new PlannedAudioRow(block.ScheduledAt, block.Start,
@@ -43,10 +43,15 @@ public static class PlannedAudioProjection
                     ? "DINÂMICO" : "CADASTRADO";
                 var colon = info.IndexOf(':');
                 var description = colon >= 0 ? info[(colon + 1)..].Trim() : info;
-                if (selection is not null)
+                if (selection?[i] is { } selected)
                 {
-                    description = selection[i].Title;
-                    status = "SELECIONADO";
+                    description = selected.Title;
+                    status = prepared?.IsReady == true ? "SELECIONADO" : "RESOLVIDO";
+                }
+                else if (prepared is not null && prepared.PreviewErrors.TryGetValue(i, out var error))
+                {
+                    description = error;
+                    status = "PENDENTE";
                 }
                 result.Add(new PlannedAudioRow(block.ScheduledAt, i == 0 ? block.Start : "·",
                     block.Source, i == 0 ? (block.HardStart ? "RÍGIDO" : "NORMAL") : "·",

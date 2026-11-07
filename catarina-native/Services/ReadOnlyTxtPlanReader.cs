@@ -42,6 +42,7 @@ public static class ReadOnlyTxtPlanReader
             var activeWeekday = (int)day.DayOfWeek;
             var sectionWeekday = activeWeekday;
             var anyDay = false;
+            var activeProgram = "";
             var lineNo = 0;
             var dailyTimes = new HashSet<DateTime>();
             foreach (var original in ReadStationLines(source))
@@ -55,6 +56,9 @@ public static class ReadOnlyTxtPlanReader
                     var match = ProgramComment.Match(line[(hash + 1)..]);
                     if (match.Success) program = match.Groups[1].Value.Trim();
                     line = line[..hash].Trim();
+                    // Standalone # PROGRAMA: sets the program for subsequent
+                    // blocks. An inline comment overrides only its own block.
+                    if (line.Length == 0 && program.Length > 0) activeProgram = program;
                 }
                 if (line.Length == 0) continue;
                 var section = NormalizeDayName(line.Trim('[', ']', ' '));
@@ -74,7 +78,8 @@ public static class ReadOnlyTxtPlanReader
                     throw new FormatException($"{Path.GetFileName(source)}, linha {lineNo}: horário repetido {at:HH:mm}.");
                 if (at < from || at >= end) continue;
                 rows.Add(new PlannedTxtBlock(at, at.ToString("HH:mm"),
-                    parts.Groups[5].Value.Trim(), program, Path.GetFileName(source),
+                    parts.Groups[5].Value.Trim(), program.Length > 0 ? program : activeProgram,
+                    Path.GetFileName(source),
                     parts.Groups[1].Value == "!" || parts.Groups[4].Value == "!")
                     { Source = sourceName });
             }

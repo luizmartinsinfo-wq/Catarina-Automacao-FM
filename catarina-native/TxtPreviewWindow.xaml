@@ -46,6 +46,19 @@
                   GridLinesVisibility="None" AlternatingRowBackground="#263342"
                   Background="#1B2733" Foreground="#EAF2F8" HeadersVisibility="Column"
                   SelectionChanged="AudioTimelineGrid_SelectionChanged">
+          <DataGrid.RowStyle>
+            <Style TargetType="DataGridRow">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding Status}" Value="PENDENTE">
+                  <Setter Property="Background" Value="#57353A" />
+                  <Setter Property="Foreground" Value="#FFF0EE" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Status}" Value="RESOLVIDO">
+                  <Setter Property="Background" Value="#4B432E" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </DataGrid.RowStyle>
           <DataGrid.Columns>
             <DataGridTextColumn Header="DATA" Binding="{Binding ScheduledAt, StringFormat=dd/MM}" Width="65" />
             <DataGridTextColumn Header="HORA" Binding="{Binding Time}" Width="65" />
