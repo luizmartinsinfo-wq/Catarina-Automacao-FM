@@ -785,8 +785,9 @@ public partial class MainWindow : Window
             SetStatus("Selecione um código na lista do rascunho.", true);
             return false;
         }
+        var currentBlockKey = ManualBatchPreparationPlanner.Key(block);
         var latest = _mainAllBlocks.FirstOrDefault(x =>
-            ManualBatchPreparationPlanner.Key(x) == ManualBatchPreparationPlanner.Key(block));
+            ManualBatchPreparationPlanner.Key(x) == currentBlockKey);
         if (latest is not null && _timelineDraft.IsStale(latest))
         {
             SetStatus("O TXT mudou enquanto você editava. Descarte este bloco e abra novamente.", true);
