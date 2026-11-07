@@ -9,6 +9,8 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - Biblioteca local de MP3/WAV (pasta selecionada pelo operador).
 - Inserção na grade por dois cliques ou arrastar e soltar; mover e excluir.
 - Ativar/desativar um áudio na fila sem mudar sua posição. O item desativado é ignorado apenas quando chega sua vez e essa escolha é preservada no estado salvo.
+- A fila mostra estimativa de horário e duração por arquivo, calculada em segundo plano com durações MP3/WAV reais e cache local. Áudio ausente e loop não recebem previsão falsa para os seguintes.
+- STOP durante reprodução exige confirmação para reduzir interrupções acidentais na saída AR.
 - Reprodução sequencial por WASAPI, Play, Pausa, Próximo e Stop.
 - Loop individual para itens da grade, com indicação visual e avanço manual por Próximo.
 - Crossfade experimental de 0 a 6 segundos com dois decks WASAPI e volumes independentes por deck.

@@ -196,6 +196,8 @@
                   <DataGridTextColumn Header="ÁUDIO" Binding="{Binding Title}" Width="2*" />
                   <DataGridTextColumn Header="TIPO" Binding="{Binding Kind}" Width="90" />
                   <DataGridTextColumn Header="STATUS" Binding="{Binding EnabledLabel}" Width="105" />
+                  <DataGridTextColumn Header="HORÁRIO EST." Binding="{Binding EstimatedAtLabel}" Width="105" />
+                  <DataGridTextColumn Header="DURAÇÃO" Binding="{Binding DurationLabel}" Width="75" />
                   <DataGridTextColumn Header="REPETIR" Binding="{Binding LoopLabel}" Width="82" />
                   <DataGridTextColumn Header="BLOCO" Binding="{Binding BlockLabel}" Width="110" />
                   <DataGridTextColumn Header="CAMINHO DO ARQUIVO" Binding="{Binding Path}" Width="*" />

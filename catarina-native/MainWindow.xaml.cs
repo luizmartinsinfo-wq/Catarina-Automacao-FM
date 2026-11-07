@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.IO;
 using System.Windows;
@@ -9,6 +10,7 @@ using Catarina.Native.Models;
 using Catarina.Native.Services;
 using Microsoft.Win32;
 using NAudio.CoreAudioApi;
+using NAudio.Wave;
 
 namespace Catarina.Native;
 
@@ -20,6 +22,8 @@ public partial class MainWindow : Window
     private readonly StudioPlaybackEngine _engine = new();
     private readonly ObservableCollection<QueueEntry> _queue = [];
     private readonly ObservableCollection<QueueEntry> _library = [];
+    private readonly ConcurrentDictionary<string, TimeSpan> _durationCache = new(StringComparer.OrdinalIgnoreCase);
+    private int _forecastRevision;
     private readonly List<string> _recentMusic = [];
     private QueueEntry? _lastStarted;
     private readonly List<AudioDeviceOption> _devices = [];
@@ -171,13 +175,49 @@ public partial class MainWindow : Window
         entry.Kind.Equals("music", StringComparison.OrdinalIgnoreCase) ||
         entry.Kind.Equals("música", StringComparison.OrdinalIgnoreCase);
 
-    private void RefreshQueue()
+    private async void RefreshQueue()
     {
+        var revision = System.Threading.Interlocked.Increment(ref _forecastRevision);
         var selected = (QueueGrid.SelectedItem as QueueEntry)?.Id;
         _queue.Clear();
         foreach (var item in _engine.QueueSnapshot()) _queue.Add(item);
         if (selected is not null) QueueGrid.SelectedItem = _queue.FirstOrDefault(q => q.Id == selected);
         UpdateTransport();
+        var items = _queue.ToArray();
+        var remaining = _engine.CurrentRemaining;
+        var looping = _engine.CurrentEntrySnapshot()?.Loop == true;
+        try
+        {
+            var forecast = await Task.Run(() => QueueTimeForecast.Estimate(items,
+                DateTime.Now, remaining, ReadAudioDurationCached, looping));
+            if (revision != _forecastRevision) return;
+            var byId = forecast.ToDictionary(x => x.Id);
+            foreach (var item in _queue)
+            {
+                if (!byId.TryGetValue(item.Id, out var prediction)) continue;
+                item.EstimatedAtLabel = prediction.EstimatedAt;
+                item.DurationLabel = prediction.Duration;
+            }
+            QueueGrid.Items.Refresh();
+        }
+        catch (Exception ex) { StudioEventLog.Write("PREVISAO_TEMPO_INDISPONIVEL", ex.Message); }
+    }
+
+    private TimeSpan? ReadAudioDurationCached(QueueEntry item)
+    {
+        if (string.IsNullOrWhiteSpace(item.Path) || !File.Exists(item.Path)) return null;
+        try
+        {
+            var file = new FileInfo(item.Path);
+            var key = $"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}";
+            if (_durationCache.TryGetValue(key, out var duration)) return duration;
+            using var reader = new AudioFileReader(item.Path);
+            duration = reader.TotalTime;
+            if (duration <= TimeSpan.Zero) return null;
+            _durationCache[key] = duration;
+            return duration;
+        }
+        catch { return null; }
     }
 
     private void UpdateTransport()

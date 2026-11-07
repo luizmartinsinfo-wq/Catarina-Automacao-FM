@@ -251,6 +251,15 @@ public sealed class StudioPlaybackEngine : IDisposable
 
     public bool IsPlaying { get { lock (_sync) return _playing; } }
     public bool IsPaused { get { lock (_sync) return _paused; } }
+    public TimeSpan? CurrentRemaining
+    {
+        get
+        {
+            lock (_sync)
+                return _playing && !_paused && _currentDeck.IsActive
+                    ? TimeSpan.FromSeconds(_currentDeck.RemainingSeconds) : null;
+        }
+    }
     public QueueEntry? CurrentEntrySnapshot()
     {
         lock (_sync) return _playing && _current is not null ? Copy(_current) : null;

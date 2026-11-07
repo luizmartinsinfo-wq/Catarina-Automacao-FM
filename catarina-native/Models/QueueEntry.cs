@@ -11,6 +11,10 @@ public sealed class QueueEntry
     public bool Loop { get; set; }
     public bool Enabled { get; set; } = true;
     public string EnabledLabel => Enabled ? "ATIVO" : "DESATIVADO";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string EstimatedAtLabel { get; set; } = "—";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DurationLabel { get; set; } = "—";
     public string LoopLabel => Loop ? "↻ LOOP" : "";
     public string BlockKey { get; set; } = "";
     public string BlockLabel { get; set; } = "";

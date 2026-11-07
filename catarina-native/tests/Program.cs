@@ -116,6 +116,20 @@ Check(QueueReorder.MoveAfter(order, "B", null, x => x) &&
     order.SequenceEqual(["C", "A", "D", "B"]), "arrastar audio ate final da fila");
 Check(!QueueReorder.MoveAfter(order, "C", "AUSENTE", x => x) &&
     order.SequenceEqual(["C", "A", "D", "B"]), "destino inexistente nao altera fila");
+var forecastNow = new DateTime(2026, 11, 8, 8, 0, 0);
+var forecastQueue = new[] {
+    new QueueEntry { Id = "desabilitado", Enabled = false },
+    new QueueEntry { Id = "primeiro" },
+    new QueueEntry { Id = "segundo" }
+};
+var timing = QueueTimeForecast.Estimate(forecastQueue, forecastNow, TimeSpan.FromSeconds(30),
+    _ => TimeSpan.FromMinutes(3));
+Check(timing[0].EstimatedAt == "IGNORADO" && timing[1].EstimatedAt == "08:00:30" &&
+    timing[2].EstimatedAt == "08:03:30" && timing[1].Duration == "03:00",
+    "previsao de horario ignora desativados e soma tempo restante da musica atual");
+Check(QueueTimeForecast.Estimate(forecastQueue, forecastNow, null,
+    _ => TimeSpan.FromMinutes(1), true)[1].EstimatedAt == "A CONFIRMAR",
+    "loop da musica atual impede previsao de horario enganosa");
 var planDay = new DateTime(2026, 11, 8, 8, 0, 0);
 var gradeBlock = new PlannedTxtBlock(planDay, "08:00", "M001 M002", "Bom Dia 87", "DOMINGO.txt", false);
 var mapBlock = new PlannedTxtBlock(planDay.AddMinutes(15), "08:15", "C001 C002", "", "DOMINGO.txt", true)
