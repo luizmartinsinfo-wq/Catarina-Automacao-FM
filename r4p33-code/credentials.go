@@ -16,7 +16,7 @@ type credentialFile struct {
 }
 
 func credentialProvider(provider string) bool {
-	return provider == "google" || provider == "openai" || provider == "weather"
+	return provider == "google" || provider == "openai" || provider == "elevenlabs" || provider == "weather"
 }
 func (s *Store) readCredentialsLocked() (credentialFile, error) {
 	result := credentialFile{Version: 1, Keys: map[string]string{}}
@@ -119,7 +119,7 @@ func (a *App) credentials(w http.ResponseWriter, r *http.Request) {
 			fail(w, e, 400)
 			return
 		}
-		send(w, map[string]bool{"google": data.Keys["google"] != "", "openai": data.Keys["openai"] != "", "weather": data.Keys["weather"] != ""})
+		send(w, map[string]bool{"google": data.Keys["google"] != "", "openai": data.Keys["openai"] != "", "elevenlabs": data.Keys["elevenlabs"] != "", "weather": data.Keys["weather"] != ""})
 		return
 	}
 	var q struct {
