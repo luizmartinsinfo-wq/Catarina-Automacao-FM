@@ -22,6 +22,10 @@ public sealed class LegacyCatalogReader
         new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, CommercialGroup> _commercialGroups =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, List<CatalogCode>> _folderCodes =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<CatalogCode> _automaticMusic = [];
+    private readonly List<CatalogCode> _automaticVinhetas = [];
 
     public int RegisteredCodes => _codes.Count;
 
@@ -29,7 +33,8 @@ public sealed class LegacyCatalogReader
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "CatarinaAutomacao", "cadastro.json");
 
-    public static LegacyCatalogReader Load(string file, string mapFolder = "")
+    public static LegacyCatalogReader Load(string file, string mapFolder = "",
+        string libraryFolder = "")
     {
         if (!File.Exists(file)) throw new FileNotFoundException("Cadastro não encontrado", file);
         using var json = JsonDocument.Parse(File.ReadAllText(file));
@@ -43,6 +48,7 @@ public sealed class LegacyCatalogReader
         reader.AddEntries(json.RootElement, "smartScripts", "code", "Roteiro inteligente");
         reader.ReadCommercialGroups(json.RootElement);
         reader.DiscoverCommercialAudio(json.RootElement, mapFolder);
+        reader.DiscoverAutomaticAudio(json.RootElement, mapFolder, libraryFolder);
         return reader;
     }
 
@@ -137,12 +143,144 @@ public sealed class LegacyCatalogReader
         }
     }
 
+    private static bool AudioExists(string path) =>
+        Path.IsPathFullyQualified(path) && File.Exists(path) &&
+        (Path.GetExtension(path).Equals(".mp3", StringComparison.OrdinalIgnoreCase) ||
+         Path.GetExtension(path).Equals(".wav", StringComparison.OrdinalIgnoreCase));
+
+    private void AddAutomaticFile(string file, string kind)
+    {
+        if (!AudioExists(file)) return;
+        var pool = kind.Equals("music", StringComparison.OrdinalIgnoreCase)
+            ? _automaticMusic : kind.Equals("jingle", StringComparison.OrdinalIgnoreCase)
+                ? _automaticVinhetas : null;
+        if (pool is null || pool.Any(x => x.Path.Equals(file, StringComparison.OrdinalIgnoreCase))) return;
+        pool.Add(new CatalogCode("", Path.GetFileNameWithoutExtension(file), kind, file, "Acervo de áudio"));
+    }
+
+    private static IEnumerable<string> FolderAudio(string folder, bool recursive)
+    {
+        if (!Directory.Exists(folder)) yield break;
+        // A configured disk or LAN folder may contain many items: cap inspection.
+        IEnumerator<string>? files = null;
+        try
+        {
+            files = Directory.EnumerateFiles(folder, "*", recursive
+                ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly)
+                .Take(10000).GetEnumerator();
+            while (true)
+            {
+                string current;
+                try
+                {
+                    if (!files.MoveNext()) break;
+                    current = files.Current;
+                }
+                catch (IOException) { break; }
+                catch (UnauthorizedAccessException) { break; }
+                yield return current;
+            }
+        }
+        finally { files?.Dispose(); }
+    }
+
+    // The original Go planner resolves VHT and MUSICA through the music/jingle
+    // pools, not through a concrete code. The station also uses MUSIC as an
+    // alias and may have folder codes in audioFolders. Select actual files now.
+    private void DiscoverAutomaticAudio(JsonElement root, string mapFolder, string libraryFolder)
+    {
+        if (root.TryGetProperty("tracks", out var tracks) && tracks.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var track in tracks.EnumerateArray())
+            {
+                if (track.ValueKind != JsonValueKind.Object) continue;
+                AddAutomaticFile(GetText(track, "path"), GetText(track, "kind"));
+            }
+        }
+        if (root.TryGetProperty("audioFolders", out var folders) &&
+            folders.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var folder in folders.EnumerateArray())
+            {
+                if (folder.ValueKind != JsonValueKind.Object) continue;
+                var code = GetText(folder, "code").Trim().ToUpperInvariant();
+                var path = GetText(folder, "path");
+                var kind = GetText(folder, "kind");
+                if (!Path.IsPathFullyQualified(path) || !Directory.Exists(path)) continue;
+                var members = new List<CatalogCode>();
+                foreach (var file in FolderAudio(path, GetBoolean(folder, "recursive")))
+                {
+                    if (!AudioExists(file)) continue;
+                    AddAutomaticFile(file, kind);
+                    members.Add(new CatalogCode(code, Path.GetFileNameWithoutExtension(file), kind,
+                        file, "Pasta sorteável"));
+                }
+                if (code.Length > 0)
+                {
+                    if (!_folderCodes.TryGetValue(code, out var found)) _folderCodes[code] = found = [];
+                    found.AddRange(members);
+                }
+            }
+        }
+        var mediaRoots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(mapFolder) && Directory.Exists(mapFolder))
+        {
+            var parent = Path.GetDirectoryName(Path.GetFullPath(mapFolder));
+            if (parent is not null) mediaRoots.Add(parent);
+        }
+        if (root.TryGetProperty("settings", out var settings) &&
+            settings.ValueKind == JsonValueKind.Object)
+        {
+            var mediaRoot = GetText(settings, "mediaRoot");
+            if (Directory.Exists(mediaRoot)) mediaRoots.Add(mediaRoot);
+        }
+        if (Directory.Exists(libraryFolder))
+        {
+            // The selected acervo is explicitly a music library in the studio.
+            foreach (var file in FolderAudio(libraryFolder, false)) AddAutomaticFile(file, "music");
+            var parent = Path.GetDirectoryName(Path.GetFullPath(libraryFolder));
+            if (parent is not null) mediaRoots.Add(parent);
+        }
+        foreach (var mediaRoot in mediaRoots)
+        {
+            foreach (var folderName in new[] { "MUSICAS", "MÚSICAS" })
+                foreach (var file in FolderAudio(Path.Combine(mediaRoot, folderName), true))
+                    AddAutomaticFile(file, "music");
+            foreach (var folderName in new[] {
+                "VINHETAS", "VINHETAS_CANTADAS", "VINHETAS_FALADAS",
+                "VINHETAS_INSTITUCIONAIS", "Vinhetas Cantadas" })
+                foreach (var file in FolderAudio(Path.Combine(mediaRoot, folderName), true))
+                    AddAutomaticFile(file, "jingle");
+        }
+    }
+
     private static bool GetBoolean(JsonElement item, string key) =>
         item.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.True;
 
     private static string GetText(JsonElement item, string key) =>
         item.TryGetProperty(key, out var element) && element.ValueKind == JsonValueKind.String
             ? element.GetString() ?? "" : "";
+
+    private static string AutomaticAliasKind(string code) => code switch
+    {
+        "MUSIC" or "MUSICA" or "@MUSICA" => "music",
+        "VHT" or "VINHETA" or "@VINHETA" => "jingle",
+        _ => ""
+    };
+
+    private IReadOnlyList<CatalogCode>? AutomaticCandidates(string code)
+    {
+        if (_codes.TryGetValue(code, out var concrete) && concrete.Any(x =>
+            (x.Source is "Áudio" or "Código anterior") && AudioExists(x.Path)))
+            return null; // Explicit code always takes priority over a shorthand.
+        if (_folderCodes.TryGetValue(code, out var files)) return files;
+        return AutomaticAliasKind(code) switch
+        {
+            "music" => _automaticMusic,
+            "jingle" => _automaticVinhetas,
+            _ => null
+        };
+    }
 
     public CodePreview Resolve(string rawCodes)
     {
@@ -158,6 +296,20 @@ public sealed class LegacyCatalogReader
             {
                 found++;
                 lines.Add($"{code}: grupo comercial {group.Name} ({group.Items.Count} versão(ões); validade por data)");
+            }
+            else if (AutomaticCandidates(code) is { } autoFiles)
+            {
+                if (autoFiles.Count == 0)
+                {
+                    missing++;
+                    lines.Add($"{code}: pasta ou categoria sem arquivos MP3/WAV disponíveis");
+                }
+                else
+                {
+                    found++;
+                    lines.Add($"{code}: seleção automática de {autoFiles.Count} áudio(s) disponíveis; " +
+                        "arquivo definido por bloco e horário");
+                }
             }
             else if (_codes.TryGetValue(code, out var candidates))
             {
@@ -195,9 +347,12 @@ public sealed class LegacyCatalogReader
         var label = $"{block.Source} {block.Start}";
         var entries = new List<QueueEntry>();
         var problems = new List<string>();
+        var usedInBlock = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var tokenPosition = 0;
         foreach (var code in Regex.Split(block.Codes, @"[\s,;|]+")
                      .Where(x => x.Length > 0).Select(x => x.Trim().ToUpperInvariant()))
         {
+            var position = tokenPosition++;
             if (code.StartsWith("@TTS_", StringComparison.OrdinalIgnoreCase))
             {
                 if (generatedTts is null || !generatedTts.TryGetValue(code, out var file) || !File.Exists(file))
@@ -222,6 +377,28 @@ public sealed class LegacyCatalogReader
                         Kind = "clock", ClockFolder = clockFolder,
                         BlockKey = key, BlockLabel = label
                     });
+                continue;
+            }
+            if (AutomaticCandidates(code) is { } automatic)
+            {
+                var selected = StableCatalogPicker.Choose(automatic, block, position, usedInBlock);
+                if (selected is null || !AudioExists(selected.Path))
+                {
+                    problems.Add($"{code}: nenhuma música/vinheta MP3/WAV disponível na pasta cadastrada.");
+                    continue;
+                }
+                if (block.Source == "MAPA" && selected.Kind.Equals("music", StringComparison.OrdinalIgnoreCase))
+                {
+                    problems.Add($"{code}: música não pode entrar no MAPA comercial.");
+                    continue;
+                }
+                if (block.Source == "GRADE" && selected.Kind.Equals("commercial", StringComparison.OrdinalIgnoreCase))
+                {
+                    problems.Add($"{code}: comercial não pode entrar na GRADE musical.");
+                    continue;
+                }
+                entries.Add(new QueueEntry { Code = code, Title = selected.Title,
+                    Kind = selected.Kind, Path = selected.Path, BlockKey = key, BlockLabel = label });
                 continue;
             }
             if (IsDynamicCode(code))

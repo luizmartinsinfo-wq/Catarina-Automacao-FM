@@ -8,6 +8,7 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.
 - Biblioteca local de MP3/WAV (pasta selecionada pelo operador).
 - Inserção na grade por dois cliques ou arrastar e soltar; mover e excluir.
+- Atualização incremental das linhas da fila: arrastar, ativar/desativar e passar de música não recria toda a grade visual, preservando seleção e posição de rolagem.
 - Ativar/desativar um áudio na fila sem mudar sua posição. O item desativado é ignorado apenas quando chega sua vez e essa escolha é preservada no estado salvo.
 - A fila mostra estimativa de horário e duração por arquivo, calculada em segundo plano com durações MP3/WAV reais e cache local. Áudio ausente e loop não recebem previsão falsa para os seguintes.
 - STOP durante reprodução exige confirmação para reduzir interrupções acidentais na saída AR.
@@ -22,6 +23,9 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - Consulta combinada GRADE/MAPA 24 horas e resolução de códigos pelo cadastro.json original, sem reproduzir automaticamente.
 - Editor de rascunho dos códigos de cada bloco, com exportação TXT independente por data e GRADE/MAPA, sem alterar a programação no AR.
 - Resolução de `Cxxx` no MAPA: lê os grupos comerciais do cadastro com validade por campanha e versão, seleciona MP3/WAV de forma estável por horário e localiza arquivos `C000_...mp3` nas pastas COMERCIAIS, SPOTS e JINGLES associadas ao MAPA ou à raiz de mídia cadastrada. Leitura estritamente passiva.
+- Atalhos `VHT`/`VINHETA` e `MUSIC`/`MUSICA` deixam de ser códigos pendentes: o leitor escolhe arquivos MP3/WAV reais e compatíveis no cadastro e nas pastas de vinhetas/músicas da rádio. Códigos próprios de pastas sorteáveis (ex.: `P007`) também funcionam. A escolha é determinística por bloco, horário e posição; dentro do mesmo bloco, evita repetir um arquivo enquanto houver alternativas.
+- A aba **ÁUDIOS · 24 HORAS** exibe o nome do arquivo realmente selecionado quando todos os códigos daquele bloco puderem ser resolvidos, sem gerar TTS, mover arquivos ou modificar os TXT originais.
+- Cadastro e pastas de áudio são consultados por um snapshot somente leitura com cache de até 45 segundos e invalidação ao trocar cadastro/MAPA/acervo. O agendador prepara o snapshot em segundo plano para reduzir travamentos quando o relógio chega a um bloco rígido.
 - Preparação manual de blocos TXT com códigos de arquivo únicos, somente após confirmação; bloqueia comandos dinâmicos,
   versões não comerciais ambíguas, arquivos ausentes e horários rígidos não autorizados.
 - Pré-escuta separada, com dispositivo e volume próprios.
@@ -65,6 +69,7 @@ não substitui ou instala automaticamente nenhum programa.
 - **Blocos normais não aguardam seu horário nominal no mecanismo atual**: a simulação considera sequência contínua. O horário com `!` é um limite rígido e pode impor corte ou lacuna. A simulação não inclui crossfade, comandos dinâmicos não resolvidos ou intervenção manual.
 - Após arquivo ausente, a estimativa é sinalizada como incerta até um novo horário rígido servir de referência. Não se inventa duração para arquivo que não pode ser aberto.
 - O workflow Windows executa automaticamente verificações determinísticas de meia-noite, corte, lacuna, adianto, atraso e duração desconhecida antes de publicar o EXE.
+- O ramo `catarina-native-tts-pending` possui uma ação separada para executar testes .NET em Linux, **sem publicar ou compilar um EXE Windows**. Gerar um novo executável permanece uma etapa separada que exige autorização do operador.
 
 - **Continuar se a fila ficar vazia** é um terceiro controle separado, desligado por padrão. Exige confirmação e só arma após o operador apertar PLAY com sucesso. STOP desarma. Retoma apenas quando o alimentador TXT está habilitado e há um bloco TXT preparado na fila.
 - A retomada depende do ciclo de leitura TXT (12 s), portanto **não é gapless**: não use no ar. Um bloco rígido continua sendo tratado pelo relógio separado.
@@ -104,6 +109,7 @@ não substitui ou instala automaticamente nenhum programa.
 - Se faltar o arquivo exato `HHmm`, o comando gera aviso e é ignorado; não reproduz uma hora errada.
 
 - O alimentador TXT é opcional e acrescenta somente blocos com todos os arquivos resolvidos; limita a preparação a 12 itens na fila e 2 blocos por leitura.
+- Um bloco automático pendente, um comando TTS temporariamente indisponível ou um horário rígido não impede o alimentador de verificar os blocos normais posteriores. O bloco incompleto permanece fora da fila, é registrado no diagnóstico e pode ser tentado novamente quando os arquivos forem corrigidos.
 - Antes de solicitar TTS à API, o alimentador valida os códigos estáticos (música, comercial e grupo com validade), confere a capacidade da fila e bloqueia o bloco incompleto sem gastar uma nova geração de voz.
 - O relógio de horários rígidos (`!HH:MM`) possui um segundo controle opcional, desligado inicialmente, com verificação por segundo e atualização da lista TXT a cada 20 segundos.
 - Horários rígidos executam somente blocos integralmente resolvidos, em até 8 segundos do horário indicado; atrasos maiores são sinalizados e não disparados. A entrada força uma transição direta no protótipo.

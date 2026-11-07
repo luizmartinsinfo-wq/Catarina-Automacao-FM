@@ -2,6 +2,7 @@ using Catarina.Native.Services;
 using Catarina.Native.Models;
 using System.Net;
 using System.Text.Json;
+using System.Collections.ObjectModel;
 
 static void Check(bool condition, string message)
 {
@@ -118,6 +119,28 @@ Check(QueueReorder.MoveAfter(order, "B", null, x => x) &&
     order.SequenceEqual(["C", "A", "D", "B"]), "arrastar audio ate final da fila");
 Check(!QueueReorder.MoveAfter(order, "C", "AUSENTE", x => x) &&
     order.SequenceEqual(["C", "A", "D", "B"]), "destino inexistente nao altera fila");
+var visualQueue = new ObservableCollection<QueueEntry> {
+    new() { Id = "one", Title = "Primeira" },
+    new() { Id = "two", Title = "Segunda" }
+};
+var originalSecond = visualQueue[1];
+var changedVisualProperties = new List<string>();
+originalSecond.PropertyChanged += (_, e) => changedVisualProperties.Add(e.PropertyName ?? "");
+QueueViewSynchronizer.Apply(visualQueue, [
+    new QueueEntry { Id = "two", Title = "Segunda atualizada", Enabled = false },
+    new QueueEntry { Id = "three", Title = "Terceira" },
+    new QueueEntry { Id = "one", Title = "Primeira" }
+]);
+Check(visualQueue.Count == 3 && ReferenceEquals(visualQueue[0], originalSecond) &&
+    visualQueue[0].Title == "Segunda atualizada" && !visualQueue[0].Enabled &&
+    visualQueue[1].Id == "three" && visualQueue[2].Id == "one",
+    "atualizacao da fila preserva objetos da grade e evita salto de rolagem");
+Check(changedVisualProperties.Contains(nameof(QueueEntry.EnabledLabel)) &&
+    changedVisualProperties.Contains(nameof(QueueEntry.Title)),
+    "status e titulo atualizam por notificacao sem recriar a tabela WPF");
+QueueViewSynchronizer.Apply(visualQueue, [new QueueEntry { Id = "two" }]);
+Check(visualQueue.Count == 1 && ReferenceEquals(visualQueue[0], originalSecond),
+    "retirada de itens nao recria a linha que permanece selecionada");
 var forecastNow = new DateTime(2026, 11, 8, 8, 0, 0);
 var forecastQueue = new[] {
     new QueueEntry { Id = "desabilitado", Enabled = false },
@@ -177,8 +200,12 @@ try
     Directory.CreateDirectory(testRoot);
     var mapDir = Path.Combine(testRoot, "MAPA");
     var commercialsDir = Path.Combine(testRoot, "COMERCIAIS");
+    var musicDir = Path.Combine(testRoot, "MUSICAS");
+    var vinhetaDir = Path.Combine(testRoot, "VINHETAS_CANTADAS");
     Directory.CreateDirectory(mapDir);
     Directory.CreateDirectory(commercialsDir);
+    Directory.CreateDirectory(musicDir);
+    Directory.CreateDirectory(vinhetaDir);
     var gradeDir = Path.Combine(testRoot, "GRADE");
     Directory.CreateDirectory(gradeDir);
     var tuesday = new DateTime(2026, 11, 10, 7, 0, 0);
@@ -204,13 +231,21 @@ try
     var ad1 = Path.Combine(commercialsDir, "spot_um.mp3");
     var ad2 = Path.Combine(commercialsDir, "spot_dois.mp3");
     foreach (var f in new[] { fallbackAd, ad1, ad2 }) File.WriteAllBytes(f, [1, 2, 3, 4]);
+    foreach (var f in new[] { "MUSICA_A.mp3", "MUSICA_B.mp3", "MUSICA_C.mp3" })
+        File.WriteAllBytes(Path.Combine(musicDir, f), [1, 2, 3, 4]);
+    foreach (var f in new[] { "VINHETA_1.mp3", "VINHETA_2.mp3", "VINHETA_3.mp3" })
+        File.WriteAllBytes(Path.Combine(vinhetaDir, f), [1, 2, 3, 4]);
     var codeFile = Path.Combine(testRoot, "cadastro.json");
     var jsonPath1 = JsonSerializer.Serialize(ad1);
     var jsonPath2 = JsonSerializer.Serialize(ad2);
+    var jsonVinhetaFolder = JsonSerializer.Serialize(vinhetaDir);
     File.WriteAllText(codeFile, $$"""
     {"tracks":[
        {"id":"track1","code":"C901","title":"Versão 1","kind":"commercial","path":{{jsonPath1}}},
        {"id":"track2","code":"C902","title":"Versão 2","kind":"commercial","path":{{jsonPath2}}}
+    ],"audioFolders":[
+       {"id":"pasta7","code":"P007","name":"Vinhetas cantadas","kind":"jingle",
+        "path":{{jsonVinhetaFolder}},"recursive":false}
     ],"commercialGroups":[
        {"id":"grupo123","code":"C123","name":"Cliente exemplo","enabled":true,
         "from":"2026-11-01","until":"2026-11-30",
@@ -218,7 +253,40 @@ try
                  {"id":"dois","trackId":"track2","enabled":true,"from":"2026-11-09"}]}
     ]}
     """);
-    var catalog = LegacyCatalogReader.Load(codeFile, mapDir);
+    var catalog = LegacyCatalogReader.Load(codeFile, mapDir, musicDir);
+    var catalogCache = new CatalogSnapshotCache();
+    var cachedCatalog = catalogCache.Get(codeFile, mapDir, musicDir, tuesday);
+    Check(ReferenceEquals(cachedCatalog, catalogCache.Get(codeFile, mapDir, musicDir,
+        tuesday.AddSeconds(12))), "releitura TXT de 12s reaproveita catalogo pesado");
+    Check(!ReferenceEquals(cachedCatalog, catalogCache.Get(codeFile, mapDir, musicDir,
+        tuesday.AddSeconds(46))), "catalogo atualiza apos validade do cache");
+    catalogCache.Invalidate();
+    Check(!ReferenceEquals(cachedCatalog, catalogCache.Get(codeFile, mapDir, musicDir,
+        tuesday.AddSeconds(12))), "operador pode forcar nova leitura do cadastro");
+    var autoBlock = gradeBlock with { Codes = "VHT MUSIC VHT MUSIC VHT MUSIC" };
+    var autoReady = catalog.PrepareTestBlock(autoBlock);
+    Check(autoReady.IsReady && autoReady.Items.Count == 6 &&
+        autoReady.Items.Where(x => x.Code == "VHT").All(x => x.Kind == "jingle") &&
+        autoReady.Items.Where(x => x.Code == "MUSIC").All(x => x.Kind == "music") &&
+        autoReady.Items.Where(x => x.Code == "VHT").Select(x => x.Path).Distinct().Count() == 3 &&
+        autoReady.Items.Where(x => x.Code == "MUSIC").Select(x => x.Path).Distinct().Count() == 3,
+        "atalhos VHT MUSIC geram vinhetas e musicas reais, sem repeticoes no bloco");
+    Check(catalog.Resolve(autoBlock.Codes).Missing == 0 &&
+        autoReady.Items.Select(x => x.Path).SequenceEqual(
+            catalog.PrepareTestBlock(autoBlock).Items.Select(x => x.Path)),
+        "preview deixa de acusar VHT MUSIC como ausentes e escolha nao muda ao reabrir");
+    var autoPreview = PlannedAudioProjection.Create([autoBlock], catalog.Resolve,
+        b => catalog.PrepareTestBlock(b, allowHardStart: true));
+    Check(autoPreview.Count == 6 && autoPreview.All(x => x.Status == "SELECIONADO") &&
+        autoPreview.All(x => !x.Description.Contains("seleção automática", StringComparison.OrdinalIgnoreCase)),
+        "timeline de 24 horas mostra nomes reais dos audios VHT MUSIC selecionados");
+    var mapWithMusic = autoBlock with { Source = "MAPA", Codes = "MUSIC" };
+    Check(!catalog.PrepareTestBlock(mapWithMusic).IsReady,
+        "MUSIC automatico nunca entra em um bloco MAPA comercial");
+    Check(catalog.PrepareTestBlock(autoBlock with { Codes = "P007 P007" }).Items.Count == 2 &&
+        catalog.PrepareTestBlock(autoBlock with { Codes = "P007 P007" }).Items
+            .Select(x => x.Path).Distinct().Count() == 2,
+        "codigos de pasta Pxxx escolhem vinhetas sem repetir no mesmo bloco");
     var fallbackBlock = new PlannedTxtBlock(planDay, "08:00", "C000", "", "DOMINGO.txt", false)
         { Source = "MAPA" };
     Check(catalog.PrepareTestBlock(fallbackBlock).Items.Single().Path == fallbackAd,

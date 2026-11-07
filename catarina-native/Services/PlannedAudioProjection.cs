@@ -11,7 +11,8 @@ public sealed record PlannedAudioRow(DateTime ScheduledAt, string Time, string O
 public static class PlannedAudioProjection
 {
     public static IReadOnlyList<PlannedAudioRow> Create(IEnumerable<PlannedTxtBlock> blocks,
-        Func<string, CodePreview>? resolve = null)
+        Func<string, CodePreview>? resolve = null,
+        Func<PlannedTxtBlock, BlockPreparation>? prepare = null)
     {
         var result = new List<PlannedAudioRow>();
         foreach (var block in blocks.OrderBy(x => x.ScheduledAt)
@@ -19,6 +20,11 @@ public static class PlannedAudioProjection
         {
             var codes = Regex.Split(block.Codes.Trim(), @"[\s,;|]+")
                 .Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
+            // A read-only selection shows the real song/jingle the slot would
+            // play, not just a placeholder such as VHT or MUSIC.
+            var prepared = prepare?.Invoke(block);
+            var selection = prepared is { IsReady: true } && prepared.Items.Count == codes.Length
+                ? prepared.Items : null;
             if (codes.Length == 0)
             {
                 result.Add(new PlannedAudioRow(block.ScheduledAt, block.Start,
@@ -37,6 +43,11 @@ public static class PlannedAudioProjection
                     ? "DINÂMICO" : "CADASTRADO";
                 var colon = info.IndexOf(':');
                 var description = colon >= 0 ? info[(colon + 1)..].Trim() : info;
+                if (selection is not null)
+                {
+                    description = selection[i].Title;
+                    status = "SELECIONADO";
+                }
                 result.Add(new PlannedAudioRow(block.ScheduledAt, i == 0 ? block.Start : "·",
                     block.Source, i == 0 ? (block.HardStart ? "RÍGIDO" : "NORMAL") : "·",
                     code, description, status, i + 1, block));

@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<QueueEntry> _queue = [];
     private readonly ObservableCollection<QueueEntry> _library = [];
     private readonly ConcurrentDictionary<string, TimeSpan> _durationCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly CatalogSnapshotCache _catalogCache = new();
     private int _forecastRevision;
     private readonly List<string> _recentMusic = [];
     private QueueEntry? _lastStarted;
@@ -47,6 +48,7 @@ public partial class MainWindow : Window
     private bool _autoContinueArmed;
     private readonly TtsPrewarmTracker _ttsPrewarmAttempts = new();
     private readonly TtsRetryCooldown _ttsRetryCooldown = new();
+    private readonly Dictionary<string, DateTime> _pendingWarningsLogged = new(StringComparer.OrdinalIgnoreCase);
     private bool _ttsPrewarming;
     private DateTime _lastClockRefresh = DateTime.MinValue;
 
@@ -189,9 +191,9 @@ public partial class MainWindow : Window
     {
         var revision = System.Threading.Interlocked.Increment(ref _forecastRevision);
         var selected = (QueueGrid.SelectedItem as QueueEntry)?.Id;
-        _queue.Clear();
-        foreach (var item in _engine.QueueSnapshot()) _queue.Add(item);
-        if (selected is not null) QueueGrid.SelectedItem = _queue.FirstOrDefault(q => q.Id == selected);
+        QueueViewSynchronizer.Apply(_queue, _engine.QueueSnapshot());
+        if (selected is not null && (QueueGrid.SelectedItem as QueueEntry)?.Id != selected)
+            QueueGrid.SelectedItem = _queue.FirstOrDefault(q => q.Id == selected);
         UpdateTransport();
         var items = _queue.ToArray();
         var remaining = _engine.CurrentRemaining;
@@ -208,7 +210,6 @@ public partial class MainWindow : Window
                 item.EstimatedAtLabel = prediction.EstimatedAt;
                 item.DurationLabel = prediction.Duration;
             }
-            QueueGrid.Items.Refresh();
         }
         catch (Exception ex) { StudioEventLog.Write("PREVISAO_TEMPO_INDISPONIVEL", ex.Message); }
     }
@@ -255,6 +256,8 @@ public partial class MainWindow : Window
     private async Task LoadLibraryAsync(string folder)
     {
         if (!Directory.Exists(folder)) return;
+        if (!string.Equals(_libraryFolder, folder, StringComparison.OrdinalIgnoreCase))
+            _catalogCache.Invalidate();
         _libraryFolder = folder;
         LibraryFolderText.Text = folder;
         SetStatus("Carregando biblioteca…");
@@ -310,6 +313,7 @@ public partial class MainWindow : Window
         };
         if (dialog.ShowDialog(this) != true) return;
         _txtMapFolder = dialog.FolderName;
+        _catalogCache.Invalidate();
         TxtMapFolderText.Text = _txtMapFolder;
         SetStatus("Pasta MAPA TXT selecionada para consulta, sem editar comerciais.");
     }
@@ -370,6 +374,7 @@ public partial class MainWindow : Window
         };
         if (dialog.ShowDialog(this) != true) return;
         _catalogFile = dialog.FileName;
+        _catalogCache.Invalidate();
         CatalogFileText.Text = _catalogFile;
         SetStatus("Cadastro selecionado em modo de consulta. Não será alterado.");
     }
@@ -387,6 +392,7 @@ public partial class MainWindow : Window
             var gradeFolder = _txtGradeFolder;
             var mapFolder = _txtMapFolder;
             var catalogFile = _catalogFile;
+            var musicLibrary = _libraryFolder;
             var now = DateTime.Now;
             var preview = await Task.Run(() =>
             {
@@ -397,7 +403,7 @@ public partial class MainWindow : Window
                     rows.AddRange(ReadOnlyTxtPlanReader.Read24Hours(mapFolder, now, "MAPA"));
 
                 LegacyCatalogReader? catalog = File.Exists(catalogFile)
-                    ? LegacyCatalogReader.Load(catalogFile, mapFolder) : null;
+                    ? _catalogCache.Get(catalogFile, mapFolder, musicLibrary) : null;
                 var resolved = rows.Select(block =>
                 {
                     if (catalog is null) return block;
@@ -422,7 +428,7 @@ public partial class MainWindow : Window
     private void DiagnosticsButton_Click(object sender, RoutedEventArgs e)
     {
         new ScheduleDiagnosticsWindow(_txtGradeFolder, _txtMapFolder,
-            _catalogFile, _hourBankFolder) { Owner = this }.Show();
+            _catalogFile, _hourBankFolder, _libraryFolder) { Owner = this }.Show();
         StudioEventLog.Write("DIAGNOSTICO_24H_ABERTO");
     }
 
@@ -438,7 +444,7 @@ public partial class MainWindow : Window
         {
             if (!File.Exists(_catalogFile))
                 throw new FileNotFoundException("Vincule primeiro o cadastro.json da automação.");
-            var catalog = LegacyCatalogReader.Load(_catalogFile, _txtMapFolder);
+            var catalog = _catalogCache.Get(_catalogFile, _txtMapFolder, _libraryFolder);
             var generated = await TtsCommandStore.PrepareCodesAsync(block.Codes,
                 AutomaticTtsCheckbox.IsChecked == true, block);
             var prepared = catalog.PrepareTestBlock(block, clockFolder: _hourBankFolder,
@@ -779,6 +785,8 @@ public partial class MainWindow : Window
             {
                 var grade = _txtGradeFolder;
                 var map = _txtMapFolder;
+                var catalog = _catalogFile;
+                var musicLibrary = _libraryFolder;
                 var snapshot = await Task.Run(() =>
                 {
                     var result = new List<PlannedTxtBlock>();
@@ -786,6 +794,13 @@ public partial class MainWindow : Window
                         result.AddRange(ReadOnlyTxtPlanReader.Read24Hours(grade, DateTime.Now.AddMinutes(-1), "GRADE"));
                     if (Directory.Exists(map))
                         result.AddRange(ReadOnlyTxtPlanReader.Read24Hours(map, DateTime.Now.AddMinutes(-1), "MAPA"));
+                    // Preload catalogue off the WPF thread, ahead of a hard
+                    // deadline: file/folder enumeration never belongs in PLAY.
+                    if (File.Exists(catalog))
+                    {
+                        try { _catalogCache.Get(catalog, map, musicLibrary); }
+                        catch (Exception ex) { StudioEventLog.Write("CATALOGO_NAO_CARREGADO", ex.Message); }
+                    }
                     return result.Where(x => x.HardStart).OrderBy(x => x.ScheduledAt)
                         .ThenBy(x => x.Source == "MAPA" ? 0 : 1).ToArray();
                 });
@@ -854,7 +869,7 @@ public partial class MainWindow : Window
                 // At the exact clock boundary only cached TTS is accepted.
                 // Network generation on a hard deadline could delay commercials.
                 var generated = await TtsCommandStore.PrepareCodesAsync(block.Codes, false, block);
-                var prepared = LegacyCatalogReader.Load(_catalogFile, _txtMapFolder)
+                var prepared = _catalogCache.Get(_catalogFile, _txtMapFolder, _libraryFolder)
                     .PrepareTestBlock(block, allowHardStart: true, clockFolder: _hourBankFolder,
                         generatedTts: generated);
                 if (!prepared.IsReady)
@@ -906,6 +921,7 @@ public partial class MainWindow : Window
             var gradeFolder = _txtGradeFolder;
             var mapFolder = _txtMapFolder;
             var catalogFile = _catalogFile;
+            var musicLibrary = _libraryFolder;
             var hourBankFolder = _hourBankFolder;
             var rows = await Task.Run(() =>
             {
@@ -914,13 +930,27 @@ public partial class MainWindow : Window
                     blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(gradeFolder, from, "GRADE"));
                 if (Directory.Exists(mapFolder))
                     blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(mapFolder, from, "MAPA"));
-                var catalog = LegacyCatalogReader.Load(catalogFile, mapFolder);
+                var catalog = _catalogCache.Get(catalogFile, mapFolder, musicLibrary);
                 return (Blocks: blocks.OrderBy(x => x.ScheduledAt)
                     .ThenBy(x => x.Source == "MAPA" ? 0 : 1).ToArray(), Catalog: catalog);
             });
             var inserted = 0;
             var total = queue.Count;
             var barrier = "Sem blocos novos nas próximas 4 horas.";
+            var skipped = 0;
+            var firstSkippedReason = "";
+            void Skip(string reason)
+            {
+                skipped++;
+                if (firstSkippedReason.Length == 0) firstSkippedReason = reason;
+                var at = DateTime.UtcNow;
+                if (!_pendingWarningsLogged.TryGetValue(reason, out var previous) ||
+                    at - previous >= TimeSpan.FromMinutes(5))
+                {
+                    _pendingWarningsLogged[reason] = at;
+                    StudioEventLog.Write("BLOCO_TXT_PENDENTE", reason);
+                }
+            }
             foreach (var block in rows.Blocks)
             {
                 if (!manual && AutoTxtCheckbox.IsChecked != true)
@@ -933,24 +963,30 @@ public partial class MainWindow : Window
                 if (_preparedKeys.Contains(key) || queue.Any(q => q.BlockKey == key)) continue;
                 if (!manual && !_ttsRetryCooldown.CanTry(key, DateTime.Now))
                 {
-                    barrier = $"TTS do bloco {block.Start}: aguardando nova tentativa controlada.";
-                    break;
+                    Skip($"{block.Source} {block.Start}: TTS aguardando nova tentativa controlada.");
+                    continue;
                 }
                 if (block.HardStart)
                 {
-                    barrier = $"Parado em {block.Source} {block.Start}: horário rígido requer agendador.";
+                    // Clock-bound blocks belong to the separate one-second
+                    // scheduler; they must not starve all later soft blocks.
+                    continue;
+                }
+                if (inserted >= 2 || total >= 12)
+                {
+                    barrier = "Limite da fila atingido: 2 blocos ou 12 itens.";
                     break;
                 }
                 if (!BlockPreparationCapacity.CanRequest(total, inserted, block.Codes))
                 {
-                    barrier = "Limite da fila atingido antes de gerar TTS: 2 blocos ou 12 itens.";
-                    break;
+                    Skip($"{block.Source} {block.Start}: bloco maior que o espaço disponível na fila.");
+                    continue;
                 }
                 var staticError = rows.Catalog.StaticCodesError(block, hourBankFolder);
                 if (!string.IsNullOrWhiteSpace(staticError))
                 {
-                    barrier = $"Parado em {block.Source} {block.Start}: {staticError}";
-                    break;
+                    Skip($"{block.Source} {block.Start}: {staticError}");
+                    continue;
                 }
                 BlockPreparation prepared;
                 try
@@ -965,24 +1001,24 @@ public partial class MainWindow : Window
                     var retryIn = AutomaticTtsCheckbox.IsChecked == true &&
                         block.Codes.Contains("@TTS_", StringComparison.OrdinalIgnoreCase)
                         ? _ttsRetryCooldown.Failed(key, DateTime.Now) : TimeSpan.Zero;
-                    barrier = $"Parado em {block.Source} {block.Start}: {ex.Message}" +
-                        (retryIn > TimeSpan.Zero ? $" Nova tentativa em {retryIn.TotalSeconds:0}s." : "");
-                    break;
+                    Skip($"{block.Source} {block.Start}: {ex.Message}" +
+                        (retryIn > TimeSpan.Zero ? $" Nova tentativa em {retryIn.TotalSeconds:0}s." : ""));
+                    continue;
                 }
                 if (!prepared.IsReady)
                 {
-                    barrier = $"Parado em {block.Source} {block.Start}: {prepared.Error}";
-                    break;
+                    Skip($"{block.Source} {block.Start}: {prepared.Error}");
+                    continue;
                 }
                 if (inserted >= 2 || total + prepared.Items.Count > 12)
                 {
-                    barrier = "Limite de preparação atingido: 2 blocos ou 12 itens.";
-                    break;
+                    Skip($"{block.Source} {block.Start}: quantidade de áudios excede a capacidade.");
+                    continue;
                 }
                 if (!_engine.TryAppendTestBlock(prepared.Items, key, allowWhilePlaying: true))
                 {
-                    barrier = $"Bloco {block.Start} já presente ou não disponível.";
-                    break;
+                    Skip($"Bloco {block.Source} {block.Start} já presente ou não disponível.");
+                    continue;
                 }
                 inserted++;
                 _ttsRetryCooldown.Succeeded(key);
@@ -990,7 +1026,12 @@ public partial class MainWindow : Window
                 _preparedKeys.Add(key);
                 SaveSession();
             }
-            AutoTxtStatus.Text = $"{inserted} bloco(s) preparado(s). {barrier} Não inicia o PLAY.";
+            if (_pendingWarningsLogged.Count > 500)
+                foreach (var old in _pendingWarningsLogged.OrderBy(x => x.Value)
+                             .Take(_pendingWarningsLogged.Count - 400).Select(x => x.Key).ToArray())
+                    _pendingWarningsLogged.Remove(old);
+            AutoTxtStatus.Text = $"{inserted} bloco(s) preparado(s) · {skipped} pendente(s). " +
+                (firstSkippedReason.Length > 0 ? firstSkippedReason : barrier) + " Não inicia o PLAY.";
         }
         catch (Exception ex)
         {

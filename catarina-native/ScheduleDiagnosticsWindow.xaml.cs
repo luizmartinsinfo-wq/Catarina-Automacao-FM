@@ -13,7 +13,7 @@ public sealed record DiagnosticRow(string When, string Source, string StartType,
 
 public partial class ScheduleDiagnosticsWindow : Window
 {
-    private readonly string _gradeFolder, _mapFolder, _catalogFile, _hourBankFolder;
+    private readonly string _gradeFolder, _mapFolder, _catalogFile, _hourBankFolder, _musicLibrary;
     private IReadOnlyList<DiagnosticRow> _rows = [];
     private bool _busy;
 
@@ -38,13 +38,14 @@ public partial class ScheduleDiagnosticsWindow : Window
     }
 
     public ScheduleDiagnosticsWindow(string gradeFolder, string mapFolder,
-        string catalogFile, string hourBankFolder)
+        string catalogFile, string hourBankFolder, string musicLibrary)
     {
         InitializeComponent();
         _gradeFolder = gradeFolder;
         _mapFolder = mapFolder;
         _catalogFile = catalogFile;
         _hourBankFolder = hourBankFolder;
+        _musicLibrary = musicLibrary;
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e) => await RefreshAsync();
@@ -67,7 +68,7 @@ public partial class ScheduleDiagnosticsWindow : Window
                     blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(_mapFolder, now, "MAPA"));
                 if (!File.Exists(_catalogFile))
                     throw new FileNotFoundException("Vincule cadastro.json antes de executar o diagnóstico.");
-                var catalog = LegacyCatalogReader.Load(_catalogFile, _mapFolder);
+                var catalog = LegacyCatalogReader.Load(_catalogFile, _mapFolder, _musicLibrary);
                 var output = new List<DiagnosticRow>();
                 var timeline = new TimelineEstimator();
                 var durations = new Dictionary<string, TimeSpan>(StringComparer.OrdinalIgnoreCase);

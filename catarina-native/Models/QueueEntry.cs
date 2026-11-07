@@ -1,23 +1,61 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+
 namespace Catarina.Native.Models;
 
 // IDs independentes do caminho: mover um MP3 não significa duplicar a entrada.
-public sealed class QueueEntry
+public sealed class QueueEntry : INotifyPropertyChanged
 {
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private string _code = "";
+    private string _title = "";
+    private string _kind = "Música";
+    private string _path = "";
+    private bool _loop;
+    private bool _enabled = true;
+    private string _estimatedAtLabel = "—";
+    private string _durationLabel = "—";
+    private string _blockLabel = "";
+
+    private bool Set<T>(ref T field, T value, [CallerMemberName] string property = "")
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return false;
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
+        return true;
+    }
+
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
-    public string Code { get; set; } = "";
-    public string Title { get; set; } = "";
-    public string Kind { get; set; } = "Música";
-    public string Path { get; set; } = "";
-    public bool Loop { get; set; }
-    public bool Enabled { get; set; } = true;
+    public string Code { get => _code; set => Set(ref _code, value); }
+    public string Title { get => _title; set => Set(ref _title, value); }
+    public string Kind { get => _kind; set => Set(ref _kind, value); }
+    public string Path { get => _path; set => Set(ref _path, value); }
+    public bool Loop
+    {
+        get => _loop;
+        set
+        {
+            if (Set(ref _loop, value))
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LoopLabel)));
+        }
+    }
+    public bool Enabled
+    {
+        get => _enabled;
+        set
+        {
+            if (Set(ref _enabled, value))
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EnabledLabel)));
+        }
+    }
     public string EnabledLabel => Enabled ? "ATIVO" : "DESATIVADO";
     [System.Text.Json.Serialization.JsonIgnore]
-    public string EstimatedAtLabel { get; set; } = "—";
+    public string EstimatedAtLabel { get => _estimatedAtLabel; set => Set(ref _estimatedAtLabel, value); }
     [System.Text.Json.Serialization.JsonIgnore]
-    public string DurationLabel { get; set; } = "—";
+    public string DurationLabel { get => _durationLabel; set => Set(ref _durationLabel, value); }
     public string LoopLabel => Loop ? "↻ LOOP" : "";
     public string BlockKey { get; set; } = "";
-    public string BlockLabel { get; set; } = "";
+    public string BlockLabel { get => _blockLabel; set => Set(ref _blockLabel, value); }
     public string ClockFolder { get; set; } = "";
 
     public static QueueEntry FromFile(string path) => new()

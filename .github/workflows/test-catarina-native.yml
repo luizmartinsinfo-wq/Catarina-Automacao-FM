@@ -1,0 +1,25 @@
+name: Catarina Nativo - testes de desenvolvimento sem EXE
+
+on:
+  push:
+    branches: [catarina-native-tts-pending]
+    paths:
+      - 'catarina-native/**'
+      - '.github/workflows/test-catarina-native.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  testar-semantica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Consultar arquivos de desenvolvimento
+        uses: actions/checkout@v4
+      - name: Preparar .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Rodar testes de fila, GRADE, MAPA e virada de dia
+        run: dotnet run --project catarina-native/tests/TimelineSmoke.csproj -c Release

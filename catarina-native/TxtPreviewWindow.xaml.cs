@@ -29,7 +29,10 @@ public partial class TxtPreviewWindow : Window
         PreviewGrid.ItemsSource = _draft.Blocks;
         Func<string, CodePreview>? resolver = null;
         if (_catalog is { } catalog) resolver = catalog.Resolve;
-        var items = PlannedAudioProjection.Create(_draft.Blocks, resolver);
+        Func<PlannedTxtBlock, BlockPreparation>? prepare = null;
+        if (_catalog is { } previewCatalog)
+            prepare = block => previewCatalog.PrepareTestBlock(block, allowHardStart: true);
+        var items = PlannedAudioProjection.Create(_draft.Blocks, resolver, prepare);
         AudioTimelineGrid.ItemsSource = items;
         CountText.Text = $"{_draft.Blocks.Count} blocos / {items.Count} referências nas próximas 24h.";
         if (selected is not null) PreviewGrid.SelectedItem = selected;
