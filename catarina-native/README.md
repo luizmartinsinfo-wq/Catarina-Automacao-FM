@@ -50,6 +50,16 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - Testes simulados cobrem preservação de VHT de entrada e saída, ordem dos comerciais, bloco inteiramente ausente e bloqueio de comandos inseguros.
 - Pacote de Windows x64: `Catarina_Nativo_Estudio_24H_06_Windows_x64`.
 
+## Novas funções — pacote 07
+
+- A programação central agora oferece **Editar bloco no rascunho** a partir da seleção em RESUMO, ÁUDIO A ÁUDIO ou BLOCOS. Uma nova aba mostra individualmente os códigos do bloco escolhido.
+- No rascunho é possível **arrastar e soltar**, **subir**, **descer** e **excluir** códigos, inclusive comerciais. **Desfazer** (Ctrl+Z) recupera a última alteração e **Descartar este bloco** restaura o original mediante confirmação.
+- As mudanças de vários blocos permanecem separadas na memória enquanto o aplicativo estiver aberto. É possível alternar entre blocos e copiar a linha TXT revisada para análise; **nenhum TXT é gravado automaticamente** e **a fila/AR nunca é modificada pela edição**.
+- Caso o TXT original seja modificado por outro programa durante a edição, o rascunho detecta o conflito e bloqueia a cópia até que o bloco seja descartado e reaberto.
+- Se o usuário tentar fechar o Estúdio com modificações somente em memória, aparece uma confirmação para evitar perdas acidentais. Ainda não há publicação direta do rascunho na programação nem persistência após encerrar.
+- Testes de simulação verificam reordenação, exclusão, desfazer, alternância entre GRADE/MAPA, conservação de horário rígido e detecção de TXT alterado.
+- Pacote de Windows x64: `Catarina_Nativo_Estudio_24H_07_Windows_x64`.
+
 ## O que esta base já implementa no código
 
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.

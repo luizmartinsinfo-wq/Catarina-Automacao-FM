@@ -47,6 +47,10 @@ public partial class MainWindow : Window
     private IReadOnlyList<PlannedAudioRow> _mainAllRows = [];
     private readonly HashSet<string> _airedTimelineRows = new(StringComparer.OrdinalIgnoreCase);
     private string? _currentTimelineRowKey;
+    private readonly TimelineDraftWorkspace _timelineDraft = new();
+    private PlannedTxtBlock? _draftBlock;
+    private Point _draftDragStart;
+    private sealed record DraftMoveDrag(int Position);
     private readonly HashSet<string> _preparedKeys = new(StringComparer.OrdinalIgnoreCase);
     private bool _autoScanBusy;
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -731,6 +735,169 @@ public partial class MainWindow : Window
         MainAudioTimelineGrid.ScrollIntoView(first);
     }
 
+    private void EditMainBlockDraftButton_Click(object sender, RoutedEventArgs e)
+    {
+        var block = MainTimelineTabs.SelectedIndex switch
+        {
+            0 => (MainHoursGrid.SelectedItem as HourTimelineSlot)?.Items.FirstOrDefault()?.Block,
+            1 => (MainAudioTimelineGrid.SelectedItem as PlannedAudioRow)?.Block,
+            2 => MainBlocksGrid.SelectedItem as PlannedTxtBlock,
+            3 => _draftBlock,
+            _ => null
+        };
+        if (block is null)
+        {
+            SetStatus("Selecione um áudio ou bloco antes de abrir o rascunho.", true);
+            return;
+        }
+        _draftBlock = block;
+        RefreshDraftView();
+        MainTimelineTabs.SelectedIndex = 3;
+        SetStatus($"Rascunho aberto: {block.Source} {block.ScheduledAt:dd/MM HH:mm}. TXT e AR preservados.");
+    }
+
+    private void RefreshDraftView(int selectedIndex = -1)
+    {
+        if (DraftCodesGrid is null || DraftBlockStatus is null || _draftBlock is null) return;
+        var items = _timelineDraft.Items(_draftBlock);
+        DraftCodesGrid.ItemsSource = items;
+        if (selectedIndex >= 0 && items.Count > 0)
+        {
+            var at = Math.Clamp(selectedIndex, 0, items.Count - 1);
+            DraftCodesGrid.SelectedItem = items[at];
+            DraftCodesGrid.ScrollIntoView(items[at]);
+        }
+        var current = _mainAllBlocks.FirstOrDefault(block =>
+            ManualBatchPreparationPlanner.Key(block) == ManualBatchPreparationPlanner.Key(_draftBlock));
+        var stale = current is not null && _timelineDraft.IsStale(current);
+        DraftBlockStatus.Text = $"{_draftBlock.Source} · {_draftBlock.ScheduledAt:dd/MM HH:mm} · " +
+            $"{items.Count} código(s) · {_timelineDraft.EditedBlockCount} bloco(s) alterado(s) neste rascunho. " +
+            (stale ? "⚠ O TXT original mudou: descarte este bloco para atualizar." :
+                "Somente rascunho na memória: não modifica a execução nem o TXT.");
+    }
+
+    private bool TryEditDraft(out PlannedTxtBlock block, out int index)
+    {
+        block = _draftBlock!;
+        index = (DraftCodesGrid.SelectedItem as TimelineDraftToken)?.Position - 1 ?? -1;
+        if (_draftBlock is null || index < 0)
+        {
+            SetStatus("Selecione um código na lista do rascunho.", true);
+            return false;
+        }
+        var latest = _mainAllBlocks.FirstOrDefault(x =>
+            ManualBatchPreparationPlanner.Key(x) == ManualBatchPreparationPlanner.Key(block));
+        if (latest is not null && _timelineDraft.IsStale(latest))
+        {
+            SetStatus("O TXT mudou enquanto você editava. Descarte este bloco e abra novamente.", true);
+            return false;
+        }
+        return true;
+    }
+
+    private void DraftMoveUpButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryEditDraft(out var block, out var i)) return;
+        if (_timelineDraft.Move(block, i, i - 1)) RefreshDraftView(i - 1);
+    }
+
+    private void DraftMoveDownButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryEditDraft(out var block, out var i)) return;
+        if (_timelineDraft.Move(block, i, i + 1)) RefreshDraftView(i + 1);
+    }
+
+    private void DraftRemoveButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryEditDraft(out var block, out var i)) return;
+        if (_timelineDraft.Remove(block, i)) RefreshDraftView(i);
+    }
+
+    private void DraftUndoButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_draftBlock is null || !_timelineDraft.Undo(_draftBlock))
+        {
+            SetStatus("Não há alterações para desfazer neste bloco.");
+            return;
+        }
+        RefreshDraftView();
+    }
+
+    private void DraftResetButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_draftBlock is null) return;
+        if (_timelineDraft.IsChanged(_draftBlock) && MessageBox.Show(this,
+                "Descartar todas as alterações deste bloco no rascunho? A fila e o TXT não serão afetados.",
+                "Descartar rascunho", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        var latest = _mainAllBlocks.FirstOrDefault(x =>
+            ManualBatchPreparationPlanner.Key(x) == ManualBatchPreparationPlanner.Key(_draftBlock));
+        _timelineDraft.Reset(_draftBlock);
+        _draftBlock = latest ?? _draftBlock;
+        RefreshDraftView();
+    }
+
+    private void DraftCopyButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_draftBlock is null) return;
+        try
+        {
+            var latest = _mainAllBlocks.FirstOrDefault(x =>
+                ManualBatchPreparationPlanner.Key(x) == ManualBatchPreparationPlanner.Key(_draftBlock));
+            var line = _timelineDraft.CopyBlockLine(latest ?? _draftBlock);
+            Clipboard.SetText($"# RASCUNHO PARA REVISÃO · {_draftBlock.Source} " +
+                $"{_draftBlock.ScheduledAt:dd/MM/yyyy}\n{line}");
+            SetStatus("Bloco revisado copiado para a área de transferência. Nenhum TXT foi gravado.");
+        }
+        catch (Exception ex) { SetStatus("Rascunho não copiado: " + ex.Message, true); }
+    }
+
+    private void DraftCodesGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _draftDragStart = e.GetPosition(DraftCodesGrid);
+        var row = ItemsControl.ContainerFromElement(DraftCodesGrid,
+            e.OriginalSource as DependencyObject) as DataGridRow;
+        if (row?.Item is TimelineDraftToken token) DraftCodesGrid.SelectedItem = token;
+    }
+
+    private void DraftCodesGrid_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed ||
+            Math.Abs(e.GetPosition(DraftCodesGrid).Y - _draftDragStart.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+        if (DraftCodesGrid.SelectedItem is TimelineDraftToken selected)
+            DragDrop.DoDragDrop(DraftCodesGrid, new DraftMoveDrag(selected.Position), DragDropEffects.Move);
+    }
+
+    private void DraftCodesGrid_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(typeof(DraftMoveDrag)) ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void DraftCodesGrid_Drop(object sender, DragEventArgs e)
+    {
+        if (_draftBlock is null || e.Data.GetData(typeof(DraftMoveDrag)) is not DraftMoveDrag moved)
+            return;
+        var target = ItemsControl.ContainerFromElement(DraftCodesGrid,
+            e.OriginalSource as DependencyObject) as DataGridRow;
+        if (target?.Item is not TimelineDraftToken dest) return;
+        DraftCodesGrid.SelectedItem = dest;
+        if (!TryEditDraft(out var block, out _)) return;
+        if (_timelineDraft.Move(block, moved.Position - 1, dest.Position - 1))
+            RefreshDraftView(dest.Position - 1);
+    }
+
+    private void DraftCodesGrid_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Delete)
+            DraftRemoveButton_Click(sender, new RoutedEventArgs());
+        else if (e.Key == Key.Z && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+            DraftUndoButton_Click(sender, new RoutedEventArgs());
+        else return;
+        e.Handled = true;
+    }
+
     private void PrepareSelectedMainBlockButton_Click(object sender, RoutedEventArgs e)
     {
         var block = MainTimelineTabs.SelectedIndex switch
@@ -834,6 +1001,7 @@ public partial class MainWindow : Window
                     ? $"{selectedBlock.ScheduledAt:O}|{selectedBlock.Source}" : null;
                 _mainAllBlocks = result.Blocks;
                 _mainAllRows = result.Rows;
+                RefreshDraftView();
                 _airedTimelineRows.IntersectWith(result.Rows.Select(TimelineExecutionProjection.RowKey));
                 if (_currentTimelineRowKey is not null &&
                     !result.Rows.Any(row => TimelineExecutionProjection.RowKey(row) == _currentTimelineRowKey))
@@ -1640,6 +1808,15 @@ public partial class MainWindow : Window
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
+        if (_timelineDraft.EditedBlockCount > 0 && MessageBox.Show(this,
+                $"Há {_timelineDraft.EditedBlockCount} bloco(s) alterado(s) apenas na memória. " +
+                "Eles serão perdidos ao fechar. Deseja encerrar mesmo assim?",
+                "Rascunho não salvo", MessageBoxButton.YesNo,
+                MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+        {
+            e.Cancel = true;
+            return;
+        }
         _autoTxtTimer.Stop();
         _mainTimelineTimer.Stop();
         _clockTimer.Stop();

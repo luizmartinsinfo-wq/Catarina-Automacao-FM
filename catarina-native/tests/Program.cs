@@ -165,6 +165,26 @@ Check(edited.Codes == "M002 M001 M003" && gradeBlock.Codes == "M001 M002",
     "rascunho altera ordem sem modificar a grade original");
 Check(PlanDraftEditor.Tokens(edited).SequenceEqual(["M002", "M001", "M003"]),
     "extracao de codigos em ordem de execucao");
+var safeDraft = new TimelineDraftWorkspace();
+Check(safeDraft.Move(edited, 0, 2) &&
+    safeDraft.Items(edited).Select(x => x.Code).SequenceEqual(["M001", "M003", "M002"]) &&
+    edited.Codes == "M002 M001 M003" && safeDraft.IsChanged(edited),
+    "arrastar no rascunho nao altera o TXT nem o objeto de execucao");
+Check(safeDraft.Remove(edited, 1) &&
+    safeDraft.Items(edited).Select(x => x.Code).SequenceEqual(["M001", "M002"]) &&
+    safeDraft.Undo(edited) &&
+    safeDraft.Items(edited).Select(x => x.Code).SequenceEqual(["M001", "M003", "M002"]),
+    "excluir e desfazer codigo recupera posicao anterior");
+Check(safeDraft.Move(mapBlock, 0, 1) && safeDraft.EditedBlockCount == 2 &&
+    safeDraft.CopyBlockLine(mapBlock) == "!08:15 C002 C001" &&
+    safeDraft.CopyBlockLine(edited) == "08:00 M001 M003 M002",
+    "rascunhos separados para GRADE/MAPA preservam horario rigido e horario original");
+Check(safeDraft.IsStale(edited with { Codes = "M009" }),
+    "rascunho detecta que o TXT foi alterado externamente");
+safeDraft.Reset(mapBlock);
+Check(!safeDraft.IsChanged(mapBlock) && safeDraft.EditedBlockCount == 1 &&
+    safeDraft.Items(mapBlock).Select(x => x.Code).SequenceEqual(["C001", "C002"]),
+    "descartar um bloco nao remove as edicoes independentes de outro bloco");
 var exportedGrade = PlanDraftEditor.ExportDay(draft.Blocks, planDay, "GRADE");
 var exportedMap = PlanDraftEditor.ExportDay(draft.Blocks, planDay, "MAPA");
 Check(exportedGrade.Contains("08:00 M002 M001 M003") && !exportedGrade.Contains("C001"),

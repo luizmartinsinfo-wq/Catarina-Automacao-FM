@@ -178,6 +178,9 @@
                   <Button Content="＋ Preparar bloco (teste)" DockPanel.Dock="Right"
                           Click="PrepareSelectedMainBlockButton_Click"
                           ToolTip="Disponível somente com o AR parado. Não altera os TXT." />
+                  <Button Content="✎ Editar bloco no rascunho" DockPanel.Dock="Right"
+                          Click="EditMainBlockDraftButton_Click"
+                          ToolTip="Abre um rascunho independente. Não altera TXT nem fila no AR." />
                   <StackPanel>
                     <TextBlock Style="{StaticResource PanelTitle}">GRADE + MAPA · PRÓXIMAS 24 HORAS</TextBlock>
                     <TextBlock x:Name="MainTimelineStatus" Foreground="{StaticResource MutedBrush}"
@@ -352,6 +355,47 @@
                         <DataGridTextColumn Header="PROGRAMA" Binding="{Binding Program}" Width="*" />
                       </DataGrid.Columns>
                     </DataGrid>
+                  </TabItem>
+                  <TabItem Header="RASCUNHO · EDIÇÃO SEGURA">
+                    <Grid Margin="9">
+                      <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                      </Grid.RowDefinitions>
+                      <TextBlock x:Name="DraftBlockStatus" Grid.Row="0" Margin="3,3,3,9"
+                                 Foreground="#B9D8EC" TextWrapping="Wrap"
+                                 Text="Selecione um áudio ou bloco nas abas anteriores e clique em Editar bloco no rascunho." />
+                      <WrapPanel Grid.Row="1" Margin="0,0,0,8">
+                        <Button Content="↑ Subir" Click="DraftMoveUpButton_Click" />
+                        <Button Content="↓ Descer" Click="DraftMoveDownButton_Click" />
+                        <Button Content="Excluir código" Click="DraftRemoveButton_Click" />
+                        <Button Content="↶ Desfazer" Click="DraftUndoButton_Click" />
+                        <Button Content="Descartar este bloco" Click="DraftResetButton_Click" />
+                        <Button Content="⧉ Copiar bloco revisado" Click="DraftCopyButton_Click"
+                                ToolTip="Copia uma linha TXT de revisão. Não grava nem publica a programação." />
+                      </WrapPanel>
+                      <DataGrid x:Name="DraftCodesGrid" Grid.Row="2"
+                                AutoGenerateColumns="False" IsReadOnly="True"
+                                CanUserAddRows="False" CanUserSortColumns="False"
+                                AlternatingRowBackground="#263342" GridLinesVisibility="None"
+                                HeadersVisibility="Column" AllowDrop="True"
+                                PreviewMouseLeftButtonDown="DraftCodesGrid_PreviewMouseLeftButtonDown"
+                                MouseMove="DraftCodesGrid_MouseMove"
+                                DragOver="DraftCodesGrid_DragOver"
+                                Drop="DraftCodesGrid_Drop"
+                                PreviewKeyDown="DraftCodesGrid_PreviewKeyDown">
+                        <DataGrid.Columns>
+                          <DataGridTextColumn Header="POSIÇÃO" Binding="{Binding Position}" Width="90" />
+                          <DataGridTextColumn Header="CÓDIGO / COMANDO" Binding="{Binding Code}" Width="*" />
+                        </DataGrid.Columns>
+                      </DataGrid>
+                      <TextBlock Grid.Row="3" Margin="3,9,3,3" Foreground="#9CB7C7"
+                                 FontSize="11" TextWrapping="Wrap">
+                        Arraste as linhas para mudar a ordem. Delete remove do rascunho. O AR, a fila e os arquivos TXT não são alterados.
+                      </TextBlock>
+                    </Grid>
                   </TabItem>
                 </TabControl>
               </Grid>
