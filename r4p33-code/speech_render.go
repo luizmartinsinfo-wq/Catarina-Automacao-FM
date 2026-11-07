@@ -297,7 +297,10 @@ func (a *App) renderSpeechPlan(ctx context.Context, ref string, at, now time.Tim
 		}
 		values["ultimas_musicas"], values["proxima_musica"], values["artista"], values["musica"] = previous, smartName(next), artist, title
 	}
-	expires := now.Add(2 * time.Hour)
+	// A time-independent command is a single recording for its queue entry.
+	// Never re-synthesize it on every refresh or after an arbitrary two hours;
+	// signatures and file existence still invalidate genuinely changed content.
+	expires := now.Add(10 * 365 * 24 * time.Hour)
 	if hasSpeechToken(c.Text, "hora") {
 		expires = at.Truncate(time.Minute).Add(time.Minute)
 	}
