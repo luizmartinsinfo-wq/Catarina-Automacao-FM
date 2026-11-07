@@ -27,7 +27,8 @@ MAPA, cadastro ou MP3 existente é alterado pelo protótipo.
 
 - Windows 11 e SDK do .NET 10, com ferramentas para WPF.
 - Restaurar o pacote NuGet NAudio 3.3.0.
-- `dotnet build Catarina.Native.csproj` **somente após autorização para compilar**.
+- `dotnet publish Catarina.Native.csproj` pela ação Windows no GitHub, autorizada
+  em 7 de novembro de 2026 **somente para o protótipo de testes**.
 
 ## Critérios de aceitação para avançar
 
@@ -37,5 +38,5 @@ MAPA, cadastro ou MP3 existente é alterado pelo protótipo.
 4. Testar fades, loop e 24 horas contínuas antes de qualquer uso no ar.
 5. Confrontar as configurações e a grade atual com a versão nativa antes da migração.
 
-O programa atual continua como referência oficial. Não há substituição,
-instalador ou EXE gerado por esta etapa.
+O programa atual continua como referência oficial. A compilação de teste
+não substitui ou instala automaticamente nenhum programa.

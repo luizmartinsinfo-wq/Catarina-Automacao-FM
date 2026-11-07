@@ -1,0 +1,54 @@
+name: Catarina Nativo - prototipo Windows x64
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [catarina-native-csharp]
+    paths:
+      - 'catarina-native/**'
+      - '.github/workflows/build-catarina-native.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  prototipo-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Baixar codigo da ramificacao nativa
+        uses: actions/checkout@v4
+
+      - name: Preparar .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restaurar dependencias NAudio
+        shell: pwsh
+        run: dotnet restore 'catarina-native/Catarina.Native.csproj' -r win-x64
+
+      - name: Compilar e publicar prototipo nativo
+        shell: pwsh
+        run: |
+          dotnet publish 'catarina-native/Catarina.Native.csproj' -c Release -r win-x64 --no-restore --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o 'dist/CatarinaNative'
+          if ($LASTEXITCODE -ne 0) { throw 'Falha na compilacao da versao C#' }
+
+      - name: Conferir executavel gerado
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'dist/CatarinaNative/Catarina.Native.exe')) { throw 'Executavel nao encontrado' }
+          Get-ChildItem 'dist/CatarinaNative' | Select-Object Name,Length
+
+      - name: Preparar pacote de testes
+        shell: pwsh
+        run: |
+          Compress-Archive -Path 'dist/CatarinaNative/*' -DestinationPath 'dist/Catarina_Nativo_Prototipo_01_Windows_x64.zip' -CompressionLevel Optimal
+
+      - name: Disponibilizar download
+        uses: actions/upload-artifact@v4
+        with:
+          name: Catarina_Nativo_Prototipo_01_Windows_x64
+          path: dist/Catarina_Nativo_Prototipo_01_Windows_x64.zip
+          retention-days: 30
+          if-no-files-found: error
