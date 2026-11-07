@@ -137,6 +137,9 @@ func validateSpeechCommand(st *State, c SpeechCommand) error {
 				found = true
 			}
 		}
+		for _, f := range st.AudioFolders {
+			if c.BedID == folderPrefix+f.ID && f.Kind == "bed" { found = true; break }
+		}
 		if !found {
 			return errors.New("trilha do comando não encontrada")
 		}
