@@ -28,6 +28,12 @@ jobs:
         shell: pwsh
         run: dotnet restore 'catarina-native/Catarina.Native.csproj' -r win-x64
 
+      - name: Testar simulacao de 24 horas e meia-noite
+        shell: pwsh
+        run: |
+          dotnet run --project 'catarina-native/tests/TimelineSmoke.csproj' -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Simulacao de timeline falhou' }
+
       - name: Compilar e publicar prototipo nativo
         shell: pwsh
         run: |

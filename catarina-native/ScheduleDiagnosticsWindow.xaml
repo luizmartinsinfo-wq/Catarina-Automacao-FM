@@ -1,7 +1,7 @@
 <Window x:Class="Catarina.Native.ScheduleDiagnosticsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Catarina · Diagnóstico TXT 24 horas" Height="710" Width="1040"
+        Title="Catarina · Diagnóstico TXT 24 horas" Height="710" Width="1280"
         WindowStartupLocation="CenterOwner" Background="#14202A" Foreground="White"
         Loaded="Window_Loaded">
   <DockPanel Margin="14">
@@ -23,6 +23,10 @@
         <DataGridTextColumn Header="INÍCIO" Binding="{Binding StartType}" Width="75" />
         <DataGridTextColumn Header="STATUS" Binding="{Binding Status}" Width="115" />
         <DataGridTextColumn Header="CÓDIGOS" Binding="{Binding Codes}" Width="180" />
+        <DataGridTextColumn Header="DURAÇÃO" Binding="{Binding Duration}" Width="85" />
+        <DataGridTextColumn Header="INÍCIO EST." Binding="{Binding EstimatedStart}" Width="120" />
+        <DataGridTextColumn Header="FIM EST." Binding="{Binding EstimatedEnd}" Width="120" />
+        <DataGridTextColumn Header="TRANSIÇÃO" Binding="{Binding GapOrCut}" Width="130" />
         <DataGridTextColumn Header="DETALHES" Binding="{Binding Details}" Width="*" />
       </DataGrid.Columns>
     </DataGrid>

@@ -51,6 +51,13 @@ não substitui ou instala automaticamente nenhum programa.
 
 ## Continuidade e auditoria de 24 horas
 
+## Simulação temporal de grade (sem reprodução)
+
+- O Diagnóstico de 24h mede a duração real dos MP3/WAV acessíveis, soma os tempos do bloco e estima início/fim através da meia-noite. Usa o relógio nominal dos arquivos TXT e marca adiantamentos/atrasos, lacunas até o próximo horário rígido e cortes por horário rígido.
+- **Blocos normais não aguardam seu horário nominal no mecanismo atual**: a simulação considera sequência contínua. O horário com `!` é um limite rígido e pode impor corte ou lacuna. A simulação não inclui crossfade, comandos dinâmicos não resolvidos ou intervenção manual.
+- Após arquivo ausente, a estimativa é sinalizada como incerta até um novo horário rígido servir de referência. Não se inventa duração para arquivo que não pode ser aberto.
+- O workflow Windows executa automaticamente verificações determinísticas de meia-noite, corte, lacuna, adianto, atraso e duração desconhecida antes de publicar o EXE.
+
 - **Continuar se a fila ficar vazia** é um terceiro controle separado, desligado por padrão. Exige confirmação e só arma após o operador apertar PLAY com sucesso. STOP desarma. Retoma apenas quando o alimentador TXT está habilitado e há um bloco TXT preparado na fila.
 - A retomada depende do ciclo de leitura TXT (12 s), portanto **não é gapless**: não use no ar. Um bloco rígido continua sendo tratado pelo relógio separado.
 - **Diagnóstico TXT · 24h** lê GRADE e MAPA sem modificar arquivos, verifica os códigos, comandos TTS já cacheados e conflitos rígidos. Mostra blocos prontos/pendentes/conflitantes e permite exportar CSV.
