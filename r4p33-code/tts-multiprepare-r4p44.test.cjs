@@ -6,7 +6,7 @@ const vm=require('node:vm');
 const path=require('node:path');
 
 const js=fs.readFileSync(path.join(__dirname,'web/speech-commands.js'),'utf8');
-const from=js.indexOf('class SpeechQueuePreparation {');
+const from=js.indexOf('function speechPreparationFacts(en){');
 const to=js.indexOf('const speechQueue=new SpeechQueuePreparation();',from);
 assert.ok(from>=0&&to>from,'classe de preparacao encontrada');
 
@@ -19,6 +19,7 @@ function worker(rows,scripts=[]){
   leaseReady:true,
   queueTimeline:()=>({looping:false,rows}),
   queueSpeechDelivery:()=> 'auto',
+  track:id=>id==='audio_a'?{id}:null,
   speechAheadSeconds:()=>8*60,
   Date,Math,Map,Number,RegExp,
   renderQueue:()=>{},api:async()=>({}),refresh:async()=>{},
@@ -34,7 +35,7 @@ function worker(rows,scripts=[]){
 test('R4P44 prepara o segundo TTS quando o primeiro ja esta pronto',async()=>{
  const now=Date.now();
  const rows=[
-  {entry:{id:'a',trackId:'@SMART:a',speech:{validUntil:new Date(now+720000).toISOString(),forTime:new Date(now+90000).toISOString()}},seconds:90},
+  {entry:{id:'a',trackId:'@SMART:a',speech:{trackId:'audio_a',validUntil:new Date(now+720000).toISOString(),forTime:new Date(now+90000).toISOString()}},seconds:90},
   {entry:{id:'b',trackId:'@SMART:b'},seconds:200}
  ];
  const {w,calls}=worker(rows,[{id:'a',text:'Abertura'}, {id:'b',text:'Saudacao'}]);
