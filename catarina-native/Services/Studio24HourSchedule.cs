@@ -49,11 +49,11 @@ public static class Studio24HourSchedule
 
         // The catalog preview does not generate TTS or trigger playback.
         // A block with missing codes is shown, not silently hidden.
-        var rows = PlannedAudioProjection.Create(ordered,
-            catalog?.Resolve,
-            catalog is null ? null :
-                block => catalog.PrepareTestBlock(block,
-                    allowHardStart: true, clockFolder: clockFolder));
+        Func<string, CodePreview>? resolve = catalog is null ? null : catalog.Resolve;
+        Func<PlannedTxtBlock, BlockPreparation>? prepare = catalog is null ? null :
+            block => catalog.PrepareTestBlock(block,
+                allowHardStart: true, clockFolder: clockFolder);
+        var rows = PlannedAudioProjection.Create(ordered, resolve, prepare);
 
         return new Studio24HourSnapshot(ordered, rows, catalog?.RegisteredCodes ?? 0);
     }
