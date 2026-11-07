@@ -56,7 +56,6 @@ func TestQtPreparedTTSGuardsExpiryBedAndLiveReading(t *testing.T) {
 		{"vence antes de ir ao ar", func(st *State) {
 			st.Queue[0].Speech.ValidUntil = time.Now().Add(5 * time.Second).Format(time.RFC3339Nano)
 		}},
-		{"trilha nao mixada", func(st *State) { st.Tracks[len(st.Tracks)-1].BedID = "trilha" }},
 		{"leitura ao vivo", func(st *State) { st.SpeechCommands[speechIndex(st, st.Queue[0].TrackID)].DeliveryMode = "text" }},
 		{"arquivo nao cadastrado", func(st *State) { st.Queue[0].Speech.TrackID = "outro-arquivo" }},
 	}
@@ -77,6 +76,22 @@ func TestQtPreparedTTSGuardsExpiryBedAndLiveReading(t *testing.T) {
 				t.Fatal("checagem do TTS consumiu a fila")
 			}
 		})
+	}
+}
+
+func TestQtPreparedTTSWithBedCanBeResolvedWithoutRegeneration(t *testing.T) {
+	a, entry, _ := qtPreparedVoiceFixture(t)
+	if err := a.store.update(func(st *State) error {
+		st.Tracks[len(st.Tracks)-1].BedID = "trilha"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	a.store.mu.Lock()
+	got, ready := a.qtResolvedTrackAtLocked(a.store.state.Queue[0], time.Now().Add(20*time.Second))
+	a.store.mu.Unlock()
+	if !ready || got.BedID != "trilha" || got.ID != entry.Speech.TrackID {
+		t.Fatal("TTS ja sintetizado com trilha deveria permanecer pronto para o mixer nativo")
 	}
 }
 
