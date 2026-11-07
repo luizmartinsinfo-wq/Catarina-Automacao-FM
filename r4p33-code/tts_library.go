@@ -61,8 +61,8 @@ func (a *App) ttsPreset(w http.ResponseWriter, r *http.Request) {
 			st.TTSPresets = append(st.TTSPresets[:index], st.TTSPresets[index+1:]...)
 			return nil
 		}
-		if p.Provider != "google" && p.Provider != "openai" {
-			return errors.New("selecione Google ou OpenAI para salvar a instrução")
+		if p.Provider != "google" && p.Provider != "openai" && p.Provider != "elevenlabs" {
+			return errors.New("selecione Google, OpenAI ou ElevenLabs para salvar a instrução")
 		}
 		if p.Name == "" || utf8.RuneCountInString(p.Name) > 80 || strings.ContainsFunc(p.Name, unicode.IsControl) {
 			return errors.New("dê um nome à instrução, com até 80 caracteres")
@@ -70,7 +70,7 @@ func (a *App) ttsPreset(w http.ResponseWriter, r *http.Request) {
 		if p.Voice == "" || len(p.Voice) > 256 || strings.ContainsFunc(p.Voice, unicode.IsControl) {
 			return errors.New("selecione uma voz válida")
 		}
-		if (p.Provider == "google" && !voiceIdentifier.MatchString(p.Voice)) || (p.Provider == "openai" && !openAIVoiceAllowed(p.Voice)) {
+		if (p.Provider == "google" && !voiceIdentifier.MatchString(p.Voice)) || (p.Provider == "openai" && !openAIVoiceAllowed(p.Voice)) || (p.Provider == "elevenlabs" && !voiceIdentifier.MatchString(p.Voice)) {
 			return errors.New("voz incompatível com o serviço escolhido")
 		}
 		if p.Instruction == "" || utf8.RuneCountInString(p.Instruction) > 6000 {
@@ -206,7 +206,7 @@ func speechFileLabel(s string, limit int) string {
 }
 func speechPath(dir string, q SpeechRequest, now time.Time) string {
 	ext := ".wav"
-	if q.Provider == "openai" {
+	if q.Provider == "openai" || q.Provider == "elevenlabs" {
 		ext = ".mp3"
 	}
 	return filepath.Join(dir, "media", fmt.Sprintf("TTS-%s-%s-%s-%s%s", speechFileLabel(q.Title, 80), speechFileLabel(q.Voice, 24), now.Format("20060102-150405"), uid()[:12], ext))
