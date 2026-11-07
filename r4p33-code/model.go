@@ -19,7 +19,7 @@ import (
 )
 
 // Keep the approved playlist baseline; R4P28 prepares button PCM in the background.
-const version = "1.13.20-LAB-2M-R4P44"
+const version = "1.13.20-LAB-2M-R4P46"
 
 type Track struct {
 	ID       string  `json:"id"`
@@ -129,6 +129,7 @@ type Settings struct {
 	AllowRemoveAdBlocks    bool                    `json:"allowRemoveAdBlocks"`
 	MusicJingles           bool                    `json:"musicJingles"`
 	VoiceBedEnabled        bool                    `json:"voiceBedEnabled"`
+	VoiceBedVolume         *float64                `json:"voiceBedVolume,omitempty"` // nil = 10% on existing installations
 	VoiceBedID             string                  `json:"voiceBedId"`
 	VoiceBedNews           bool                    `json:"voiceBedNews"`
 	TextPlanEnabled        bool                    `json:"textPlanEnabled"`
@@ -1210,6 +1211,7 @@ func scheduleDue(q Schedule, runs map[string]bool, now time.Time) bool {
 	return false
 }
 func validSettings(v Settings) bool {
+	if v.VoiceBedVolume != nil && (!finite(*v.VoiceBedVolume) || *v.VoiceBedVolume < 0 || *v.VoiceBedVolume > 1) { return false }
 	if err := validateProgramGuide(v.ProgramGuide); err != nil {
 		return false
 	}
