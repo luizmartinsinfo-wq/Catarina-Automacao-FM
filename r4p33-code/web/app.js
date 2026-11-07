@@ -30,7 +30,18 @@ async function refresh(){server=await api('state');state=server.state;const vers
 async function change(path,body){
  // Every operator edit acts on the SAME order seen on screen. Undo a hidden
  // native reservation before moving, inserting or deleting its first item.
- const work=async()=>{const result=await api(path,body);await refresh();if(['settings','schedule','campaign','audio-folder'].includes(path))await refreshUpcoming(true);return result};
+ const work=async()=>{
+  const result=await api(path,body);
+  await refresh();
+  if(path==='queue'&&body?.action==='add'){
+   const added=result.entries||[result.entry].filter(Boolean);
+   // Queue editing remains fast: speech synthesis starts in the background,
+   // without delaying the double-click or drag/drop operation.
+   window.catarinaSpeechQueue?.enqueueAdded?.(added);
+  }
+  if(['settings','schedule','campaign','audio-folder'].includes(path))await refreshUpcoming(true);
+  return result;
+ };
  if(['queue','files/random','program-template'].includes(path)&&typeof engine.nativeWithQueueEdit==='function')return engine.nativeWithQueueEdit(work);
  return work();
 }
