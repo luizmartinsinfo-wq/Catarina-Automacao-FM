@@ -391,6 +391,46 @@ public partial class MainWindow : Window
     private async void RefreshMainTimelineButton_Click(object sender, RoutedEventArgs e) =>
         await RefreshMainTimelineAsync();
 
+    private void MainHoursGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        var row = ItemsControl.ContainerFromElement(MainHoursGrid,
+            e.OriginalSource as DependencyObject) as DataGridRow;
+        if (row?.Item is not HourTimelineSlot slot ||
+            MainAudioTimelineGrid.ItemsSource is not IEnumerable<PlannedAudioRow> rows) return;
+        var first = rows.FirstOrDefault(item =>
+            item.ScheduledAt >= slot.Start && item.ScheduledAt < slot.End);
+        if (first is null) return;
+        MainTimelineTabs.SelectedIndex = 1;
+        MainAudioTimelineGrid.SelectedItem = first;
+        MainAudioTimelineGrid.ScrollIntoView(first);
+    }
+
+    private void PrepareSelectedMainBlockButton_Click(object sender, RoutedEventArgs e)
+    {
+        var block = MainTimelineTabs.SelectedIndex switch
+        {
+            1 => (MainAudioTimelineGrid.SelectedItem as PlannedAudioRow)?.Block,
+            2 => MainBlocksGrid.SelectedItem as PlannedTxtBlock,
+            _ => null
+        };
+        if (block is null)
+        {
+            SetStatus("Abra a aba ÁUDIOS ou BLOCOS e selecione um bloco antes de preparar.", true);
+            return;
+        }
+        if (_engine.IsPlaying || _engine.IsPaused)
+        {
+            SetStatus("A preparação manual de blocos exige o AR completamente parado, não pausado.", true);
+            return;
+        }
+        var answer = MessageBox.Show(this,
+            $"Preparar {block.Source} {block.ScheduledAt:dd/MM HH:mm} na fila de TESTES? " +
+            "A lista TXT original não será modificada.",
+            "Catarina Nativo · confirmar preparação", MessageBoxButton.YesNo,
+            MessageBoxImage.Question, MessageBoxResult.No);
+        if (answer == MessageBoxResult.Yes) PreparePlannedTestBlock(block);
+    }
+
     // Read-only projection: never inserts into the AR queue or touches playback.
     // Work is off the dispatcher; a newer request discards older snapshots.
     private async Task RefreshMainTimelineAsync()
@@ -404,6 +444,7 @@ public partial class MainWindow : Window
         {
             MainBlocksGrid.ItemsSource = null;
             MainAudioTimelineGrid.ItemsSource = null;
+            MainHoursGrid.ItemsSource = HourTimelineProjection.Create(DateTime.Now, [], []);
             _mainTimelineSignature = "";
             MainTimelineStatus.Text = "Selecione as pastas GRADE e MAPA na lateral para visualizar os próximos blocos. A fila do AR está na outra aba.";
             return;
@@ -414,11 +455,12 @@ public partial class MainWindow : Window
             var result = await Task.Run(() =>
             {
                 var now = DateTime.Now;
+                var from = HourTimelineProjection.WindowStart(now);
                 var blocks = new List<PlannedTxtBlock>();
                 if (Directory.Exists(gradeFolder))
-                    blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(gradeFolder, now, "GRADE"));
+                    blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(gradeFolder, from, "GRADE"));
                 if (Directory.Exists(mapFolder))
-                    blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(mapFolder, now, "MAPA"));
+                    blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(mapFolder, from, "MAPA"));
                 var catalog = File.Exists(catalogFile)
                     ? _catalogCache.Get(catalogFile, mapFolder, libraryFolder) : null;
                 var resolved = blocks.Select(block =>
@@ -432,25 +474,36 @@ public partial class MainWindow : Window
                 Func<PlannedTxtBlock, BlockPreparation>? prepare = catalog is null ? null :
                     block => catalog.PrepareTestBlock(block, allowHardStart: true);
                 var rows = PlannedAudioProjection.Create(resolved, resolver, prepare);
-                return (Blocks: resolved, Rows: rows,
+                var hours = HourTimelineProjection.Create(from, resolved, rows);
+                return (Blocks: resolved, Rows: rows, Hours: hours,
                     CatalogCount: catalog?.RegisteredCodes ?? 0,
-                    UpdatedAt: now);
+                    UpdatedAt: now, From: from);
             });
             if (revision != _mainTimelineRevision || Dispatcher.HasShutdownStarted) return;
-            var signature = string.Join("\n", result.Rows.Select(row =>
-                $"{row.ScheduledAt:O}|{row.Origin}|{row.Code}|{row.Description}|{row.Status}"));
+            var signature = result.From.ToString("O") + "\n" +
+                string.Join("\n", result.Blocks.Select(block =>
+                    $"{block.ScheduledAt:O}|{block.Source}|{block.Codes}|{block.Program}|" +
+                    $"{block.Resolution}|{block.ResolutionDetails}|{block.HardStart}")) + "\n" +
+                string.Join("\n", result.Rows.Select(row =>
+                    $"{row.ScheduledAt:O}|{row.Origin}|{row.Code}|{row.Description}|{row.Status}"));
             if (_mainTimelineSignature != signature)
             {
                 var audioScroll = FindTimelineScrollViewer(MainAudioTimelineGrid);
                 var blockScroll = FindTimelineScrollViewer(MainBlocksGrid);
+                var hoursScroll = FindTimelineScrollViewer(MainHoursGrid);
                 var audioOffset = audioScroll?.VerticalOffset ?? 0;
                 var blockOffset = blockScroll?.VerticalOffset ?? 0;
+                var hoursOffset = hoursScroll?.VerticalOffset ?? 0;
+                var selectedHour = (MainHoursGrid.SelectedItem as HourTimelineSlot)?.Start;
                 var audioKey = (MainAudioTimelineGrid.SelectedItem as PlannedAudioRow) is { } selectedAudio
                     ? $"{selectedAudio.ScheduledAt:O}|{selectedAudio.Origin}|{selectedAudio.Position}" : null;
                 var blockKey = (MainBlocksGrid.SelectedItem as PlannedTxtBlock) is { } selectedBlock
                     ? $"{selectedBlock.ScheduledAt:O}|{selectedBlock.Source}" : null;
+                MainHoursGrid.ItemsSource = result.Hours;
                 MainBlocksGrid.ItemsSource = result.Blocks;
                 MainAudioTimelineGrid.ItemsSource = result.Rows;
+                if (selectedHour is not null)
+                    MainHoursGrid.SelectedItem = result.Hours.FirstOrDefault(hour => hour.Start == selectedHour);
                 if (audioKey is not null)
                     MainAudioTimelineGrid.SelectedItem = result.Rows.FirstOrDefault(row =>
                         $"{row.ScheduledAt:O}|{row.Origin}|{row.Position}" == audioKey);
@@ -461,12 +514,16 @@ public partial class MainWindow : Window
                 {
                     FindTimelineScrollViewer(MainAudioTimelineGrid)?.ScrollToVerticalOffset(audioOffset);
                     FindTimelineScrollViewer(MainBlocksGrid)?.ScrollToVerticalOffset(blockOffset);
+                    FindTimelineScrollViewer(MainHoursGrid)?.ScrollToVerticalOffset(hoursOffset);
                 }), DispatcherPriority.Loaded);
                 _mainTimelineSignature = signature;
             }
             var pending = result.Rows.Count(row => row.Status is "PENDENTE" or "DINÂMICO" or "SEM CADASTRO");
-            MainTimelineStatus.Text = $"{result.Blocks.Length} blocos · {result.Rows.Count} áudios/referências · " +
-                $"{pending} pendente(s) · {result.CatalogCount} códigos no cadastro · atualização {result.UpdatedAt:HH:mm}. " +
+            var sources = $"GRADE {(Directory.Exists(gradeFolder) ? "OK" : "AUSENTE")} · " +
+                $"MAPA {(Directory.Exists(mapFolder) ? "OK" : "AUSENTE")} · " +
+                $"CADASTRO {(File.Exists(catalogFile) ? "OK" : "AUSENTE")}";
+            MainTimelineStatus.Text = $"24 horas · {result.Blocks.Length} blocos · {result.Rows.Count} áudios/referências · " +
+                $"{pending} pendente(s) · {result.CatalogCount} códigos no cadastro · {sources} · atualização {result.UpdatedAt:HH:mm}. " +
                 "Somente consulta: a fila e o áudio no AR permanecem independentes.";
         }
         catch (Exception ex)

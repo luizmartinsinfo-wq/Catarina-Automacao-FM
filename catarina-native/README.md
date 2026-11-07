@@ -3,6 +3,16 @@
 Primeira base **separada** do Catarina Automação FM R4P47, para Windows 11.
 O objetivo é migrar com segurança, mantendo a aparência e os dados existentes.
 
+## Atualização do Estúdio — programação consolidada de 24 horas
+
+- A aba principal do Estúdio mostra **24 faixas horárias completas**, da hora atual até a próxima virada de 24 horas, inclusive as horas sem blocos.
+- Cada faixa reúne as quantidades de blocos **GRADE** e **MAPA**, referências de áudio, pendências e a situação geral. Clique na faixa para expandir os itens e dê dois cliques para ir à linha do tempo.
+- As abas **ÁUDIOS · LINHA DO TEMPO** e **BLOCOS · GRADE/MAPA** mostram todos os itens e seus respectivos códigos, programas e diagnósticos do cadastro.
+- A visão usa os TXT e o `cadastro.json` em modo de leitura, sinalizando GRADE, MAPA ou cadastro ausentes. Há atualização periódica e um botão de atualização manual, preservando a seleção e a posição de rolagem.
+- **FILA DE EXECUÇÃO · AR** permanece em aba independente, com as funções originais. Nenhum bloco da visão de 24 horas é enviado automaticamente ao AR por essa interface.
+- Para testar a integração, selecione um bloco na aba ÁUDIOS ou BLOCOS e clique em **Preparar bloco (teste)**. A ação solicita confirmação, exige AR completamente parado e não altera os TXT originais.
+- O executável dessa atualização é gerado pelo fluxo `build-catarina-native.yml`, no pacote `Catarina_Nativo_Estudio_24H_02_Windows_x64`.
+
 ## O que esta base já implementa no código
 
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.

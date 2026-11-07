@@ -177,6 +177,31 @@ Check(projected.Count == 5 && projected[0].Code == "M002" &&
     projected[3].BlockLabel == "RÍGIDO", "previsao de 24 horas mostra cada audio na ordem");
 Check(projected.All(x => x.Status == "SEM CADASTRO"),
     "referencias continuam visiveis se cadastro nao estiver vinculado");
+var hourSlots = HourTimelineProjection.Create(
+    new DateTime(2026, 11, 8, 7, 37, 0), draft.Blocks, projected);
+Check(hourSlots.Count == 24 &&
+    hourSlots[0].Start == new DateTime(2026, 11, 8, 7, 0, 0) &&
+    hourSlots[23].End == new DateTime(2026, 11, 9, 7, 0, 0),
+    "painel central sempre mostra exatamente 24 faixas horarias");
+Check(hourSlots[1].GradeBlocks == 1 && hourSlots[1].MapBlocks == 1 &&
+    hourSlots[1].AudioCount == 5 && hourSlots[1].PendingCount == 5 &&
+    hourSlots[1].Status == "CONFERIR",
+    "GRADE e MAPA da mesma hora sao consolidados sem perder pendencias");
+Check(hourSlots[0].Status == "SEM PROGRAMAÇÃO" &&
+    hourSlots[0].Items.Count == 0,
+    "hora sem bloco aparece explicitamente, sem inventar audio");
+var midnightSlots = HourTimelineProjection.Create(
+    new DateTime(2026, 11, 7, 23, 45, 0), [
+        new PlannedTxtBlock(new DateTime(2026, 11, 7, 23, 55, 0),
+            "23:55", "M001", "", "SABADO.txt", false),
+        new PlannedTxtBlock(new DateTime(2026, 11, 8, 0, 5, 0),
+            "00:05", "C001", "", "DOMINGO.txt", false) { Source = "MAPA" }
+    ], []);
+Check(midnightSlots[0].GradeBlocks == 1 &&
+    midnightSlots[1].MapBlocks == 1 &&
+    midnightSlots[1].Start.Date == new DateTime(2026, 11, 8) &&
+    midnightSlots[23].Start.Date == new DateTime(2026, 11, 8),
+    "24 blocos horarios atravessam meia-noite e preservam origem GRADE/MAPA");
 Check(BlockPreparationCapacity.ExpectedItems("C000, C001 @TTS_CHAMADA") == 3 &&
     BlockPreparationCapacity.CanRequest(8, 1, "C000 C001 @TTS_CHAMADA") &&
     !BlockPreparationCapacity.CanRequest(10, 1, "C000 C001 @TTS_CHAMADA") &&
