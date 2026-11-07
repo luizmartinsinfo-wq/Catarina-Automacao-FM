@@ -19,7 +19,7 @@ public static class HardClockQueuePolicy
             itemTime > cutTime).ToArray();
     }
 
-    private static bool TryReadTime(string key, out DateTime scheduled)
+    public static bool TryReadTime(string key, out DateTime scheduled)
     {
         scheduled = default;
         var parts = key.Split('|');

@@ -94,7 +94,8 @@ public partial class MainWindow : Window
             AutoContinueCheckbox.IsChecked = state.AutoContinueEnabled;
             AutomaticTtsCheckbox.IsChecked = state.AutomaticTtsEnabled;
             HardScheduleCheckbox.IsChecked = state.HardScheduleEnabled;
-            _engine.RestoreQueue(state.Queue);
+            var recoveredQueue = StartupQueueRecovery.Filter(state.Queue ?? [], DateTime.Now);
+            _engine.RestoreQueue(recoveredQueue.Items);
             AirDeviceCombo.SelectedValue = PickExistingDevice(state.AirDeviceId);
             CueDeviceCombo.SelectedValue = PickExistingDevice(state.CueDeviceId);
             AuxDeviceCombo.SelectedValue = PickExistingDevice(state.AuxiliaryDeviceId);
@@ -142,8 +143,11 @@ public partial class MainWindow : Window
                 ? "Configuração danificada sem backup válido: modo seguro. Reconfigure e confira a fila antes do PLAY."
                 : PrototypeStateStore.LastLoadUsedBackup
                     ? "Configuração principal danificada: último backup recuperado. Confira a fila antes do PLAY."
+                    : recoveredQueue.Discarded > 0
+                        ? $"Recuperação: {recoveredQueue.Discarded} áudio(s) automáticos vencidos retirados. Confira a fila antes do PLAY."
                     : "Estúdio nativo pronto para testes locais. Nenhuma configuração da R4P47 foi alterada.",
-                PrototypeStateStore.LastLoadUsedBackup || PrototypeStateStore.LastLoadUnrecoverable);
+                PrototypeStateStore.LastLoadUsedBackup || PrototypeStateStore.LastLoadUnrecoverable ||
+                recoveredQueue.Discarded > 0);
             if (AutoTxtCheckbox.IsChecked == true) await ScanTxtAsync();
         }
         catch (Exception ex)

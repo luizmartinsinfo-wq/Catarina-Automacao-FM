@@ -40,6 +40,18 @@ var manual = new QueueEntry { Title = "Entrada manual" };
 var kept = HardClockQueuePolicy.KeepAfterCut([stale, same, future, manual], cutKey);
 Check(kept.Count == 1 && ReferenceEquals(kept[0], future),
     "corte rigido elimina blocos vencidos e preserva futuros");
+var restartAt = new DateTime(2026, 11, 8, 0, 10, 0);
+var recent = new QueueEntry { Title = "Recente", BlockKey = "MAPA|2026-11-07T23:50|sabado.txt" };
+var expired = new QueueEntry { Title = "Vencido", BlockKey = "GRADE|2026-11-07T22:00|sabado.txt" };
+var unknown = new QueueEntry { Title = "Chave incorreta", BlockKey = "invalido" };
+var restartRecovery = StartupQueueRecovery.Filter([expired, recent, unknown, manual, future], restartAt);
+Check(restartRecovery.Discarded == 2 && restartRecovery.Items.Count == 3 &&
+    ReferenceEquals(restartRecovery.Items[0], recent) &&
+    ReferenceEquals(restartRecovery.Items[1], manual) &&
+    ReferenceEquals(restartRecovery.Items[2], future),
+    "reinicio preserva fila manual, blocos recentes e futuros sem repetir vencidos");
+Check(StartupQueueRecovery.Filter([recent], new DateTime(2026, 11, 8, 0, 20, 0)).Items.Count == 1,
+    "limite inclusivo de trinta minutos");
 var testRoot = Path.Combine(Path.GetTempPath(), "CatarinaNativeSmoke_" + Guid.NewGuid().ToString("N"));
 try
 {
