@@ -1,5 +1,6 @@
 using Catarina.Native.Services;
 using Catarina.Native.Models;
+using System.Net;
 
 static void Check(bool condition, string message)
 {
@@ -56,6 +57,12 @@ Check(TransitionFadePolicy.Duration(2, 4) == 2, "crossfade normal de dois segund
 Check(TransitionFadePolicy.Duration(2, 1) == 0.5, "vinheta curta utiliza fade reduzido");
 Check(TransitionFadePolicy.Duration(2, 0.1) == 0.05, "vinheta muito curta audivel");
 Check(TransitionFadePolicy.Duration(0, 3) == 0, "fade desativado");
+Check(TtsRetryPolicy.IsTransient(HttpStatusCode.TooManyRequests) &&
+    TtsRetryPolicy.IsTransient(HttpStatusCode.ServiceUnavailable), "TTS falha temporaria aceita 1 retry");
+Check(!TtsRetryPolicy.IsTransient(HttpStatusCode.Unauthorized) &&
+    !TtsRetryPolicy.IsTransient(HttpStatusCode.BadRequest), "TTS chave ou pedido invalido nao repete");
+Check(TtsRetryPolicy.Delay(HttpStatusCode.TooManyRequests) >
+    TtsRetryPolicy.Delay(HttpStatusCode.BadGateway), "TTS limite de API aguarda mais");
 var testRoot = Path.Combine(Path.GetTempPath(), "CatarinaNativeSmoke_" + Guid.NewGuid().ToString("N"));
 try
 {

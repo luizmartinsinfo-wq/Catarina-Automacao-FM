@@ -76,8 +76,21 @@ public static class TtsGateway
             // A second caller must recheck after the first one has finished.
             // That prevents repeated API billing and competing .partial writes.
             if (CacheIsValid(output, eleven)) return (output, true);
-            return await GenerateUncachedAsync(provider, key, model, voice,
-                instruction, spokenText, output, eleven, token);
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    return await GenerateUncachedAsync(provider, key, model, voice,
+                        instruction, spokenText, output, eleven, token);
+                }
+                catch (HttpRequestException ex) when (attempt == 0 &&
+                    TtsRetryPolicy.IsTransient(ex.StatusCode))
+                {
+                    // One bounded retry for temporary API outages; never
+                    // retry invalid credentials or an unsupported voice.
+                    await Task.Delay(TtsRetryPolicy.Delay(ex.StatusCode), token);
+                }
+            }
         }
         finally { gate.Release(); }
     }
@@ -170,6 +183,7 @@ public static class TtsGateway
         if (response.IsSuccessStatusCode) return;
         var body = await response.Content.ReadAsStringAsync(token);
         if (body.Length > 350) body = body[..350];
-        throw new HttpRequestException($"API HTTP {(int)response.StatusCode}: {body}");
+        throw new HttpRequestException($"API HTTP {(int)response.StatusCode}: {body}",
+            inner: null, statusCode: response.StatusCode);
     }
 }
