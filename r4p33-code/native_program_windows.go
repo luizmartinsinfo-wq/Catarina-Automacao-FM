@@ -6,12 +6,13 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // officialVoiceBackground resolves and decodes the bed outside the WASAPI
 // callback. A missing bed must never prevent a spoken announcement from airing.
 func (a *App) officialVoiceBackground(t Track) (*mediaTrack, float64) {
-	if t.Kind != "voice" && t.Kind != "news" || t.BedID == "none" { return nil, 0 }
+	if (t.Kind != "voice" && t.Kind != "news") || t.BedID == "none" { return nil, 0 }
 	a.store.mu.Lock()
 	st := &a.store.state
 	s := st.Settings
@@ -20,19 +21,34 @@ func (a *App) officialVoiceBackground(t Track) (*mediaTrack, float64) {
 	bedID := t.BedID
 	if bedID == "" { bedID = s.VoiceBedID }
 	var bed Track
-	for _, candidate := range st.Tracks {
-		if candidate.Kind == "bed" && (bedID != "" && candidate.ID == bedID || bedID == "" && candidate.Artist == "TRILHAS_LOCUCAO") {
-			bed = candidate; break
+	if !strings.HasPrefix(bedID, folderPrefix) {
+		for _, candidate := range st.Tracks {
+			if candidate.Kind == "bed" && (bedID != "" && candidate.ID == bedID || bedID == "" && candidate.Artist == "TRILHAS_LOCUCAO") {
+				bed = candidate
+				break
+			}
 		}
 	}
-	level := s.Bed
+	level := 0.10 // Standalone TTS bed, independent of regular grade track volume.
+	if s.VoiceBedVolume != nil { level = *s.VoiceBedVolume }
 	a.store.mu.Unlock()
+
+	if strings.HasPrefix(bedID, folderPrefix) {
+		// The existing registered-folder selector keeps a non-repeating random
+		// rotation and persists the last used file between announcements.
+		if err := a.store.update(func(st *State) error {
+			var selectionErr error
+			bed, selectionErr = a.store.selectFolder(st, bedID, false, time.Now())
+			return selectionErr
+		}); err != nil { return nil, 0 }
+	}
 	if bed.ID == "" || bed.Path == "" { return nil, 0 }
 	decoded, err := officialPCMCache.load(bed.Path)
 	if err != nil { return nil, 0 }
 	clipped, err := nativeProgramClip(bed, decoded)
 	if err != nil { return nil, 0 }
-	if level < 0 { level = 0 }; if level > 1 { level = 1 }
+	if level < 0 { level = 0 }
+	if level > 1 { level = 1 }
 	return clipped, level
 }
 
