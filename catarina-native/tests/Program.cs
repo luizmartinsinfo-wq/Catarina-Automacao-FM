@@ -85,6 +85,13 @@ Check(cooldown.Failed("GRADE-08", warmAt.AddSeconds(30)) == TimeSpan.FromMinutes
     "intervalo aumenta apos nova falha");
 cooldown.Succeeded("GRADE-08");
 Check(cooldown.CanTry("GRADE-08", warmAt), "sucesso zera bloqueio de novas preparacoes");
+var order = new List<string> { "A", "B", "C", "D" };
+Check(QueueReorder.MoveAfter(order, "A", "C", x => x) &&
+    order.SequenceEqual(["B", "C", "A", "D"]), "arrastar audio apos outro da grade");
+Check(QueueReorder.MoveAfter(order, "B", null, x => x) &&
+    order.SequenceEqual(["C", "A", "D", "B"]), "arrastar audio ate final da fila");
+Check(!QueueReorder.MoveAfter(order, "C", "AUSENTE", x => x) &&
+    order.SequenceEqual(["C", "A", "D", "B"]), "destino inexistente nao altera fila");
 var testRoot = Path.Combine(Path.GetTempPath(), "CatarinaNativeSmoke_" + Guid.NewGuid().ToString("N"));
 try
 {

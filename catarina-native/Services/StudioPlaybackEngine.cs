@@ -349,6 +349,16 @@ public sealed class StudioPlaybackEngine : IDisposable
         QueueChanged?.Invoke();
     }
 
+    public void MoveToAfter(string id, string? afterId)
+    {
+        bool changed;
+        lock (_sync)
+        {
+            changed = QueueReorder.MoveAfter(_queue, id, afterId, q => q.Id);
+        }
+        if (changed) QueueChanged?.Invoke();
+    }
+
     public void ToggleLoop(string id)
     {
         lock (_sync)

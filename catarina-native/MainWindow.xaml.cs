@@ -24,6 +24,9 @@ public partial class MainWindow : Window
     private QueueEntry? _lastStarted;
     private readonly List<AudioDeviceOption> _devices = [];
     private Point _dragStart;
+    private Point _queueDragStart;
+    private string? _queueDragEntryId;
+    private sealed record QueueMoveDrag(string Id);
     private bool _loading = true;
     private string _libraryFolder = "";
     private string _txtGradeFolder = "";
@@ -468,15 +471,81 @@ public partial class MainWindow : Window
 
     private void QueueGrid_DragOver(object sender, DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(typeof(QueueEntry)) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Effects = e.Data.GetDataPresent(typeof(QueueMoveDrag)) ? DragDropEffects.Move :
+            e.Data.GetDataPresent(typeof(QueueEntry)) ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
     private void QueueGrid_Drop(object sender, DragEventArgs e)
     {
-        if (e.Data.GetData(typeof(QueueEntry)) is not QueueEntry audio) return;
         var row = ItemsControl.ContainerFromElement(QueueGrid, e.OriginalSource as DependencyObject) as DataGridRow;
+        if (e.Data.GetData(typeof(QueueMoveDrag)) is QueueMoveDrag moving)
+        {
+            _engine.MoveToAfter(moving.Id, (row?.Item as QueueEntry)?.Id);
+            SetStatus("Posição do áudio alterada na grade. O arquivo em execução não foi interrompido.");
+            e.Handled = true;
+            return;
+        }
+        if (e.Data.GetData(typeof(QueueEntry)) is not QueueEntry audio) return;
         AddLibraryAudio(audio, (row?.Item as QueueEntry)?.Id);
+        e.Handled = true;
+    }
+
+    private void QueueGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _queueDragStart = e.GetPosition(QueueGrid);
+        var row = ItemsControl.ContainerFromElement(QueueGrid, e.OriginalSource as DependencyObject) as DataGridRow;
+        _queueDragEntryId = (row?.Item as QueueEntry)?.Id;
+    }
+
+    private void QueueGrid_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed ||
+            string.IsNullOrEmpty(_queueDragEntryId)) return;
+        var current = e.GetPosition(QueueGrid);
+        if (Math.Abs(current.X - _queueDragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(current.Y - _queueDragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+        DragDrop.DoDragDrop(QueueGrid, new DataObject(typeof(QueueMoveDrag),
+            new QueueMoveDrag(_queueDragEntryId)), DragDropEffects.Move);
+        _queueDragEntryId = null;
+    }
+
+    private void QueueGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        var row = ItemsControl.ContainerFromElement(QueueGrid, e.OriginalSource as DependencyObject) as DataGridRow;
+        if (row?.Item is QueueEntry entry && File.Exists(entry.Path))
+            Execute(() => _engine.Preview(entry.Path));
+    }
+
+    private void QueueGrid_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (QueueGrid.SelectedItem is not QueueEntry entry) return;
+        if (e.Key == Key.Delete)
+        {
+            _engine.Remove(entry.Id);
+            e.Handled = true;
+        }
+        else if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control) &&
+                 e.Key is Key.Up or Key.Down)
+        {
+            _engine.Move(entry.Id, e.Key == Key.Up ? -1 : 1);
+            e.Handled = true;
+        }
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.P || Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)) return;
+        // P alone should not interrupt text entry; Ctrl+P always operates the
+        // transport, as requested by the studio keyboard layout.
+        if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Control) &&
+            (e.OriginalSource is TextBox or PasswordBox or ComboBox)) return;
+        if (_engine.IsPlaying && !_engine.IsPaused) Execute(_engine.Pause);
+        else
+        {
+            Execute(_engine.Play);
+            _autoContinueArmed = _engine.IsPlaying;
+        }
         e.Handled = true;
     }
 

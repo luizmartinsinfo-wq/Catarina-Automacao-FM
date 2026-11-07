@@ -15,6 +15,7 @@
     <Compile Include="../Services/TtsRetryPolicy.cs" Link="TtsRetryPolicy.cs" />
     <Compile Include="../Services/TtsPrewarmTracker.cs" Link="TtsPrewarmTracker.cs" />
     <Compile Include="../Services/TtsRetryCooldown.cs" Link="TtsRetryCooldown.cs" />
+    <Compile Include="../Services/QueueReorder.cs" Link="QueueReorder.cs" />
     <Compile Include="../Services/PrototypeStateStore.cs" Link="PrototypeStateStore.cs" />
     <Compile Include="../Models/QueueEntry.cs" Link="QueueEntry.cs" />
   </ItemGroup>

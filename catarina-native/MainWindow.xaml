@@ -7,7 +7,8 @@
         FontFamily="Segoe UI" FontSize="13"
         Width="1500" Height="900" MinWidth="1120" MinHeight="700"
         WindowStartupLocation="CenterScreen"
-        Loaded="Window_Loaded" Closing="Window_Closing">
+        Loaded="Window_Loaded" Closing="Window_Closing"
+        PreviewKeyDown="Window_PreviewKeyDown">
   <Window.Resources>
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
@@ -162,6 +163,8 @@
             <DockPanel>
               <DockPanel DockPanel.Dock="Top" Margin="4,1,4,8">
                 <TextBlock Style="{StaticResource PanelTitle}" VerticalAlignment="Center">PROGRAMAÇÃO · GRADE</TextBlock>
+                <TextBlock Foreground="{StaticResource MutedBrush}" FontSize="11" VerticalAlignment="Center"
+                           Margin="12,0,0,0">Arraste para reorganizar · 2 cliques: pré-escuta · Delete: excluir</TextBlock>
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                   <Button Content="＋ Áudio" Click="AddFilesButton_Click" />
                   <Button Content="↑" Click="MoveUpButton_Click" />
@@ -172,6 +175,11 @@
                 </StackPanel>
               </DockPanel>
               <DataGrid x:Name="QueueGrid" AlternationCount="2" AllowDrop="True"
+                        IsReadOnly="True" CanUserAddRows="False"
+                        PreviewKeyDown="QueueGrid_PreviewKeyDown"
+                        MouseDoubleClick="QueueGrid_MouseDoubleClick"
+                        PreviewMouseLeftButtonDown="QueueGrid_PreviewMouseLeftButtonDown"
+                        PreviewMouseMove="QueueGrid_PreviewMouseMove"
                         Drop="QueueGrid_Drop" DragOver="QueueGrid_DragOver">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="CÓD." Binding="{Binding Code}" Width="65" />
