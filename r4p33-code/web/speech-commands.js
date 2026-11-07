@@ -60,40 +60,89 @@ document.addEventListener('change',event=>{
  }
 });
 
+function speechPreparationFacts(en){
+ const script=state.smartScripts?.find(s=>'@SMART:'+s.id===en.trackId);
+ const tts=state.speechCommands?.find(c=>'@TTS:'+c.id===en.trackId);
+ const words=script?.text||tts?.text||'';
+ return {
+  needsMinute:words.includes('{{hora}}')||(script?.mode==='prompt'&&/hor[aá]rio|hora atual|horas são|diga a hora/i.test(words)),
+  needsFresh:!!script?.searchWeb||/{{(?:noticia|temperatura|minima|maxima|condicao)}}/.test(words)||/not[ií]cia|manchete|previs[aã]o|clima/i.test(words),
+  needsDate:words.includes('{{data}}'),
+  needsMusic:/{{(?:ultimas_musicas|proxima_musica|artista|musica|curiosidade_musical|ano_lancamento)}}/.test(words)
+ };
+}
 class SpeechQueuePreparation {
- constructor(){this.busy=false;this.statuses=new Map();this.retry=new Map()}
- status(en){if(!en.trackId?.startsWith('@TTS:')&&!en.trackId?.startsWith('@SMART:'))return '';const mode=queueSpeechDelivery(en.trackId),s=this.statuses.get(en.id);if(s?.type==='preparing')return mode==='text'?'PREPARANDO TEXTO…':'GERANDO…';if(s?.type==='error')return 'FALHA · TENTAR NOVAMENTE';if(en.speech&&new Date(en.speech.validUntil)>new Date()){if(mode==='text')return 'TEXTO PRONTO';const t=track(en.speech.trackId);return 'ÁUDIO PRONTO'+(t?.speech?.voice?' · '+t.speech.voice:'')}return mode==='text'?'LEITURA AO VIVO':mode==='manual'?'GERAR MANUALMENTE':'GERAR AUTOMATICAMENTE'}
+ constructor(){this.busy=false;this.statuses=new Map();this.retry=new Map();this.justAdded=[]}
+ hasReadyAudio(en,at=new Date()){
+  const p=en?.speech;if(!p||!(new Date(p.validUntil)>at))return false;
+  return queueSpeechDelivery(en.trackId)==='text'?!!p.text:!!track(p.trackId);
+ }
+ status(en){
+  if(!en.trackId?.startsWith('@TTS:')&&!en.trackId?.startsWith('@SMART:'))return '';
+  const mode=queueSpeechDelivery(en.trackId),s=this.statuses.get(en.id);
+  if(s?.type==='preparing')return mode==='text'?'PREPARANDO TEXTO…':'GERANDO…';
+  if(this.hasReadyAudio(en)){const t=track(en.speech.trackId);return mode==='text'?'TEXTO PRONTO':'ÁUDIO PRONTO'+(t?.speech?.voice?' · '+t.speech.voice:'')}
+  if(s?.type==='error')return 'FALHA · TENTAR NOVAMENTE';
+  return mode==='text'?'LEITURA AO VIVO':mode==='manual'?'GERAR MANUALMENTE':'GERAR AUTOMATICAMENTE';
+ }
+ // A manually inserted, time-independent speech item starts rendering at once.
+ // Live weather/news, date and minute-of-day still wait for their freshness
+ // window, otherwise they could announce facts from hours before playout.
+ enqueueAdded(entries){
+  for(const en of entries||[]){
+   if(!en?.id||!/^@(TTS|SMART):/.test(en.trackId)||queueSpeechDelivery(en.trackId)!=='auto')continue;
+   const facts=speechPreparationFacts(en);
+   if(facts.needsMinute||facts.needsFresh||facts.needsDate||this.hasReadyAudio(en))continue;
+   if(!this.justAdded.includes(en.id))this.justAdded.push(en.id);
+  }
+  if(this.justAdded.length){renderQueue();queueMicrotask(()=>{void this.pump().catch(e=>toast(e.message,true))})}
+ }
  async prepare(entryId,at=new Date(),manual=false){
-  if(this.busy){if(manual)toast('Uma locução já está em preparação. Aguarde.');return}this.busy=true;this.statuses.set(entryId,{type:'preparing'});renderQueue();
-  try{await api('speech-command/prepare',{entryId,at:at.toISOString()});this.statuses.delete(entryId);this.retry.set(entryId,Date.now()+10000);await refresh();if(manual)toast(queueSpeechDelivery(state.queue?.find(e=>e.id===entryId)?.trackId)==='text'?'Texto preparado para leitura ao vivo.':'Áudio preparado. O comando permanece na sua posição da fila.')}
-  catch(e){this.statuses.set(entryId,{type:'error',message:e.message});this.retry.set(entryId,Date.now()+30000);if(manual)toast(e.message,true);renderQueue()}
-  finally{this.busy=false}
+  if(this.busy){if(manual)toast('Uma locução já está em preparação. Aguarde.');return}
+  this.busy=true;this.statuses.set(entryId,{type:'preparing'});renderQueue();
+  try{
+   await api('speech-command/prepare',{entryId,at:at.toISOString()});
+   this.statuses.delete(entryId);this.retry.set(entryId,Date.now()+10000);
+   await refresh();
+   if(manual)toast(queueSpeechDelivery(state.queue?.find(e=>e.id===entryId)?.trackId)==='text'?'Texto preparado para leitura ao vivo.':'Áudio preparado. O comando permanece na sua posição da fila.');
+  }catch(e){
+   this.statuses.set(entryId,{type:'error',message:e.message});this.retry.set(entryId,Date.now()+30000);
+   if(manual)toast(e.message,true);
+   renderQueue();
+  }finally{this.busy=false}
  }
  async pump(){
-  if(!state||!leaseReady||this.busy||engine.busy||!engine.automatic||engine.mode!=='playing'||state.pauseHold)return;
+  if(!state||!leaseReady||this.busy)return;
+  // Process live manual additions before the normal time-window queue. The
+  // saved Entry.Speech track is the deduplication key, even after UI refresh.
+  while(this.justAdded.length){
+   const id=this.justAdded.shift(),en=state.queue?.find(q=>q.id===id);
+   if(!en||queueSpeechDelivery(en.trackId)!=='auto'||this.hasReadyAudio(en))continue;
+   const facts=speechPreparationFacts(en);
+   if(facts.needsMinute||facts.needsFresh||facts.needsDate)continue;
+   if((this.retry.get(id)||0)>Date.now())continue;
+   await this.prepare(id,new Date());
+   return;
+  }
+  if(engine.busy||!engine.automatic||engine.mode!=='playing'||state.pauseHold)return;
   const line=queueTimeline(engine,state);if(line.looping)return;
-  // A TTS already prepared must not prevent preparation of later TTS items.
   for(const row of line.rows){
    if(!row.entry.trackId.startsWith('@TTS:')&&!row.entry.trackId.startsWith('@SMART:'))continue;
    if(queueSpeechDelivery(row.entry.trackId)==='manual')continue;
    if(row.blocked||row.manual||row.missing)break;
-   const script=state.smartScripts?.find(s=>'@SMART:'+s.id===row.entry.trackId);
-   const tts=state.speechCommands?.find(c=>'@TTS:'+c.id===row.entry.trackId);
-   const words=script?.text||tts?.text||'';
-   const needsMinute=words.includes('{{hora}}')||(script?.mode==='prompt'&&/hor[aá]rio|hora atual|horas são|diga a hora/i.test(words));
-   const needsFresh=!!script?.searchWeb||/{{(?:noticia|temperatura|minima|maxima|condicao)}}/.test(words)||/not[ií]cia|manchete|previs[aã]o|clima/i.test(words);
-   const needsMusic=/{{(?:ultimas_musicas|proxima_musica|artista|musica|curiosidade_musical|ano_lancamento)}}/.test(words);
-   const ahead=needsMinute?75:needsFresh?150:needsMusic?210:speechAheadSeconds();
+   const facts=speechPreparationFacts(row.entry);
+   const ahead=facts.needsMinute?75:facts.needsFresh?150:facts.needsDate?210:facts.needsMusic?210:speechAheadSeconds();
    if(row.seconds>ahead)continue;
    if((this.retry.get(row.entry.id)||0)>Date.now())continue;
-   const at=new Date(Date.now()+Math.max(0,row.seconds)*1000),p=row.entry.speech;
-   if(p&&new Date(p.validUntil)>at&&(!needsMinute||Math.floor(new Date(p.forTime).getTime()/60000)===Math.floor(at.getTime()/60000)))continue;
+   const at=new Date(Date.now()+Math.max(0,row.seconds)*1000);
+   if(this.hasReadyAudio(row.entry,at)&&(!facts.needsMinute||Math.floor(new Date(row.entry.speech.forTime).getTime()/60000)===Math.floor(at.getTime()/60000)))continue;
    await this.prepare(row.entry.id,at);
    return;
   }
  }
 }
 const speechQueue=new SpeechQueuePreparation();
+window.catarinaSpeechQueue=speechQueue;
 document.addEventListener('input',e=>{if(e.target.closest('#speechVoiceForm'))voiceTimetableDirty=true;if(e.target.id==='speechCommandText')speechNewsVisibility()});
 document.addEventListener('change',e=>{if(e.target.closest('#speechVoiceForm'))voiceTimetableDirty=true;if(e.target.id==='speechNewsMode')speechNewsVisibility();if(e.target.id==='speechCommandType'){$('speechCommandText').value=SPEECH_EXAMPLES[e.target.value];speechNewsVisibility()}});
 document.addEventListener('click',async e=>{
