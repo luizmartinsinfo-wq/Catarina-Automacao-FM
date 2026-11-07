@@ -248,13 +248,19 @@ func (a *App) prepareSpeechCommand(w http.ResponseWriter, r *http.Request) {
 		}
 		at = parsed.In(time.Local)
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 125*time.Second)
-	defer cancel()
 	entry, found := a.commandEntry(q.EntryID)
 	if !found {
 		fail(w, errors.New("comando não encontrado na fila"), 404)
 		return
 	}
+	// Smart drops run two sequential provider operations: drafting the words
+	// and synthesizing their audio. Their combined deadline must cover both.
+	limit := 125 * time.Second
+	if strings.HasPrefix(entry.TrackID, smartPrefix) {
+		limit = 250 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), limit)
+	defer cancel()
 	var t Track
 	var p *PreparedSpeech
 	var e error
