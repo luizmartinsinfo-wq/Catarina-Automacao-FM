@@ -466,6 +466,30 @@ Check(HardDeadlinePolicy.Check(deadlineAt, deadlineAt.AddMilliseconds(-1)) ==
     HardDeadlinePolicy.Check(deadlineAt, deadlineAt.AddSeconds(1),
         TimeSpan.Zero) == HardDeadlineState.Missed,
     "relogio rigido nunca dispara antes da hora nem apos a janela de tolerancia");
+var admissionKey = "MAPA|2026-11-07T14:00|SABADO.txt";
+var earlierKey = "GRADE|2026-11-07T13:45|SABADO.txt";
+var newCommercials = new[] {
+    new QueueEntry { BlockKey = admissionKey },
+    new QueueEntry { BlockKey = admissionKey }
+};
+var tenQueued = Enumerable.Range(0, 10)
+    .Select(i => new QueueEntry { BlockKey = $"{earlierKey}|{i}" }).ToArray();
+var elevenQueued = Enumerable.Range(0, 11)
+    .Select(i => new QueueEntry { BlockKey = $"{earlierKey}|{i}" }).ToArray();
+Check(AtomicQueueAdmissionPolicy.CanAppend(tenQueued, newCommercials, admissionKey) &&
+    !AtomicQueueAdmissionPolicy.CanAppend(elevenQueued, newCommercials, admissionKey) &&
+    !AtomicQueueAdmissionPolicy.CanAppend([], newCommercials, admissionKey,
+        admissionKey.ToLowerInvariant()) &&
+    !AtomicQueueAdmissionPolicy.CanAppend(
+        [new QueueEntry { BlockKey = admissionKey.ToLowerInvariant() }],
+        newCommercials, admissionKey) &&
+    !AtomicQueueAdmissionPolicy.ValidBlock(
+        [new QueueEntry { BlockKey = earlierKey }], admissionKey) &&
+    !AtomicQueueAdmissionPolicy.ValidBlock(
+        Enumerable.Repeat(new QueueEntry { BlockKey = admissionKey }, 13).ToArray(),
+        admissionKey) &&
+    AtomicQueueAdmissionPolicy.ValidBlock(newCommercials, admissionKey),
+    "motor admite bloco inteiro de GRADE/MAPA de forma atomica e impede duplicidade e excesso");
 var commercialGroup = new CommercialGroup("C123", "Loja exemplo", true,
     "2026-11-01", "2026-11-30", [
         new CommercialGroupItem("track1", "", true, "", ""),

@@ -2058,7 +2058,7 @@ public partial class MainWindow : Window
                 }
                 if (!_engine.TryStartHardBlock(prepared.Items, key))
                 {
-                    HardScheduleStatus.Text = "Horário rígido bloqueado: há áudio manual na fila.";
+                    HardScheduleStatus.Text = "Horário rígido bloqueado: áudio manual na fila ou bloco inválido/acima de 12 itens.";
                     return;
                 }
                 _preparedKeys.Add(key);
@@ -2246,6 +2246,17 @@ public partial class MainWindow : Window
                 }
                 if (!_engine.TryAppendTestBlock(prepared.Items, key, allowWhilePlaying: true))
                 {
+                    // The engine checks capacity under its own lock. If a
+                    // concurrent manual action filled the queue after our
+                    // last snapshot, preserve this block's place in order.
+                    var afterReject = _engine.QueueSnapshot();
+                    if (afterReject.Count + prepared.Items.Count >
+                        AtomicQueueAdmissionPolicy.AutomaticQueueLimit)
+                    {
+                        barrier = $"Fila alterada durante a inserção de {block.Source} {block.Start}; " +
+                            "aguardando vagas sem inverter a programação.";
+                        break;
+                    }
                     Skip($"Bloco {block.Source} {block.Start} já presente ou não disponível.");
                     continue;
                 }

@@ -38,6 +38,7 @@
     <Compile Include="../Services/BlockPreparationCapacity.cs" Link="BlockPreparationCapacity.cs" />
     <Compile Include="../Services/AutomaticFeederCapacityPolicy.cs" Link="AutomaticFeederCapacityPolicy.cs" />
     <Compile Include="../Services/HardDeadlinePolicy.cs" Link="HardDeadlinePolicy.cs" />
+    <Compile Include="../Services/AtomicQueueAdmissionPolicy.cs" Link="AtomicQueueAdmissionPolicy.cs" />
     <Compile Include="../Services/QueueTimeForecast.cs" Link="QueueTimeForecast.cs" />
     <Compile Include="../Services/PlanFolderDiscovery.cs" Link="PlanFolderDiscovery.cs" />
     <Compile Include="../Services/PrototypeStateStore.cs" Link="PrototypeStateStore.cs" />

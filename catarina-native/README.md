@@ -135,6 +135,16 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - O comportamento foi coberto por testes de limite de horário. A validação com relógio real e a mesa de som continua necessária antes de uso ao vivo.
 - Pacote Windows x64: `Catarina_Nativo_Estudio_24H_15_Windows_x64`.
 
+## Integridade da fila no motor de áudio — pacote 16
+
+- A capacidade máxima de **12 itens automáticos** agora é verificada **dentro do bloqueio do próprio motor**, no instante exato de incluir um bloco GRADE/MAPA. Isso fecha a possibilidade de a fila mudar entre a conferência da interface e a inserção.
+- A inclusão exige um **bloco inteiro**, com todas as entradas identificadas pela mesma chave de origem, data, horário e TXT; blocos com chaves inconsistentes ou com mais de 12 áudios são recusados.
+- A comparação das chaves de blocos é independente de maiúsculas/minúsculas, inclusive para o bloco que está tocando, impedindo duplicação de comerciais e músicas por variação de nomes.
+- Se a fila mudar enquanto o motor processa a inclusão, o alimentador espera espaço para o bloco atual, **sem passar um bloco posterior à frente**.
+- O disparo de horário rígido também exige um bloco consistente; continua preservando entradas manuais já presentes na fila. Testes cobrem capacidade exata, fila cheia, duplicação e validação dos códigos.
+- A alteração não mexe na transição seca das vinhetas nem nos dispositivos AR, botões e pré-escuta. O executável foi compilado em CI; testar antes de colocar no AR ao vivo.
+- Pacote Windows x64: `Catarina_Nativo_Estudio_24H_16_Windows_x64`.
+
 ## O que esta base já implementa no código
 
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.

@@ -305,13 +305,13 @@ public sealed class StudioPlaybackEngine : IDisposable
     public bool TryAppendTestBlock(IReadOnlyList<QueueEntry> entries, string blockKey,
         bool allowWhilePlaying = false)
     {
-        if (entries.Count == 0 || string.IsNullOrWhiteSpace(blockKey)) return false;
+        if (!AtomicQueueAdmissionPolicy.ValidBlock(entries, blockKey)) return false;
         lock (_sync)
         {
             ThrowIfDisposed();
             if ((_playing && !allowWhilePlaying) ||
-                (_playing && _current?.BlockKey == blockKey) ||
-                _queue.Any(x => x.BlockKey == blockKey)) return false;
+                !AtomicQueueAdmissionPolicy.CanAppend(_queue, entries, blockKey,
+                    _playing ? _current?.BlockKey : null)) return false;
             _queue.AddRange(entries.Select(Copy));
         }
         QueueChanged?.Invoke();
@@ -322,7 +322,7 @@ public sealed class StudioPlaybackEngine : IDisposable
     // can be interrupted; manual entries are never discarded by the scheduler.
     public bool TryStartHardBlock(IReadOnlyList<QueueEntry> entries, string blockKey)
     {
-        if (entries.Count == 0 || string.IsNullOrWhiteSpace(blockKey)) return false;
+        if (!AtomicQueueAdmissionPolicy.ValidBlock(entries, blockKey)) return false;
         lock (_sync)
         {
             ThrowIfDisposed();
