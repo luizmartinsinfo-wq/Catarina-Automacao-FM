@@ -1,6 +1,6 @@
 'use strict';
 const SAVED_KEY_MASK='••••••••••••••••';
-let credentialState={google:false,openai:false};
+let credentialState={google:false,openai:false,elevenlabs:false};
 function renderCredentialState(){
  const input=$('ttsKey'),provider=$('ttsProvider').value;if(!input)return;const saved=!!credentialState[provider];
  if(input.dataset.provider!==provider){input.value=saved?SAVED_KEY_MASK:'';input.dataset.provider=provider}else if(saved&&!input.value)input.value=SAVED_KEY_MASK;
@@ -10,7 +10,7 @@ async function loadCredentialState(){credentialState=await api('credentials');re
 async function saveTTSKey(){
  const provider=$('ttsProvider').value;if(provider==='windows')return;const input=$('ttsKey'),value=input.value.trim();
  if(value===SAVED_KEY_MASK&&credentialState[provider])return;if(!value)throw new Error('Cole sua chave de API para salvar.');
- await api('credentials',{provider,key:value});credentialState[provider]=true;input.value=SAVED_KEY_MASK;renderCredentialState();
+ await api('credentials',{provider,key:value});credentialState[provider]=true;input.value=SAVED_KEY_MASK;renderCredentialState();if(provider==='elevenlabs'&&window.refreshElevenLabsVoices)window.refreshElevenLabsVoices();
 }
 document.addEventListener('focusin',e=>{if(e.target.id==='ttsKey'&&e.target.value===SAVED_KEY_MASK)e.target.select()});
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{
