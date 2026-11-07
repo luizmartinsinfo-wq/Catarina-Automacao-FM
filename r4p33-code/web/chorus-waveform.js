@@ -24,6 +24,7 @@
  let cache=null,pending=null,token=0,lastDraw=0,markMode='refrain',zoom=1,viewStart=0;
  const fmt=s=>{s=Math.max(0,Number(s)||0);return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(Math.floor(s%60)).padStart(2,'0')}`};
  const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+ const wholeSecond=(value,max=Infinity)=>{const n=Number(String(value).replace(',','.'));if(!Number.isFinite(n)||n<0)throw Error('Marcação inválida: informe segundos positivos.');return Math.max(0,Math.min(Math.round(n),Number.isFinite(max)?Math.floor(max):Infinity));};
  const song=()=>track($('chorusTrack').value);
  const sleep=()=>new Promise(resolve=>setTimeout(resolve,0));
  function note(text){hint.textContent=text}
@@ -35,9 +36,9 @@
  function setAudioBounds(start,end){const total=totalSeconds();if(total<=.05)return;start=clamp(start,0,total-.05);end=clamp(end,start+.05,total);$('chorusAudioIn').value=start.toFixed(2);$('chorusAudioOut').value=(total-end<.015?'0':end.toFixed(2));$('chorusAudioMarkStatus').textContent='Prévia das marcações vermelhas. Clique em Salvar início e fim para aplicar na grade.';redraw()}
  function setMode(mode){markMode=['audio','segue'].includes(mode)?mode:'refrain';$('chorusModeRefrain').setAttribute('aria-pressed',String(markMode==='refrain'));$('chorusModeAudio').setAttribute('aria-pressed',String(markMode==='audio'));$('chorusModeSegue').setAttribute('aria-pressed',String(markMode==='segue'));canvas.classList.toggle('editing-audio',markMode==='audio');note(markMode==='audio'?'Arraste os marcadores vermelhos; clique na linha ou no nome INÍCIO/FIM.':markMode==='segue'?'Clique no gráfico para posicionar a transição roxa; salve SEGUE separadamente.':'Arraste o refrão amarelo ou pegue diretamente as linhas vermelhas para movê-las.');redraw()}
  function syncAudioMarkers(t){$('chorusAudioIn').value=Number(t?.edit?.in)||0;$('chorusAudioOut').value=Number(t?.edit?.out)||0;$('chorusSegueAt').value=Number(t?.edit?.segue)||0;$('chorusAudioMarkStatus').textContent=t?.edit?.in||t?.edit?.out?'Marcações salvas. Arraste as linhas vermelhas para reajustar; depois clique em Salvar início e fim.':'Pegue e arraste as linhas ou os nomes vermelhos INÍCIO/FIM. Não precisa trocar de modo.';redraw()}
- function markerDraft(){const t=song(),total=totalSeconds();if(!t)throw Error('Selecione uma música.');const rawStart=$('chorusAudioIn').value.trim(),rawEnd=$('chorusAudioOut').value.trim(),start=rawStart===''?0:Number(rawStart),end=rawEnd===''?0:Number(rawEnd);if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<0||(total>0&&(start>=total||end>total+.001))||(end>0&&end-start<.05)||(end===0&&total>0&&total-start<.05))throw Error('Confira início e fim: os pontos vermelhos devem estar dentro do áudio e deixar pelo menos 0,05 segundo.');const edit={...(t.edit||{}),gain:t.edit?.gain??1,in:start,out:end};if(edit.segue>0&&(edit.segue<=start||(end>0&&edit.segue>=end)))throw Error('A marca SEGUE está fora do trecho. Corrija a marcação no editor de áudio antes de salvar.');return {t,edit}}
+ function markerDraft(){const t=song(),total=totalSeconds();if(!t)throw Error('Selecione uma música.');const rawStart=$('chorusAudioIn').value.trim(),rawEnd=$('chorusAudioOut').value.trim(),start=rawStart===''?0:wholeSecond(rawStart,Math.max(0,total-.05)),end=rawEnd===''?0:wholeSecond(rawEnd,total);if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<0||(total>0&&(start>=total||end>total+.001))||(end>0&&end-start<.05)||(end===0&&total>0&&total-start<.05))throw Error('Confira início e fim: os pontos vermelhos devem estar dentro do áudio e deixar pelo menos 0,05 segundo.');const edit={...(t.edit||{}),gain:t.edit?.gain??1,in:start,out:end};if(edit.segue>0&&(edit.segue<=start||(end>0&&edit.segue>=end)))throw Error('A marca SEGUE está fora do trecho. Corrija a marcação no editor de áudio antes de salvar.');return {t,edit}}
  async function saveAudioMarkers(reset=false){if(reset){setAudioBounds(0,totalSeconds());$('chorusAudioOut').value='0'}const {t,edit}=markerDraft();await change('track',{id:t.id,title:t.title,artist:t.artist,kind:t.kind,duration:t.duration,code:t.code,edit});syncAudioMarkers(song());$('chorusAudioMarkStatus').textContent=reset?'Início e fim originais restaurados e salvos.':'Marcações vermelhas salvas para a reprodução na grade.';note('Os ajustes da reprodução foram salvos sem alterar o refrão nem o arquivo original.')}
- async function saveSegue(){const t=song();if(!t)throw Error('Escolha uma música para editar SEGUE.');const segue=Number($('chorusSegueAt').value);const start=Number(t.edit?.in)||0,end=Number(t.edit?.out)||totalSeconds();if(!Number.isFinite(segue)||segue<0||(segue>0&&(segue<=start||segue>=end)))throw Error('SEGUE precisa estar entre o início e o fim salvos do áudio.');const edit={...(t.edit||{}),gain:t.edit?.gain??1,segue};await change('track',{id:t.id,title:t.title,artist:t.artist,kind:t.kind,duration:t.duration,code:t.code,edit});$('chorusSegueStatus').textContent=segue>0?'Transição independente salva em '+fmt(segue)+'.':'SEGUE automático restaurado.';redraw()}
+ async function saveSegue(){const t=song();if(!t)throw Error('Escolha uma música para editar SEGUE.');const segue=wholeSecond($('chorusSegueAt').value||0,totalSeconds());$('chorusSegueAt').value=String(segue);const start=Number(t.edit?.in)||0,end=Number(t.edit?.out)||totalSeconds();if(!Number.isFinite(segue)||segue<0||(segue>0&&(segue<=start||segue>=end)))throw Error('SEGUE precisa estar entre o início e o fim salvos do áudio.');const edit={...(t.edit||{}),gain:t.edit?.gain??1,segue};await change('track',{id:t.id,title:t.title,artist:t.artist,kind:t.kind,duration:t.duration,code:t.code,edit});$('chorusSegueStatus').textContent=segue>0?'Transição independente salva em '+fmt(segue)+'.':'SEGUE automático restaurado.';redraw()}
  async function decode(t){
   if(!t)throw Error('Escolha uma música cadastrada.');
   if(cache?.id===t.id)return cache;
@@ -144,6 +145,18 @@
  });
  function finishPointer(){if(pending?.mode?.startsWith('audio-'))note('Marcador vermelho ajustado. Clique em Salvar início e fim para aplicar na grade.');pending=null}
  canvas.addEventListener('pointerup',finishPointer);canvas.addEventListener('pointercancel',finishPointer);
+ // The production editor previews centiseconds while dragging, but stores
+ // reliable whole-second markers. Normalize before browser step validation.
+ function snapRefrain(){
+   const total=totalSeconds(),max=Math.max(0,Math.floor(total));
+   const start=wholeSecond($('chorusStart').value||0,Math.max(0,max-1));
+   const length=Math.max(1,wholeSecond($('chorusLength').value||1,Math.max(1,max-start)));
+   $('chorusStart').value=String(start);
+   $('chorusLength').value=String(length);
+ }
+ for(const id of ['chorusStart','chorusLength','chorusAudioIn','chorusAudioOut','chorusSegueAt']) $(id).step='any';
+ form.addEventListener('submit',snapRefrain,true);
+ form.querySelector('button[type="submit"]')?.addEventListener('click',snapRefrain,true);
  $('chorusZoomIn').addEventListener('click',()=>setZoom(zoom*1.7));
  $('chorusZoomOut').addEventListener('click',()=>setZoom(zoom/1.7));
  $('chorusZoomFit').addEventListener('click',()=>{zoom=1;viewStart=0;$('chorusZoomValue').textContent='100%';redraw()});
