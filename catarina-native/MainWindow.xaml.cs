@@ -1,0 +1,302 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using Catarina.Native.Models;
+using Catarina.Native.Services;
+using Microsoft.Win32;
+using NAudio.CoreAudioApi;
+
+namespace Catarina.Native;
+
+public partial class MainWindow : Window
+{
+    private static readonly HashSet<string> AudioExtensions =
+        new(StringComparer.OrdinalIgnoreCase) { ".mp3", ".wav" };
+
+    private readonly StudioPlaybackEngine _engine = new();
+    private readonly ObservableCollection<QueueEntry> _queue = [];
+    private readonly ObservableCollection<QueueEntry> _library = [];
+    private readonly List<AudioDeviceOption> _devices = [];
+    private Point _dragStart;
+    private bool _loading = true;
+    private string _libraryFolder = "";
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        QueueGrid.ItemsSource = _queue;
+        LibraryGrid.ItemsSource = _library;
+        _engine.QueueChanged += () => OnUi(RefreshQueue);
+        _engine.NowPlayingChanged += entry => OnUi(() =>
+        {
+            NowPlayingText.Text = entry?.Title ?? "Nenhum áudio em reprodução";
+            UpdateTransport();
+        });
+        _engine.Warning += message => OnUi(() => SetStatus(message, true));
+    }
+
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _devices.Add(new AudioDeviceOption("", "Padrão do Windows"));
+            using (var endpoints = new MMDeviceEnumerator())
+            {
+                foreach (var device in endpoints.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+                    _devices.Add(new AudioDeviceOption(device.ID, device.FriendlyName));
+            }
+
+            AirDeviceCombo.ItemsSource = _devices;
+            CueDeviceCombo.ItemsSource = _devices;
+            AuxDeviceCombo.ItemsSource = _devices;
+
+            var state = PrototypeStateStore.Load();
+            _engine.RestoreQueue(state.Queue);
+            AirDeviceCombo.SelectedValue = PickExistingDevice(state.AirDeviceId);
+            CueDeviceCombo.SelectedValue = PickExistingDevice(state.CueDeviceId);
+            AuxDeviceCombo.SelectedValue = PickExistingDevice(state.AuxiliaryDeviceId);
+            _engine.SetOutput(StudioRoute.Air, (string?)AirDeviceCombo.SelectedValue);
+            _engine.SetOutput(StudioRoute.Cue, (string?)CueDeviceCombo.SelectedValue);
+            _engine.SetOutput(StudioRoute.Auxiliary, (string?)AuxDeviceCombo.SelectedValue);
+            AirVolumeSlider.Value = Math.Clamp(state.AirVolume * 100, 0, 100);
+            CueVolumeSlider.Value = Math.Clamp(state.CueVolume * 100, 0, 100);
+            AuxVolumeSlider.Value = Math.Clamp(state.AuxiliaryVolume * 100, 0, 100);
+            _engine.SetVolume(StudioRoute.Air, (float)AirVolumeSlider.Value / 100);
+            _engine.SetVolume(StudioRoute.Cue, (float)CueVolumeSlider.Value / 100);
+            _engine.SetVolume(StudioRoute.Auxiliary, (float)AuxVolumeSlider.Value / 100);
+
+            _libraryFolder = state.LibraryFolder;
+            _loading = false;
+            RefreshQueue();
+            UpdateTransport();
+            if (Directory.Exists(_libraryFolder)) await LoadLibraryAsync(_libraryFolder);
+            SetStatus("Estúdio nativo pronto para testes locais. Nenhuma configuração da R4P47 foi alterada.");
+        }
+        catch (Exception ex)
+        {
+            _loading = false;
+            SetStatus("Erro ao carregar o protótipo: " + ex.Message, true);
+        }
+    }
+
+    private string PickExistingDevice(string? id) =>
+        _devices.Any(d => d.Id == id) ? id! : "";
+
+    private void RefreshQueue()
+    {
+        var selected = (QueueGrid.SelectedItem as QueueEntry)?.Id;
+        _queue.Clear();
+        foreach (var item in _engine.QueueSnapshot()) _queue.Add(item);
+        if (selected is not null) QueueGrid.SelectedItem = _queue.FirstOrDefault(q => q.Id == selected);
+        UpdateTransport();
+    }
+
+    private void UpdateTransport()
+    {
+        PlaybackStateText.Text = _engine.IsPaused ? "PAUSADO" :
+            _engine.IsPlaying ? "Reprodução automática em andamento" :
+            $"Aguardando reprodução · {_queue.Count} itens na fila";
+        PlayButton.Content = _engine.IsPaused ? "▶ RETOMAR" : "▶ PLAY";
+    }
+
+    private void SetStatus(string message, bool isError = false)
+    {
+        StatusText.Text = message;
+        StatusText.Foreground = isError
+            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(255, 142, 148))
+            : (System.Windows.Media.Brush)FindResource("MutedBrush");
+    }
+
+    private void OnUi(Action callback)
+    {
+        if (!Dispatcher.HasShutdownStarted)
+            _ = Dispatcher.BeginInvoke(callback);
+    }
+
+    private async Task LoadLibraryAsync(string folder)
+    {
+        if (!Directory.Exists(folder)) return;
+        _libraryFolder = folder;
+        LibraryFolderText.Text = folder;
+        SetStatus("Carregando biblioteca…");
+        try
+        {
+            // Scan outside the UI thread; never freeze the on-air transport.
+            var files = await Task.Run(() => Directory.EnumerateFiles(folder)
+                .Where(path => AudioExtensions.Contains(Path.GetExtension(path)))
+                .OrderBy(Path.GetFileName)
+                .Take(5000)
+                .Select(QueueEntry.FromFile)
+                .ToArray());
+            _library.Clear();
+            foreach (var audio in files) _library.Add(audio);
+            SetStatus($"Biblioteca carregada: {_library.Count} áudios. Dois cliques inserem após o item selecionado.");
+        }
+        catch (Exception ex) { SetStatus("Falha ao carregar biblioteca: " + ex.Message, true); }
+    }
+
+    private void BrowseLibraryButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Selecione uma pasta de áudios para o protótipo Catarina Nativo",
+            InitialDirectory = Directory.Exists(_libraryFolder) ? _libraryFolder : "",
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) == true)
+            _ = LoadLibraryAsync(dialog.FolderName);
+    }
+
+    private void AddFilesButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Inserir áudio na grade nativa",
+            Filter = "Áudio MP3 e WAV|*.mp3;*.wav",
+            Multiselect = true,
+            CheckFileExists = true
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        var afterId = (QueueGrid.SelectedItem as QueueEntry)?.Id;
+        foreach (var path in dialog.FileNames)
+        {
+            var entry = QueueEntry.FromFile(path);
+            _engine.Insert(entry, afterId);
+            afterId = entry.Id;
+        }
+        SetStatus($"{dialog.FileNames.Length} arquivo(s) inserido(s) na grade.");
+    }
+
+    private void LibraryGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (LibraryGrid.SelectedItem is QueueEntry audio) AddLibraryAudio(audio);
+    }
+
+    private void AddLibraryAudio(QueueEntry audio, string? afterId = null)
+    {
+        _engine.Insert(QueueEntry.FromFile(audio.Path),
+            afterId ?? (QueueGrid.SelectedItem as QueueEntry)?.Id);
+        SetStatus("Áudio incluído na grade: " + audio.Title);
+    }
+
+    private void LibraryGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _dragStart = e.GetPosition(LibraryGrid);
+    }
+
+    private void LibraryGrid_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || LibraryGrid.SelectedItem is not QueueEntry audio)
+            return;
+        var position = e.GetPosition(LibraryGrid);
+        if (Math.Abs(position.X - _dragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(position.Y - _dragStart.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+        DragDrop.DoDragDrop(LibraryGrid, new DataObject(typeof(QueueEntry), audio), DragDropEffects.Copy);
+    }
+
+    private void QueueGrid_DragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(typeof(QueueEntry)) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void QueueGrid_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(typeof(QueueEntry)) is not QueueEntry audio) return;
+        var row = ItemsControl.ContainerFromElement(QueueGrid, e.OriginalSource as DependencyObject) as DataGridRow;
+        AddLibraryAudio(audio, (row?.Item as QueueEntry)?.Id);
+        e.Handled = true;
+    }
+
+    private void MoveUpButton_Click(object sender, RoutedEventArgs e) => MoveSelected(-1);
+    private void MoveDownButton_Click(object sender, RoutedEventArgs e) => MoveSelected(1);
+    private void MoveSelected(int direction)
+    {
+        if (QueueGrid.SelectedItem is QueueEntry entry) _engine.Move(entry.Id, direction);
+    }
+
+    private void RemoveButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (QueueGrid.SelectedItem is QueueEntry entry) _engine.Remove(entry.Id);
+    }
+
+    private void PlayButton_Click(object sender, RoutedEventArgs e) => Execute(_engine.Play);
+    private void PauseButton_Click(object sender, RoutedEventArgs e) => Execute(_engine.Pause);
+    private void NextButton_Click(object sender, RoutedEventArgs e) => Execute(_engine.Next);
+    private void StopButton_Click(object sender, RoutedEventArgs e) => Execute(_engine.Stop);
+    private void PreviewButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (LibraryGrid.SelectedItem is QueueEntry audio) Execute(() => _engine.Preview(audio.Path));
+    }
+    private void StopPreviewButton_Click(object sender, RoutedEventArgs e) => Execute(_engine.StopPreview);
+    private void AuxiliaryButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (LibraryGrid.SelectedItem is QueueEntry audio)
+            Execute(() => _engine.TriggerAuxiliary(audio.Path));
+    }
+    private void StopAuxiliaryButton_Click(object sender, RoutedEventArgs e) => Execute(_engine.StopAuxiliary);
+
+    private void Execute(Action action)
+    {
+        try { action(); UpdateTransport(); }
+        catch (Exception ex) { SetStatus(ex.Message, true); }
+    }
+
+    private void DeviceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || sender is not ComboBox combo ||
+            !Enum.TryParse<StudioRoute>(combo.Tag as string, out var route)) return;
+        try
+        {
+            var id = combo.SelectedValue as string;
+            _engine.SetOutput(route, string.IsNullOrWhiteSpace(id) ? null : id);
+            SetStatus("Saída de áudio configurada para " + route + ".");
+        }
+        catch (Exception ex)
+        {
+            SetStatus(ex.Message, true);
+            _loading = true;
+            combo.SelectedValue = _engine.GetOutput(route) ?? "";
+            _loading = false;
+        }
+    }
+
+    private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_loading || sender is not Slider slider ||
+            !Enum.TryParse<StudioRoute>(slider.Tag as string, out var route)) return;
+        _engine.SetVolume(route, (float)(slider.Value / 100));
+    }
+
+    private void SaveButton_Click(object sender, RoutedEventArgs e) => SaveSession();
+
+    private void SaveSession()
+    {
+        try
+        {
+            PrototypeStateStore.Save(new PrototypeState
+            {
+                LibraryFolder = _libraryFolder,
+                AirDeviceId = _engine.GetOutput(StudioRoute.Air),
+                CueDeviceId = _engine.GetOutput(StudioRoute.Cue),
+                AuxiliaryDeviceId = _engine.GetOutput(StudioRoute.Auxiliary),
+                AirVolume = _engine.GetVolume(StudioRoute.Air),
+                CueVolume = _engine.GetVolume(StudioRoute.Cue),
+                AuxiliaryVolume = _engine.GetVolume(StudioRoute.Auxiliary),
+                Queue = _engine.QueueSnapshot().ToList()
+            });
+            SetStatus("Grade do protótipo salva separadamente, sem alterar a automação atual.");
+        }
+        catch (Exception ex) { SetStatus("Não foi possível salvar: " + ex.Message, true); }
+    }
+
+    private void Window_Closing(object? sender, CancelEventArgs e)
+    {
+        SaveSession();
+        _engine.Dispose();
+    }
+}

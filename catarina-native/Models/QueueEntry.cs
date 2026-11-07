@@ -1,0 +1,19 @@
+namespace Catarina.Native.Models;
+
+// IDs independentes do caminho: mover um MP3 não significa duplicar a entrada.
+public sealed class QueueEntry
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Code { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Kind { get; set; } = "Música";
+    public string Path { get; set; } = "";
+
+    public static QueueEntry FromFile(string path) => new()
+    {
+        Title = System.IO.Path.GetFileNameWithoutExtension(path),
+        Path = System.IO.Path.GetFullPath(path)
+    };
+}
+
+public sealed record AudioDeviceOption(string Id, string Name);

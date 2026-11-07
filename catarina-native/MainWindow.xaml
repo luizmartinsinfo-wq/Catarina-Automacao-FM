@@ -1,0 +1,257 @@
+<Window x:Class="Catarina.Native.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Catarina Automação FM — Nativo | Protótipo"
+        Background="{StaticResource BaseBackground}"
+        Foreground="{StaticResource TextBrush}"
+        FontFamily="Segoe UI" FontSize="13"
+        Width="1500" Height="900" MinWidth="1120" MinHeight="700"
+        WindowStartupLocation="CenterScreen"
+        Loaded="Window_Loaded" Closing="Window_Closing">
+  <Window.Resources>
+    <Style TargetType="Button">
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="Background" Value="#252D37" />
+      <Setter Property="BorderBrush" Value="#3B4753" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="Padding" Value="11,8" />
+      <Setter Property="Margin" Value="3" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Shell" Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="7" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Shell" Property="Background" Value="#344250" />
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Shell" Property="Opacity" Value="0.42" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="AccentButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+      <Setter Property="Foreground" Value="#08251D" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+    </Style>
+    <Style x:Key="PanelTitle" TargetType="TextBlock">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    </Style>
+    <Style TargetType="ComboBox">
+      <Setter Property="Margin" Value="4" />
+      <Setter Property="Padding" Value="5" />
+      <Setter Property="MinHeight" Value="30" />
+    </Style>
+    <Style TargetType="Slider">
+      <Setter Property="Minimum" Value="0" />
+      <Setter Property="Maximum" Value="100" />
+      <Setter Property="Margin" Value="5,0" />
+    </Style>
+    <Style TargetType="DataGrid">
+      <Setter Property="Background" Value="#181F28" />
+      <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+      <Setter Property="RowBackground" Value="#1A232D" />
+      <Setter Property="AlternatingRowBackground" Value="#202B37" />
+      <Setter Property="GridLinesVisibility" Value="None" />
+      <Setter Property="HeadersVisibility" Value="Column" />
+      <Setter Property="IsReadOnly" Value="True" />
+      <Setter Property="AutoGenerateColumns" Value="False" />
+      <Setter Property="BorderBrush" Value="{StaticResource PanelBorder}" />
+      <Setter Property="SelectionMode" Value="Single" />
+    </Style>
+  </Window.Resources>
+
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="216" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+
+    <Border Grid.Column="0" Background="#12171D"
+            BorderBrush="{StaticResource PanelBorder}" BorderThickness="0,0,1,0">
+      <DockPanel Margin="14,24">
+        <StackPanel DockPanel.Dock="Top">
+          <TextBlock FontSize="28" FontWeight="Bold" Foreground="{StaticResource AccentBrush}">catarina</TextBlock>
+          <TextBlock FontSize="10" Foreground="{StaticResource MutedBrush}">AUTOMAÇÃO FM</TextBlock>
+          <Border Margin="0,22,0,22" Padding="12" CornerRadius="7" Background="#202A35">
+            <TextBlock FontWeight="Bold" Foreground="{StaticResource AccentBrush}">● CATARINA FM 87,9</TextBlock>
+          </Border>
+          <Button Content="◉  Estúdio" Style="{StaticResource AccentButton}" HorizontalContentAlignment="Left" />
+          <Button Content="♫  Acervo de áudios" IsEnabled="False" HorizontalContentAlignment="Left" />
+          <Button Content="▦  Roteiros e grade" IsEnabled="False" HorizontalContentAlignment="Left" />
+          <Button Content="≋  Locutores TTS" IsEnabled="False" HorizontalContentAlignment="Left" />
+          <Button Content="✦  Locutor Inteligente" IsEnabled="False" HorizontalContentAlignment="Left" />
+          <Button Content="↺  Histórico" IsEnabled="False" HorizontalContentAlignment="Left" />
+          <TextBlock Foreground="{StaticResource MutedBrush}" Margin="9,28,0,0" TextWrapping="Wrap"
+                     FontSize="11">Protótipo técnico de migração. A R4P47 continua independente.</TextBlock>
+        </StackPanel>
+        <StackPanel DockPanel.Dock="Bottom" VerticalAlignment="Bottom">
+          <Separator Margin="0,8" />
+          <TextBlock FontWeight="Bold" Foreground="#FFBC76">CATARINA NATIVO</TextBlock>
+          <TextBlock Foreground="{StaticResource MutedBrush}" FontSize="11">Primeira etapa · Windows 11</TextBlock>
+          <TextBlock Foreground="#FF8E94" FontSize="11" Margin="0,8,0,0">NÃO USAR NO AR</TextBlock>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Grid Grid.Column="1" Margin="12,10,12,8">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="120" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="32" />
+      </Grid.RowDefinitions>
+
+      <Border Grid.Row="0" CornerRadius="10" Background="#182633"
+              BorderBrush="#376E6F" BorderThickness="1" Padding="16,12" Margin="0,0,0,8">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0" VerticalAlignment="Center">
+            <TextBlock FontWeight="Bold" Foreground="{StaticResource AccentBrush}" FontSize="12">● NO AR · SAÍDA OFICIAL</TextBlock>
+            <TextBlock x:Name="NowPlayingText" FontSize="23" FontWeight="SemiBold"
+                       TextTrimming="CharacterEllipsis" Margin="0,7,0,5">Nenhum áudio em reprodução</TextBlock>
+            <TextBlock x:Name="PlaybackStateText" Foreground="{StaticResource MutedBrush}">Grade pronta para o teste</TextBlock>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button x:Name="PlayButton" Content="▶ PLAY" Style="{StaticResource AccentButton}"
+                    Click="PlayButton_Click" MinWidth="90" />
+            <Button Content="Ⅱ PAUSAR" Click="PauseButton_Click" />
+            <Button Content="⏭ PRÓXIMO" Click="NextButton_Click" />
+            <Button Content="■ STOP" Click="StopButton_Click" Background="#543039" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Grid Grid.Row="1">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="315" />
+        </Grid.ColumnDefinitions>
+        <Grid Grid.Column="0" Margin="0,0,8,0">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="3*" />
+            <RowDefinition Height="2*" />
+          </Grid.RowDefinitions>
+
+          <Border Grid.Row="0" CornerRadius="9" Background="{StaticResource PanelBackground}"
+                  BorderBrush="{StaticResource PanelBorder}" BorderThickness="1" Margin="0,0,0,8" Padding="9">
+            <DockPanel>
+              <DockPanel DockPanel.Dock="Top" Margin="4,1,4,8">
+                <TextBlock Style="{StaticResource PanelTitle}" VerticalAlignment="Center">PROGRAMAÇÃO · GRADE</TextBlock>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                  <Button Content="＋ Áudio" Click="AddFilesButton_Click" />
+                  <Button Content="↑" Click="MoveUpButton_Click" />
+                  <Button Content="↓" Click="MoveDownButton_Click" />
+                  <Button Content="Excluir" Click="RemoveButton_Click" />
+                  <Button Content="Salvar" Click="SaveButton_Click" />
+                </StackPanel>
+              </DockPanel>
+              <DataGrid x:Name="QueueGrid" AlternationCount="2" AllowDrop="True"
+                        Drop="QueueGrid_Drop" DragOver="QueueGrid_DragOver">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="CÓD." Binding="{Binding Code}" Width="65" />
+                  <DataGridTextColumn Header="ÁUDIO" Binding="{Binding Title}" Width="2*" />
+                  <DataGridTextColumn Header="TIPO" Binding="{Binding Kind}" Width="90" />
+                  <DataGridTextColumn Header="CAMINHO DO ARQUIVO" Binding="{Binding Path}" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </DockPanel>
+          </Border>
+
+          <Border Grid.Row="1" CornerRadius="9" Background="{StaticResource PanelBackground}"
+                  BorderBrush="{StaticResource PanelBorder}" BorderThickness="1" Padding="9">
+            <DockPanel>
+              <DockPanel DockPanel.Dock="Top" Margin="4,1,4,8">
+                <StackPanel>
+                  <TextBlock Style="{StaticResource PanelTitle}">ACERVO · ARQUIVOS LOCAIS</TextBlock>
+                  <TextBlock x:Name="LibraryFolderText" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                             TextTrimming="CharacterEllipsis">Escolha uma pasta para visualizar os áudios</TextBlock>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                  <Button Content="Escolher pasta" Click="BrowseLibraryButton_Click" />
+                  <Button Content="▶ Pré-escutar" Click="PreviewButton_Click" />
+                  <Button Content="■ Pré-escuta" Click="StopPreviewButton_Click" />
+                </StackPanel>
+              </DockPanel>
+              <DataGrid x:Name="LibraryGrid" AlternationCount="2"
+                        MouseDoubleClick="LibraryGrid_MouseDoubleClick"
+                        PreviewMouseLeftButtonDown="LibraryGrid_PreviewMouseLeftButtonDown"
+                        PreviewMouseMove="LibraryGrid_PreviewMouseMove">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="ARQUIVO" Binding="{Binding Title}" Width="2*" />
+                  <DataGridTextColumn Header="CAMINHO" Binding="{Binding Path}" Width="*" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </DockPanel>
+          </Border>
+        </Grid>
+
+        <Border Grid.Column="1" CornerRadius="9" Background="#1B2632"
+                BorderBrush="{StaticResource PanelBorder}" BorderThickness="1" Padding="11">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+              <TextBlock Style="{StaticResource PanelTitle}" Margin="0,0,0,9">MIXER · SAÍDAS</TextBlock>
+              <TextBlock FontWeight="Bold" Foreground="{StaticResource AccentBrush}">AR · PROGRAMAÇÃO</TextBlock>
+              <ComboBox x:Name="AirDeviceCombo" DisplayMemberPath="Name" SelectedValuePath="Id"
+                        SelectionChanged="DeviceCombo_SelectionChanged" Tag="Air" />
+              <Slider x:Name="AirVolumeSlider" Value="100" ValueChanged="VolumeSlider_ValueChanged" Tag="Air" />
+              <TextBlock Margin="0,9,0,0" FontWeight="Bold" Foreground="#9FD5FF">PRÉ-ESCUTA</TextBlock>
+              <ComboBox x:Name="CueDeviceCombo" DisplayMemberPath="Name" SelectedValuePath="Id"
+                        SelectionChanged="DeviceCombo_SelectionChanged" Tag="Cue" />
+              <Slider x:Name="CueVolumeSlider" Value="100" ValueChanged="VolumeSlider_ValueChanged" Tag="Cue" />
+              <TextBlock Margin="0,9,0,0" FontWeight="Bold" Foreground="#FFBC76">AUXILIAR · BOTÕES</TextBlock>
+              <ComboBox x:Name="AuxDeviceCombo" DisplayMemberPath="Name" SelectedValuePath="Id"
+                        SelectionChanged="DeviceCombo_SelectionChanged" Tag="Auxiliary" />
+              <Slider x:Name="AuxVolumeSlider" Value="100" ValueChanged="VolumeSlider_ValueChanged" Tag="Auxiliary" />
+              <WrapPanel Margin="0,4,0,0">
+                <Button Content="▶ Disparar arquivo" Click="AuxiliaryButton_Click" />
+                <Button Content="■ Parar auxiliar" Click="StopAuxiliaryButton_Click" />
+              </WrapPanel>
+              <Separator Margin="0,18,0,13" />
+              <TextBlock Style="{StaticResource PanelTitle}" Margin="0,0,0,10">COMANDOS DA GRADE</TextBlock>
+              <Border Background="#624826" CornerRadius="7" Padding="11" Margin="0,4">
+                <StackPanel>
+                  <TextBlock FontWeight="Bold">HC · HORA CERTA</TextBlock>
+                  <TextBlock FontSize="11" Foreground="#E3C9A4">Integração prevista · não ativa</TextBlock>
+                </StackPanel>
+              </Border>
+              <Border Background="#624826" CornerRadius="7" Padding="11" Margin="0,4">
+                <StackPanel>
+                  <TextBlock FontWeight="Bold">Ⅱ PAUSA · ARRASTAR PARA A FILA</TextBlock>
+                  <TextBlock FontSize="11" Foreground="#E3C9A4">Integração prevista · não ativa</TextBlock>
+                </StackPanel>
+              </Border>
+              <Border Background="#21566D" CornerRadius="7" Padding="11" Margin="0,4">
+                <StackPanel>
+                  <TextBlock FontWeight="Bold">≋ LOCUÇÕES TTS</TextBlock>
+                  <TextBlock FontSize="11" Foreground="#B6D7E8">Google e ElevenLabs · próxima etapa</TextBlock>
+                </StackPanel>
+              </Border>
+              <TextBlock Margin="1,22,0,0" FontSize="11" Foreground="{StaticResource MutedBrush}"
+                         TextWrapping="Wrap">O mixer permite selecionar saídas sem alterar o programa antigo. Trocas de placa exigem parar o respectivo canal.</TextBlock>
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+      </Grid>
+
+      <DockPanel Grid.Row="2" Margin="4,6,4,0">
+        <TextBlock x:Name="StatusText" DockPanel.Dock="Left" Foreground="{StaticResource MutedBrush}">Protótipo inicializado.</TextBlock>
+        <TextBlock DockPanel.Dock="Right" HorizontalAlignment="Right" Foreground="#FFBC76">TESTE · NÃO TRANSMITIR</TextBlock>
+      </DockPanel>
+    </Grid>
+  </Grid>
+</Window>

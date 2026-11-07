@@ -1,0 +1,41 @@
+# Catarina Automação FM — Nativo (protótipo 01)
+
+Primeira base **separada** do Catarina Automação FM R4P47, para Windows 11.
+O objetivo é migrar com segurança, mantendo a aparência e os dados existentes.
+
+## O que esta base já implementa no código
+
+- Janela WPF com a paleta e a divisão visual do Estúdio atual.
+- Biblioteca local de MP3/WAV (pasta selecionada pelo operador).
+- Inserção na grade por dois cliques ou arrastar e soltar; mover e excluir.
+- Reprodução sequencial por WASAPI, Play, Pausa, Próximo e Stop.
+- Pré-escuta separada, com dispositivo e volume próprios.
+- Saída auxiliar para disparo independente do arquivo selecionado no acervo.
+- Salvamento **somente** em `%LOCALAPPDATA%\CatarinaNative\prototipo.json`.
+
+## Limites deliberados desta primeira etapa
+
+**Não utilizar para transmissão ao vivo.** A base ainda não recebeu testes de
+compilação no Windows, testes prolongados, crossfade contínuo, trilhas em loop,
+painéis móveis, integração com TTS, grade TXT/MAPA e recuperação de falhas do
+motor. Essas são etapas seguintes, e não funcionalidades concluídas.
+
+Nenhum arquivo da instalação atual, `%APPDATA%\CatarinaAutomacao`, TXT GRADE,
+MAPA, cadastro ou MP3 existente é alterado pelo protótipo.
+
+## Requisitos para teste posterior, com aprovação do operador
+
+- Windows 11 e SDK do .NET 10, com ferramentas para WPF.
+- Restaurar o pacote NuGet NAudio 3.3.0.
+- `dotnet build Catarina.Native.csproj` **somente após autorização para compilar**.
+
+## Critérios de aceitação para avançar
+
+1. Escutar a saída AR e a pré-escuta em dispositivos diferentes.
+2. Inserir, mover, excluir e pré-ouvir sem alterar a transmissão.
+3. Passar por arquivos ausentes sem travar a fila.
+4. Testar fades, loop e 24 horas contínuas antes de qualquer uso no ar.
+5. Confrontar as configurações e a grade atual com a versão nativa antes da migração.
+
+O programa atual continua como referência oficial. Não há substituição,
+instalador ou EXE gerado por esta etapa.
