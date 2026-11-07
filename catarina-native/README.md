@@ -97,6 +97,16 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - Simulação automatizada verifica código repetido, ordem temporal, navegação circular e texto exportado.
 - Pacote Windows x64: `Catarina_Nativo_Estudio_24H_11_Windows_x64`.
 
+## Atualização do Estúdio 24H — edição rápida na programação (pacote 12)
+
+- A lista **PROGRAMAÇÃO COMPLETA · ÁUDIO A ÁUDIO** agora oferece **Editar aqui**. O botão expande um painel compacto abaixo da própria programação; não exige alternar para a aba de edição completa.
+- Ao selecionar um áudio, o painel identifica o bloco GRADE/MAPA correspondente e destaca a posição mais próxima do código no rascunho, inclusive quando o código aparece repetido ou a ordem já foi modificada.
+- Dentro desse painel, é possível **subir**, **descer**, **duplicar**, **excluir**, **inserir vários códigos**, **desfazer** e **copiar o bloco revisado**. Um botão abre o mesmo bloco no editor completo, onde permanece disponível o arrastar/soltar.
+- O painel indica explicitamente que mostra o **rascunho**, não a fila do AR. As alterações usam o mesmo salvamento separado e a mesma proteção contra TXT original alterado externamente. A coluna EDIÇÃO na programação recebe a marca de rascunho.
+- Nenhuma edição rápida altera a reprodução, MAPA, GRADE, cadastro, MP3 ou lista oficial; somente o operador pode copiar o texto revisado para conferência.
+- Testes cobrem seleção quando há códigos duplicados, removidos e blocos vazios, além das operações de edição já verificadas no pacote anterior.
+- Pacote Windows x64: `Catarina_Nativo_Estudio_24H_12_Windows_x64`.
+
 ## O que esta base já implementa no código
 
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.

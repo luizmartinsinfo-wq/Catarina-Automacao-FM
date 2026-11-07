@@ -50,6 +50,7 @@ public partial class MainWindow : Window
     private string _selectedTimelineCode = "";
     private readonly TimelineDraftWorkspace _timelineDraft = new();
     private PlannedTxtBlock? _draftBlock;
+    private PlannedTxtBlock? _inlineDraftBlock;
     private Point _draftDragStart;
     private sealed record DraftMoveDrag(int Position);
     private readonly HashSet<string> _preparedKeys = new(StringComparer.OrdinalIgnoreCase);
@@ -488,6 +489,16 @@ public partial class MainWindow : Window
         var row = MainAudioTimelineGrid.SelectedItem as PlannedAudioRow;
         _selectedTimelineCode = row?.Code ?? "";
         UpdateCodeOccurrenceHighlight();
+        if (InlineDraftExpander?.IsExpanded == true)
+        {
+            if (row is not null) OpenInlineDraftForRow(row);
+            else
+            {
+                _inlineDraftBlock = null;
+                InlineDraftGrid.ItemsSource = null;
+                InlineDraftStatus.Text = "Selecione um áudio para editar o bloco no rascunho.";
+            }
+        }
     }
 
     private void UpdateCodeOccurrenceHighlight()
@@ -543,6 +554,164 @@ public partial class MainWindow : Window
             SetStatus($"Ocorrências de {row.Code} copiadas para conferência. Nenhum TXT alterado.");
         }
         catch (Exception ex) { SetStatus("Falha ao copiar as ocorrências: " + ex.Message, true); }
+    }
+
+    private void OpenInlineDraftButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (MainAudioTimelineGrid.SelectedItem is not PlannedAudioRow row)
+        {
+            MainTimelineTabs.SelectedIndex = 1;
+            SetStatus("Selecione um áudio da programação antes de editar o rascunho.", true);
+            return;
+        }
+        InlineDraftExpander.IsExpanded = true;
+        OpenInlineDraftForRow(row);
+        SetStatus($"Edição rápida: {row.Origin} {row.ScheduledAt:dd/MM HH:mm}. TXT e AR preservados.");
+    }
+
+    private void InlineDraftExpander_Expanded(object sender, RoutedEventArgs e)
+    {
+        if (MainAudioTimelineGrid?.SelectedItem is PlannedAudioRow row)
+            OpenInlineDraftForRow(row);
+    }
+
+    private void OpenInlineDraftForRow(PlannedAudioRow row)
+    {
+        _inlineDraftBlock = row.Block;
+        RefreshInlineDraftView(original: row);
+    }
+
+    private void RefreshInlineDraftView(int selectedIndex = -1, PlannedAudioRow? original = null)
+    {
+        if (InlineDraftGrid is null || InlineDraftStatus is null || _inlineDraftBlock is null)
+            return;
+        var oldIndex = (InlineDraftGrid.SelectedItem as TimelineDraftToken)?.Position - 1 ?? -1;
+        var items = _timelineDraft.Items(_inlineDraftBlock);
+        InlineDraftGrid.ItemsSource = items;
+        var at = original is not null
+            ? TimelineDraftSelection.Match(items, original.Code, original.Position)
+            : selectedIndex >= 0 ? selectedIndex : oldIndex;
+        if (items.Count > 0 && at >= 0)
+        {
+            var selected = items[Math.Clamp(at, 0, items.Count - 1)];
+            InlineDraftGrid.SelectedItem = selected;
+            InlineDraftGrid.ScrollIntoView(selected);
+        }
+        var current = _mainAllBlocks.FirstOrDefault(item =>
+            ManualBatchPreparationPlanner.Key(item) ==
+            ManualBatchPreparationPlanner.Key(_inlineDraftBlock));
+        var stale = current is not null && _timelineDraft.IsStale(current);
+        InlineDraftStatus.Text = $"{_inlineDraftBlock.Source} · {_inlineDraftBlock.ScheduledAt:dd/MM HH:mm} · " +
+            $"{items.Count} código(s) no rascunho · " +
+            (stale ? "⚠ TXT alterado externamente: edição bloqueada." :
+            "Subir, descer, duplicar ou excluir altera apenas o rascunho salvo.");
+    }
+
+    private bool TryInlineDraft(out PlannedTxtBlock block, out int index, bool requireSelection = true)
+    {
+        block = _inlineDraftBlock!;
+        index = (InlineDraftGrid.SelectedItem as TimelineDraftToken)?.Position - 1 ?? -1;
+        if (_inlineDraftBlock is null)
+        {
+            SetStatus("Selecione um áudio para abrir o rascunho rápido.", true);
+            return false;
+        }
+        var current = _mainAllBlocks.FirstOrDefault(item =>
+            ManualBatchPreparationPlanner.Key(item) == ManualBatchPreparationPlanner.Key(block));
+        if (current is not null && _timelineDraft.IsStale(current))
+        {
+            SetStatus("TXT original alterado: descarte o rascunho no editor completo para continuar.", true);
+            return false;
+        }
+        if (requireSelection && index < 0)
+        {
+            SetStatus("Selecione um código da lista de edição rápida.", true);
+            return false;
+        }
+        return true;
+    }
+
+    private void FinishInlineDraftEdit(int selectedIndex)
+    {
+        RefreshInlineDraftView(selectedIndex);
+        if (_draftBlock is not null && _inlineDraftBlock is not null &&
+            ManualBatchPreparationPlanner.Key(_draftBlock) ==
+            ManualBatchPreparationPlanner.Key(_inlineDraftBlock))
+            RefreshDraftView(selectedIndex);
+        SaveDrafts();
+    }
+
+    private void InlineDraftMoveUpButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryInlineDraft(out var block, out var index)) return;
+        if (_timelineDraft.Move(block, index, index - 1)) FinishInlineDraftEdit(index - 1);
+    }
+
+    private void InlineDraftMoveDownButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryInlineDraft(out var block, out var index)) return;
+        if (_timelineDraft.Move(block, index, index + 1)) FinishInlineDraftEdit(index + 1);
+    }
+
+    private void InlineDraftDuplicateButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryInlineDraft(out var block, out var index)) return;
+        try
+        {
+            var code = _timelineDraft.Items(block)[index].Code;
+            FinishInlineDraftEdit(_timelineDraft.InsertCodes(block, index, code));
+        }
+        catch (Exception ex) { SetStatus("Não foi possível duplicar: " + ex.Message, true); }
+    }
+
+    private void InlineDraftRemoveButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryInlineDraft(out var block, out var index)) return;
+        if (_timelineDraft.Remove(block, index)) FinishInlineDraftEdit(index);
+    }
+
+    private void InlineDraftInsertButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryInlineDraft(out var block, out var index, requireSelection: false)) return;
+        try
+        {
+            var inserted = _timelineDraft.InsertCodes(block, index, InlineDraftNewCodesText.Text);
+            InlineDraftNewCodesText.Clear();
+            FinishInlineDraftEdit(inserted);
+        }
+        catch (Exception ex) { SetStatus("Não foi possível inserir: " + ex.Message, true); }
+    }
+
+    private void InlineDraftUndoButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryInlineDraft(out var block, out var index, requireSelection: false)) return;
+        if (_timelineDraft.Undo(block)) FinishInlineDraftEdit(index);
+        else SetStatus("Não há alterações deste bloco para desfazer.");
+    }
+
+    private void InlineDraftCopyButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryInlineDraft(out var block, out _, requireSelection: false)) return;
+        try
+        {
+            var latest = _mainAllBlocks.FirstOrDefault(item =>
+                ManualBatchPreparationPlanner.Key(item) == ManualBatchPreparationPlanner.Key(block));
+            Clipboard.SetText($"# RASCUNHO PARA CONFERÊNCIA · {block.Source} " +
+                $"{block.ScheduledAt:dd/MM/yyyy}\n" +
+                _timelineDraft.CopyBlockLine(latest ?? block));
+            SetStatus("Bloco de rascunho copiado para conferência. TXT e AR intocados.");
+        }
+        catch (Exception ex) { SetStatus("Não foi possível copiar o bloco: " + ex.Message, true); }
+    }
+
+    private void InlineDraftOpenFullButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_inlineDraftBlock is null) return;
+        _draftBlock = _inlineDraftBlock;
+        var index = (InlineDraftGrid.SelectedItem as TimelineDraftToken)?.Position - 1 ?? -1;
+        RefreshDraftView(index);
+        MainTimelineTabs.SelectedIndex = 3;
+        SetStatus("Editor completo aberto no mesmo bloco de rascunho. TXT e AR preservados.");
     }
 
     private void MainAudioTimelineGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -853,6 +1022,8 @@ public partial class MainWindow : Window
         {
             TimelineDraftStore.Save(_timelineDraft.Snapshot());
             UpdateDraftMarkers();
+            if (InlineDraftExpander?.IsExpanded == true && _inlineDraftBlock is not null)
+                RefreshInlineDraftView();
             if (OnlyEditedBlocksCheckbox?.IsChecked == true) ApplyMainTimelineSearch();
             if (!silent) SetStatus($"{_timelineDraft.EditedBlockCount} rascunho(s) salvo(s) " +
                 "separadamente dos TXT e do AR.");

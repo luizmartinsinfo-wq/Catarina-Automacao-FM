@@ -191,6 +191,17 @@ Check(invalidDraftCode && safeDraft.Items(edited).Count == 3,
     "rascunho rejeita codigo invalido sem alterar a lista");
 Check(safeDraft.IsStale(edited with { Codes = "M009" }),
     "rascunho detecta que o TXT foi alterado externamente");
+var quickDraftTokens = new[] {
+    new TimelineDraftToken(1, "M002"),
+    new TimelineDraftToken(2, "M005"),
+    new TimelineDraftToken(3, "M002"),
+    new TimelineDraftToken(4, "C001")
+};
+Check(TimelineDraftSelection.Match(quickDraftTokens, "m002", 1) == 0 &&
+    TimelineDraftSelection.Match(quickDraftTokens, "M002", 4) == 2 &&
+    TimelineDraftSelection.Match(quickDraftTokens, "M999", 3) == 2 &&
+    TimelineDraftSelection.Match([], "M002", 1) == -1,
+    "edicao rapida encontra repeticoes no rascunho e lida com codigos removidos");
 var review = TimelineDraftReview.Build(safeDraft.Snapshot(), [edited, mapBlock], planDay);
 Check(review.Contains("SOMENTE REVISÃO") && review.Contains("Blocos alterados: 2") &&
     review.Contains("Original: M002 M001 M003") &&
