@@ -13,6 +13,15 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - Para testar a integração, selecione um bloco na aba ÁUDIOS ou BLOCOS e clique em **Preparar bloco (teste)**. A ação solicita confirmação, exige AR completamente parado e não altera os TXT originais.
 - O executável dessa atualização é gerado pelo fluxo `build-catarina-native.yml`, no pacote `Catarina_Nativo_Estudio_24H_02_Windows_x64`.
 
+## Novas funções — pacote 03
+
+- **Localizar:** pesquisa por horário, código, nome de áudio, origem GRADE/MAPA e nome do programa. Filtra as abas ÁUDIOS e BLOCOS sem esconder as 24 faixas da visão horária.
+- **NA FILA / PREPARADOS:** cada faixa mostra a quantidade de blocos já presentes na fila de execução e os registrados como preparados. Não implica que tenham sido transmitidos.
+- **Próximos 2 blocos (teste):** ação manual, com confirmação, que lê novamente GRADE/MAPA e verifica arquivos e cadastro. Considera a janela de até 4 horas, admite no máximo 2 blocos inteiros e 12 áudios totais e não repete os já preparados. É bloqueada se o AR estiver tocando/pausado ou se o alimentador/relógio rígido estiver ativo. Blocos com horário rígido, ausentes ou com comandos ainda não prontos ficam de fora; TTS novo não é gerado em lote.
+- **Copiar pendências:** copia um relatório de consulta com horário, origem, código e motivo do problema. Útil para conferir cadastro e enviar diagnósticos sem editar os arquivos.
+- A preparação manual de um único bloco também verifica duplicações e códigos estáticos antes de solicitar a geração de TTS.
+- Fluxo de Windows x64: `Catarina_Nativo_Estudio_24H_03_Windows_x64`.
+
 ## O que esta base já implementa no código
 
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.

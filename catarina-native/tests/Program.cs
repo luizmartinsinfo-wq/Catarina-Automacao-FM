@@ -190,6 +190,14 @@ Check(hourSlots[1].GradeBlocks == 1 && hourSlots[1].MapBlocks == 1 &&
 Check(hourSlots[0].Status == "SEM PROGRAMAÇÃO" &&
     hourSlots[0].Items.Count == 0,
     "hora sem bloco aparece explicitamente, sem inventar audio");
+var markedHours = HourTimelineProjection.Create(
+    new DateTime(2026, 11, 8, 7, 37, 0), draft.Blocks,
+    projected.Select(x => x with { Status = "SELECIONADO" }),
+    [ManualBatchPreparationPlanner.Key(mapBlock)],
+    [ManualBatchPreparationPlanner.Key(edited)]);
+Check(markedHours[1].QueuedBlocks == 1 && markedHours[1].PreparedBlocks == 1 &&
+    markedHours[1].Status == "NA FILA",
+    "resumo horario diferencia bloco na fila de bloco preparado");
 var midnightSlots = HourTimelineProjection.Create(
     new DateTime(2026, 11, 7, 23, 45, 0), [
         new PlannedTxtBlock(new DateTime(2026, 11, 7, 23, 55, 0),
@@ -202,6 +210,49 @@ Check(midnightSlots[0].GradeBlocks == 1 &&
     midnightSlots[1].Start.Date == new DateTime(2026, 11, 8) &&
     midnightSlots[23].Start.Date == new DateTime(2026, 11, 8),
     "24 blocos horarios atravessam meia-noite e preservam origem GRADE/MAPA");
+var batchNow = new DateTime(2026, 11, 8, 8, 0, 0);
+var batchHard = new PlannedTxtBlock(batchNow.AddMinutes(2), "08:02", "C001",
+    "", "DOMINGO.txt", true) { Source = "MAPA" };
+var batchMissing = new PlannedTxtBlock(batchNow.AddMinutes(5), "08:05", "MISSING",
+    "", "DOMINGO.txt", false);
+var batchDuplicate = new PlannedTxtBlock(batchNow.AddMinutes(7), "08:07", "M001",
+    "", "DOMINGO.txt", false);
+var batchReady1 = new PlannedTxtBlock(batchNow.AddMinutes(10), "08:10", "C002",
+    "", "DOMINGO.txt", false) { Source = "MAPA" };
+var batchReady2 = new PlannedTxtBlock(batchNow.AddMinutes(15), "08:15", "M002",
+    "", "DOMINGO.txt", false);
+var batchPlan = ManualBatchPreparationPlanner.Create(
+    [batchHard, batchMissing, batchDuplicate, batchReady1, batchReady2],
+    batchNow, [ManualBatchPreparationPlanner.Key(batchDuplicate)], [],
+    block => block.Codes == "MISSING"
+        ? new BlockPreparation([], "código pendente")
+        : new BlockPreparation([new QueueEntry {
+            Code = block.Codes, BlockKey = ManualBatchPreparationPlanner.Key(block)
+        }], ""));
+Check(batchPlan.Ready.Count == 2 && batchPlan.AudioCount == 2 &&
+    ReferenceEquals(batchPlan.Ready[0].Block, batchReady1) &&
+    ReferenceEquals(batchPlan.Ready[1].Block, batchReady2) &&
+    batchPlan.Skipped.Count == 2,
+    "lote manual pula horario rigido, pendencia e bloco ja preparado sem duplicar");
+var batchCapacity = ManualBatchPreparationPlanner.Create(
+    [batchReady1 with { Codes = "C002 C003" }, batchReady2],
+    batchNow, [], Enumerable.Range(0, 11).Select(_ => new QueueEntry()).ToArray(),
+    block => new BlockPreparation([new QueueEntry {
+        BlockKey = ManualBatchPreparationPlanner.Key(block)
+    }], ""));
+Check(batchCapacity.Ready.Count == 1 &&
+    ReferenceEquals(batchCapacity.Ready[0].Block, batchReady2) &&
+    batchCapacity.AudioCount == 1 && batchCapacity.Skipped.Count == 1,
+    "lote manual preserva limite de doze itens sem inserir bloco parcial");
+var batchQueued = ManualBatchPreparationPlanner.Create(
+    [batchReady1, batchReady2], batchNow, [],
+    [new QueueEntry { BlockKey = ManualBatchPreparationPlanner.Key(batchReady1).ToLowerInvariant() }],
+    block => new BlockPreparation([new QueueEntry {
+        BlockKey = ManualBatchPreparationPlanner.Key(block)
+    }], ""));
+Check(batchQueued.Ready.Count == 1 &&
+    ReferenceEquals(batchQueued.Ready[0].Block, batchReady2),
+    "lote manual nao duplica bloco ja presente na fila, mesmo com caixa diferente");
 Check(BlockPreparationCapacity.ExpectedItems("C000, C001 @TTS_CHAMADA") == 3 &&
     BlockPreparationCapacity.CanRequest(8, 1, "C000 C001 @TTS_CHAMADA") &&
     !BlockPreparationCapacity.CanRequest(10, 1, "C000 C001 @TTS_CHAMADA") &&

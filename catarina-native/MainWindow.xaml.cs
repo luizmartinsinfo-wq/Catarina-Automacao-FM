@@ -43,6 +43,8 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _mainTimelineTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private int _mainTimelineRevision;
     private string _mainTimelineSignature = "";
+    private IReadOnlyList<PlannedTxtBlock> _mainAllBlocks = [];
+    private IReadOnlyList<PlannedAudioRow> _mainAllRows = [];
     private readonly HashSet<string> _preparedKeys = new(StringComparer.OrdinalIgnoreCase);
     private bool _autoScanBusy;
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -391,6 +393,164 @@ public partial class MainWindow : Window
     private async void RefreshMainTimelineButton_Click(object sender, RoutedEventArgs e) =>
         await RefreshMainTimelineAsync();
 
+    private void MainTimelineSearchText_TextChanged(object sender, TextChangedEventArgs e) =>
+        ApplyMainTimelineSearch();
+
+    private void ClearMainTimelineSearchButton_Click(object sender, RoutedEventArgs e) =>
+        MainTimelineSearchText.Clear();
+
+    private void CopyMainTimelineIssuesButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var issues = _mainAllRows.Where(row =>
+                row.Status is "PENDENTE" or "SEM CADASTRO" or "DINÂMICO").ToArray();
+            var lines = new List<string>
+            {
+                "CATARINA NATIVO · DIAGNÓSTICO GRADE/MAPA · 24 HORAS",
+                $"Gerado em {DateTime.Now:dd/MM/yyyy HH:mm}",
+                $"GRADE: {(Directory.Exists(_txtGradeFolder) ? "CONECTADA" : "AUSENTE")}",
+                $"MAPA: {(Directory.Exists(_txtMapFolder) ? "CONECTADO" : "AUSENTE")}",
+                $"CADASTRO: {(File.Exists(_catalogFile) ? "VINCULADO" : "AUSENTE")}",
+                $"PENDÊNCIAS: {issues.Length}",
+                ""
+            };
+            lines.AddRange(issues.Select(row =>
+                $"{row.ScheduledAt:dd/MM HH:mm} | {row.Origin} | {row.Code} | " +
+                $"{row.Status} | {row.Description}"));
+            if (issues.Length == 0) lines.Add("Nenhuma pendência identificada na última leitura.");
+            Clipboard.SetText(string.Join(Environment.NewLine, lines));
+            SetStatus($"Diagnóstico copiado: {issues.Length} pendência(s). Nenhum arquivo ou áudio alterado.");
+        }
+        catch (Exception ex)
+        {
+            SetStatus("Não foi possível copiar para a área de transferência: " + ex.Message, true);
+        }
+    }
+
+    private void ApplyMainTimelineSearch()
+    {
+        // TextChanged can fire while InitializeComponent is still building the controls.
+        if (MainTimelineSearchText is null || MainAudioTimelineGrid is null ||
+            MainBlocksGrid is null || MainTimelineFilterStatus is null) return;
+        var search = MainTimelineSearchText.Text.Trim();
+        var audio = search.Length == 0 ? _mainAllRows :
+            _mainAllRows.Where(row =>
+                row.Code.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                row.Description.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                row.Origin.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                row.Time.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                row.Block.Program.Contains(search, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var blocks = search.Length == 0 ? _mainAllBlocks :
+            _mainAllBlocks.Where(block =>
+                block.Source.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                block.Start.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                block.Codes.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                block.Program.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                block.SourceFile.Contains(search, StringComparison.OrdinalIgnoreCase)).ToArray();
+        MainAudioTimelineGrid.ItemsSource = audio;
+        MainBlocksGrid.ItemsSource = blocks;
+        MainTimelineFilterStatus.Text = search.Length == 0 ? "" :
+            $"{audio.Count} áudio(s) · {blocks.Count} bloco(s)";
+    }
+
+    private async void PrepareNextBlocksButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_engine.IsPlaying || _engine.IsPaused ||
+            AutoTxtCheckbox.IsChecked == true || HardScheduleCheckbox.IsChecked == true)
+        {
+            SetStatus("Para o lote manual, pare o AR e desative o alimentador TXT e os horários rígidos.", true);
+            return;
+        }
+        if (!File.Exists(_catalogFile) ||
+            (!Directory.Exists(_txtGradeFolder) && !Directory.Exists(_txtMapFolder)))
+        {
+            SetStatus("Vincule o cadastro.json e ao menos uma pasta GRADE/MAPA para preparar o lote.", true);
+            return;
+        }
+        try
+        {
+            SetStatus("Conferindo os próximos blocos, arquivos e capacidade da fila...");
+            var now = DateTime.Now;
+            var gradeFolder = _txtGradeFolder;
+            var mapFolder = _txtMapFolder;
+            var catalogFile = _catalogFile;
+            var musicLibrary = _libraryFolder;
+            var hourBank = _hourBankFolder;
+            var preparedKeys = _preparedKeys.ToArray();
+            var currentQueue = _engine.QueueSnapshot();
+            var plan = await Task.Run(() =>
+            {
+                var blocks = new List<PlannedTxtBlock>();
+                var from = now.AddMinutes(-5);
+                if (Directory.Exists(gradeFolder))
+                    blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(gradeFolder, from, "GRADE"));
+                if (Directory.Exists(mapFolder))
+                    blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(mapFolder, from, "MAPA"));
+                var catalog = _catalogCache.Get(catalogFile, mapFolder, musicLibrary);
+                return ManualBatchPreparationPlanner.Create(blocks, now,
+                    preparedKeys, currentQueue, block =>
+                    {
+                        var staticError = catalog.StaticCodesError(block, hourBank);
+                        return string.IsNullOrWhiteSpace(staticError)
+                            ? catalog.PrepareTestBlock(block, clockFolder: hourBank)
+                            : new BlockPreparation([], staticError);
+                    });
+            });
+            if (_engine.IsPlaying || _engine.IsPaused ||
+                AutoTxtCheckbox.IsChecked == true || HardScheduleCheckbox.IsChecked == true)
+            {
+                SetStatus("O estado do AR ou do alimentador mudou. Lote cancelado sem alterações.", true);
+                return;
+            }
+            var warnings = string.Join("\n", plan.Skipped.Take(4));
+            if (plan.Ready.Count == 0)
+            {
+                MessageBox.Show(this, "Nenhum bloco completo disponível para preparar.\n\n" +
+                    (warnings.Length > 0 ? warnings : "Não há novos blocos nas próximas 4 horas."),
+                    "Catarina Nativo · fila preservada",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var selected = string.Join("\n", plan.Ready.Select(item =>
+                $"{item.Block.Source} {item.Block.ScheduledAt:dd/MM HH:mm} · {item.Items.Count} áudio(s)"));
+            var message = $"Preparar {plan.Ready.Count} bloco(s), {plan.AudioCount} áudio(s), " +
+                $"na fila de TESTES?\n\n{selected}\n\n" +
+                "Horários rígidos e blocos incompletos ficam de fora. " +
+                "TTS novo não é gerado por esta função. O AR não será iniciado. " +
+                "GRADE, MAPA e cadastro não serão modificados." +
+                (warnings.Length > 0 ? "\n\nItens ignorados:\n" + warnings : "");
+            if (MessageBox.Show(this, message, "Confirmar próximo lote",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
+                != MessageBoxResult.Yes) return;
+            if (_engine.IsPlaying || _engine.IsPaused) return;
+            var inserted = 0;
+            var count = 0;
+            foreach (var item in plan.Ready)
+            {
+                if (_preparedKeys.Contains(item.Key)) continue;
+                if (!_engine.TryAppendTestBlock(item.Items, item.Key)) continue;
+                _preparedKeys.Add(item.Key);
+                inserted++;
+                count += item.Items.Count;
+            }
+            if (inserted == 0)
+            {
+                SetStatus("Os blocos já estavam preparados ou a fila mudou. Nada foi duplicado.", true);
+                return;
+            }
+            SaveSession(silent: true);
+            SetStatus($"Lote manual: {inserted} bloco(s), {count} áudio(s) adicionados. PLAY não iniciado.");
+            StudioProgramTabs.SelectedIndex = 1;
+            _ = RefreshMainTimelineAsync();
+        }
+        catch (Exception ex)
+        {
+            SetStatus("Lote não preparado: " + ex.Message, true);
+            StudioEventLog.Write("FALHA_LOTE_MANUAL", ex.Message);
+        }
+    }
+
     private void MainHoursGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         var row = ItemsControl.ContainerFromElement(MainHoursGrid,
@@ -442,8 +602,9 @@ public partial class MainWindow : Window
         var libraryFolder = _libraryFolder;
         if (!Directory.Exists(gradeFolder) && !Directory.Exists(mapFolder))
         {
-            MainBlocksGrid.ItemsSource = null;
-            MainAudioTimelineGrid.ItemsSource = null;
+            _mainAllBlocks = [];
+            _mainAllRows = [];
+            ApplyMainTimelineSearch();
             MainHoursGrid.ItemsSource = HourTimelineProjection.Create(DateTime.Now, [], []);
             _mainTimelineSignature = "";
             MainTimelineStatus.Text = "Selecione as pastas GRADE e MAPA na lateral para visualizar os próximos blocos. A fila do AR está na outra aba.";
@@ -452,6 +613,9 @@ public partial class MainWindow : Window
         try
         {
             MainTimelineStatus.Text = "Consolidando GRADE, MAPA e cadastro em segundo plano...";
+            var queuedKeys = _engine.QueueSnapshot().Select(item => item.BlockKey)
+                .Where(key => !string.IsNullOrWhiteSpace(key)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            var preparedKeys = _preparedKeys.ToArray();
             var result = await Task.Run(() =>
             {
                 var now = DateTime.Now;
@@ -474,7 +638,8 @@ public partial class MainWindow : Window
                 Func<PlannedTxtBlock, BlockPreparation>? prepare = catalog is null ? null :
                     block => catalog.PrepareTestBlock(block, allowHardStart: true);
                 var rows = PlannedAudioProjection.Create(resolved, resolver, prepare);
-                var hours = HourTimelineProjection.Create(from, resolved, rows);
+                var hours = HourTimelineProjection.Create(from, resolved, rows,
+                    queuedKeys, preparedKeys);
                 return (Blocks: resolved, Rows: rows, Hours: hours,
                     CatalogCount: catalog?.RegisteredCodes ?? 0,
                     UpdatedAt: now, From: from);
@@ -485,7 +650,9 @@ public partial class MainWindow : Window
                     $"{block.ScheduledAt:O}|{block.Source}|{block.Codes}|{block.Program}|" +
                     $"{block.Resolution}|{block.ResolutionDetails}|{block.HardStart}")) + "\n" +
                 string.Join("\n", result.Rows.Select(row =>
-                    $"{row.ScheduledAt:O}|{row.Origin}|{row.Code}|{row.Description}|{row.Status}"));
+                    $"{row.ScheduledAt:O}|{row.Origin}|{row.Code}|{row.Description}|{row.Status}")) + "\n" +
+                string.Join("\n", result.Hours.Select(hour =>
+                    $"{hour.Start:O}|{hour.QueuedBlocks}|{hour.PreparedBlocks}"));
             if (_mainTimelineSignature != signature)
             {
                 var audioScroll = FindTimelineScrollViewer(MainAudioTimelineGrid);
@@ -499,9 +666,10 @@ public partial class MainWindow : Window
                     ? $"{selectedAudio.ScheduledAt:O}|{selectedAudio.Origin}|{selectedAudio.Position}" : null;
                 var blockKey = (MainBlocksGrid.SelectedItem as PlannedTxtBlock) is { } selectedBlock
                     ? $"{selectedBlock.ScheduledAt:O}|{selectedBlock.Source}" : null;
+                _mainAllBlocks = result.Blocks;
+                _mainAllRows = result.Rows;
                 MainHoursGrid.ItemsSource = result.Hours;
-                MainBlocksGrid.ItemsSource = result.Blocks;
-                MainAudioTimelineGrid.ItemsSource = result.Rows;
+                ApplyMainTimelineSearch();
                 if (selectedHour is not null)
                     MainHoursGrid.SelectedItem = result.Hours.FirstOrDefault(hour => hour.Start == selectedHour);
                 if (audioKey is not null)
@@ -601,19 +769,34 @@ public partial class MainWindow : Window
 
     private async void PreparePlannedTestBlock(PlannedTxtBlock block)
     {
-        if (_engine.IsPlaying)
+        if (_engine.IsPlaying || _engine.IsPaused)
         {
-            MessageBox.Show(this, "Pare a reprodução antes de preparar um bloco nesta versão de testes.",
+            MessageBox.Show(this, "Pare completamente o AR antes de preparar um bloco nesta versão de testes.",
                 "Catarina Nativo", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         try
         {
+            var key = ManualBatchPreparationPlanner.Key(block);
+            if (_preparedKeys.Contains(key) ||
+                _engine.QueueSnapshot().Any(item => item.BlockKey == key))
+            {
+                SetStatus($"Bloco {block.Source} {block.Start} já preparado: nenhuma duplicação.", true);
+                return;
+            }
             if (!File.Exists(_catalogFile))
                 throw new FileNotFoundException("Vincule primeiro o cadastro.json da automação.");
             var catalog = _catalogCache.Get(_catalogFile, _txtMapFolder, _libraryFolder);
+            var staticError = catalog.StaticCodesError(block, _hourBankFolder);
+            if (!string.IsNullOrWhiteSpace(staticError))
+                throw new InvalidOperationException(staticError);
             var generated = await TtsCommandStore.PrepareCodesAsync(block.Codes,
                 AutomaticTtsCheckbox.IsChecked == true, block);
+            if (_engine.IsPlaying || _engine.IsPaused)
+            {
+                SetStatus("AR ativado durante o preparo. Bloco não inserido.", true);
+                return;
+            }
             var prepared = catalog.PrepareTestBlock(block, clockFolder: _hourBankFolder,
                 generatedTts: generated);
             if (!prepared.IsReady)
@@ -627,7 +810,6 @@ public partial class MainWindow : Window
                 "Nenhum arquivo TXT ou cadastro será modificado. O bloco não será iniciado automaticamente.",
                 "Confirmar bloco", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (answer != MessageBoxResult.Yes) return;
-            var key = prepared.Items[0].BlockKey;
             if (!_engine.TryAppendTestBlock(prepared.Items, key))
             {
                 MessageBox.Show(this, "O bloco já foi incluído ou a grade começou a tocar. Nada foi duplicado.",
@@ -637,6 +819,8 @@ public partial class MainWindow : Window
             _preparedKeys.Add(key);
             SaveSession();
             SetStatus($"Bloco {block.Source} {block.Start}: {prepared.Items.Count} itens inseridos na fila de testes.");
+            StudioProgramTabs.SelectedIndex = 1;
+            _ = RefreshMainTimelineAsync();
         }
         catch (Exception ex)
         {
