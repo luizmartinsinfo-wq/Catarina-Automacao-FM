@@ -877,6 +877,17 @@ public partial class MainWindow : Window
                     barrier = $"Parado em {block.Source} {block.Start}: horário rígido requer agendador.";
                     break;
                 }
+                if (!BlockPreparationCapacity.CanRequest(total, inserted, block.Codes))
+                {
+                    barrier = "Limite da fila atingido antes de gerar TTS: 2 blocos ou 12 itens.";
+                    break;
+                }
+                var staticError = rows.Catalog.StaticCodesError(block, hourBankFolder);
+                if (!string.IsNullOrWhiteSpace(staticError))
+                {
+                    barrier = $"Parado em {block.Source} {block.Start}: {staticError}";
+                    break;
+                }
                 BlockPreparation prepared;
                 try
                 {

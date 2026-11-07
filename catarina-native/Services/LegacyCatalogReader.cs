@@ -306,6 +306,19 @@ public sealed class LegacyCatalogReader
                 : new BlockPreparation(entries, "");
     }
 
+    // Validate files, commercial validity and unsupported commands before paying
+    // for an AI voice. The TTS commands themselves are intentionally ignored.
+    public string StaticCodesError(PlannedTxtBlock block, string clockFolder = "")
+    {
+        var nonTts = Regex.Split(block.Codes, @"[\s,;|]+")
+            .Where(x => x.Length > 0 && !x.StartsWith("@TTS_", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        if (nonTts.Length == 0) return "";
+        var check = PrepareTestBlock(block with { Codes = string.Join(" ", nonTts) },
+            allowHardStart: true, clockFolder: clockFolder);
+        return check.IsReady ? "" : check.Error;
+    }
+
     private static bool IsDynamicCode(string code) => code.TrimStart('@', '+') is
         "MUSICA" or "VINHETA" or "HC" or "PAUSA" or "REFRAO" or "TTS" or "LEITURA";
 }

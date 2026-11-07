@@ -138,6 +138,11 @@ Check(projected.Count == 5 && projected[0].Code == "M002" &&
     projected[3].BlockLabel == "RÍGIDO", "previsao de 24 horas mostra cada audio na ordem");
 Check(projected.All(x => x.Status == "SEM CADASTRO"),
     "referencias continuam visiveis se cadastro nao estiver vinculado");
+Check(BlockPreparationCapacity.ExpectedItems("C000, C001 @TTS_CHAMADA") == 3 &&
+    BlockPreparationCapacity.CanRequest(8, 1, "C000 C001 @TTS_CHAMADA") &&
+    !BlockPreparationCapacity.CanRequest(10, 1, "C000 C001 @TTS_CHAMADA") &&
+    !BlockPreparationCapacity.CanRequest(0, 2, "C000"),
+    "alimentador confere capacidade antes de chamar a API TTS");
 var commercialGroup = new CommercialGroup("C123", "Loja exemplo", true,
     "2026-11-01", "2026-11-30", [
         new CommercialGroupItem("track1", "", true, "", ""),
@@ -181,6 +186,10 @@ try
         { Source = "MAPA" };
     Check(catalog.PrepareTestBlock(fallbackBlock).Items.Single().Path == fallbackAd,
         "MAPA localiza C000 por arquivo comercial quando nao consta no cadastro");
+    Check(catalog.StaticCodesError(fallbackBlock with { Codes = "C000 @TTS_VINHETA" }) == "" &&
+        catalog.StaticCodesError(fallbackBlock with { Codes = "C999 @TTS_VINHETA" })
+            .Contains("C999"),
+        "preflight identifica comercial ausente sem pedir TTS novo");
     var groupedBlock = fallbackBlock with { Codes = "C123" };
     Check(catalog.PrepareTestBlock(groupedBlock).Items.Single().Path == ad1,
         "grupo comercial seleciona apenas versão com validade ativa");
