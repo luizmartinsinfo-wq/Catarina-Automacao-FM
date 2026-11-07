@@ -74,14 +74,33 @@ func normalizePCM16WAV(path string) error {
 	}
 	const targetPeak = 0.89125 * 32767 // -1 dBFS, leaving headroom.
 	factor := math.Min(8, targetPeak/float64(peak))
-	if math.Abs(factor-1) < 0.005 {
+	// Peak normalization alone does not make low-RMS speech sound as loud
+	// as mastered songs. Measure RMS after the safe peak gain and apply a
+	// gentle memoryless soft-knee to lift quiet syllables without clipping.
+	var energy float64
+	for at := dataAt; at < dataEnd; at += 2 {
+		v := float64(int16(binary.LittleEndian.Uint16(b[at:]))) * factor / 32768
+		energy += v * v
+	}
+	rms := math.Sqrt(energy / float64((dataEnd-dataAt)/2))
+	boost := 1.0
+	if rms > .008 && rms < .13 {
+		boost = math.Min(3.2, .13/rms)
+	}
+	if math.Abs(factor-1) < 0.005 && boost == 1 {
 		return nil
 	}
 	// Change only the PCM data chunk. Preserve metadata and exact WAV layout.
 	pcm := make([]byte, dataEnd-dataAt)
 	copy(pcm, b[dataAt:dataEnd])
 	for at := 0; at < len(pcm); at += 2 {
-		value := int(math.Round(float64(int16(binary.LittleEndian.Uint16(pcm[at:]))) * factor))
+		valueFloat := float64(int16(binary.LittleEndian.Uint16(pcm[at:]))) * factor
+		if boost > 1 {
+			// At the target peak the transfer is unity; low-level vowels get
+			// upward compression and transients retain their headroom.
+			valueFloat = targetPeak * math.Tanh(boost*valueFloat/targetPeak) / math.Tanh(boost)
+		}
+		value := int(math.Round(valueFloat))
 		if value > 32767 {
 			value = 32767
 		} else if value < -32768 {
