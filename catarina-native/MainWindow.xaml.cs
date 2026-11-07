@@ -39,6 +39,7 @@ public partial class MainWindow : Window
     private bool _clockRefreshing;
     private bool _autoContinueArmed;
     private readonly TtsPrewarmTracker _ttsPrewarmAttempts = new();
+    private readonly TtsRetryCooldown _ttsRetryCooldown = new();
     private bool _ttsPrewarming;
     private DateTime _lastClockRefresh = DateTime.MinValue;
 
@@ -796,6 +797,11 @@ public partial class MainWindow : Window
                 if (block.ScheduledAt > from.AddHours(4)) break;
                 var key = $"{block.Source}|{block.ScheduledAt:yyyy-MM-ddTHH:mm}|{block.SourceFile}";
                 if (_preparedKeys.Contains(key) || queue.Any(q => q.BlockKey == key)) continue;
+                if (!manual && !_ttsRetryCooldown.CanTry(key, DateTime.Now))
+                {
+                    barrier = $"TTS do bloco {block.Start}: aguardando nova tentativa controlada.";
+                    break;
+                }
                 if (block.HardStart)
                 {
                     barrier = $"Parado em {block.Source} {block.Start}: horário rígido requer agendador.";
@@ -811,7 +817,11 @@ public partial class MainWindow : Window
                 }
                 catch (Exception ex)
                 {
-                    barrier = $"Parado em {block.Source} {block.Start}: {ex.Message}";
+                    var retryIn = AutomaticTtsCheckbox.IsChecked == true &&
+                        block.Codes.Contains("@TTS_", StringComparison.OrdinalIgnoreCase)
+                        ? _ttsRetryCooldown.Failed(key, DateTime.Now) : TimeSpan.Zero;
+                    barrier = $"Parado em {block.Source} {block.Start}: {ex.Message}" +
+                        (retryIn > TimeSpan.Zero ? $" Nova tentativa em {retryIn.TotalSeconds:0}s." : "");
                     break;
                 }
                 if (!prepared.IsReady)
@@ -830,6 +840,7 @@ public partial class MainWindow : Window
                     break;
                 }
                 inserted++;
+                _ttsRetryCooldown.Succeeded(key);
                 total += prepared.Items.Count;
                 _preparedKeys.Add(key);
                 SaveSession();

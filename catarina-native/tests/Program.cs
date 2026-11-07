@@ -76,6 +76,15 @@ Check(!prewarm.CanStart("bloco-8h", warmAt.AddMinutes(2)), "limite de duas falha
 prewarm.Started("bloco-9h", warmAt);
 prewarm.Completed("bloco-9h", true);
 Check(!prewarm.CanStart("bloco-9h", warmAt.AddMinutes(1)), "nao preparar novamente voz pronta");
+var cooldown = new TtsRetryCooldown();
+Check(cooldown.CanTry("GRADE-08", warmAt), "primeira tentativa do alimentador");
+Check(cooldown.Failed("GRADE-08", warmAt) == TimeSpan.FromSeconds(30), "primeiro intervalo TTS");
+Check(!cooldown.CanTry("GRADE-08", warmAt.AddSeconds(12)), "nao repetir API em cada leitura TXT");
+Check(cooldown.CanTry("GRADE-08", warmAt.AddSeconds(30)), "retry apos intervalo");
+Check(cooldown.Failed("GRADE-08", warmAt.AddSeconds(30)) == TimeSpan.FromMinutes(1),
+    "intervalo aumenta apos nova falha");
+cooldown.Succeeded("GRADE-08");
+Check(cooldown.CanTry("GRADE-08", warmAt), "sucesso zera bloqueio de novas preparacoes");
 var testRoot = Path.Combine(Path.GetTempPath(), "CatarinaNativeSmoke_" + Guid.NewGuid().ToString("N"));
 try
 {
