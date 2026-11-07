@@ -1,11 +1,16 @@
 using System.IO;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Catarina.Native.Models;
 
 namespace Catarina.Native.Services;
 
 public sealed record CatalogCode(string Code, string Title, string Kind, string Path, string Source);
 public sealed record CodePreview(string Summary, string Details, int Missing, int Alternatives);
+public sealed record BlockPreparation(IReadOnlyList<QueueEntry> Items, string Error)
+{
+    public bool IsReady => Error.Length == 0 && Items.Count > 0;
+}
 
 // Reads the existing cadastro.json as a snapshot. No migrations, writes or
 // changes to the currently running R4P47 installation are performed.
@@ -99,6 +104,71 @@ public sealed class LegacyCatalogReader
         if (missing > 0) summary += $" · {missing} ausente(s)";
         if (tokens.Length == 0) summary = "Bloco sem códigos";
         return new CodePreview(summary, string.Join(Environment.NewLine, lines), missing, alternatives);
+    }
+
+    public BlockPreparation PrepareTestBlock(PlannedTxtBlock block)
+    {
+        if (block.HardStart)
+            return new BlockPreparation([], "Bloco com horário rígido (!HH:MM): aguarde a implementação do agendador.");
+
+        var key = $"{block.Source}|{block.ScheduledAt:yyyy-MM-ddTHH:mm}|{block.SourceFile}";
+        var label = $"{block.Source} {block.Start}";
+        var entries = new List<QueueEntry>();
+        var problems = new List<string>();
+        foreach (var code in Regex.Split(block.Codes, @"[\s,;|]+")
+                     .Where(x => x.Length > 0).Select(x => x.Trim().ToUpperInvariant()))
+        {
+            if (IsDynamicCode(code))
+            {
+                problems.Add($"{code}: comando dinâmico ainda não preparado para reprodução.");
+                continue;
+            }
+            if (!_codes.TryGetValue(code, out var candidates) || candidates.Count == 0)
+            {
+                problems.Add($"{code}: código não encontrado.");
+                continue;
+            }
+            var distinctPaths = candidates.Select(x => x.Path)
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if (distinctPaths.Length != 1)
+            {
+                problems.Add($"{code}: {candidates.Count} versões. Escolha e rodízio ainda não configurados.");
+                continue;
+            }
+            var chosen = candidates[0];
+            if (chosen.Source is not ("Áudio" or "Código anterior") ||
+                !Path.IsPathFullyQualified(chosen.Path) ||
+                !File.Exists(chosen.Path) ||
+                !new[] { ".mp3", ".wav" }.Contains(Path.GetExtension(chosen.Path), StringComparer.OrdinalIgnoreCase))
+            {
+                problems.Add($"{code}: não é um MP3/WAV disponível no cadastro.");
+                continue;
+            }
+            if (block.Source == "MAPA" && chosen.Kind.Equals("music", StringComparison.OrdinalIgnoreCase))
+            {
+                problems.Add($"{code}: música não pode entrar em bloco comercial.");
+                continue;
+            }
+            if (block.Source == "GRADE" && chosen.Kind.Equals("commercial", StringComparison.OrdinalIgnoreCase))
+            {
+                problems.Add($"{code}: comercial não pode entrar em bloco musical.");
+                continue;
+            }
+            entries.Add(new QueueEntry
+            {
+                Code = code,
+                Title = chosen.Title,
+                Kind = chosen.Kind,
+                Path = chosen.Path,
+                BlockKey = key,
+                BlockLabel = label
+            });
+        }
+        return problems.Count > 0
+            ? new BlockPreparation([], string.Join(Environment.NewLine, problems))
+            : entries.Count == 0
+                ? new BlockPreparation([], "Bloco sem áudios reproduzíveis.")
+                : new BlockPreparation(entries, "");
     }
 
     private static bool IsDynamicCode(string code) => code.TrimStart('@', '+') is

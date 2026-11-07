@@ -14,7 +14,7 @@
     <StackPanel Grid.Row="0" Margin="0,0,0,12">
       <TextBlock FontSize="21" FontWeight="Bold" Foreground="#7AE8CB">GRADE TXT · PRÓXIMAS 24 HORAS</TextBlock>
       <TextBlock x:Name="SourceText" TextWrapping="Wrap" Foreground="#B0C3D3" Margin="0,5" />
-      <TextBlock Foreground="#FFBC76" TextWrapping="Wrap">Somente leitura. Nenhum bloco será inserido no AR nesta etapa.</TextBlock>
+      <TextBlock Foreground="#FFBC76" TextWrapping="Wrap">Consulta somente leitura. A inserção na fila de TESTES depende de seleção e confirmação.</TextBlock>
     </StackPanel>
     <Border Grid.Row="1" BorderBrush="#374B58" BorderThickness="1" CornerRadius="8">
       <DataGrid x:Name="PreviewGrid" IsReadOnly="True" AutoGenerateColumns="False"
@@ -39,6 +39,11 @@
         </DataGrid.Columns>
       </DataGrid>
     </Border>
-    <TextBlock x:Name="CountText" Grid.Row="2" Margin="0,11,0,0" Foreground="#B0C3D3" />
+    <DockPanel Grid.Row="2" Margin="0,11,0,0">
+      <Button Content="＋ Preparar bloco na grade de TESTES" DockPanel.Dock="Right"
+              Click="PrepareBlockButton_Click" Background="#286F5C" Foreground="White"
+              BorderBrush="#398E76" Padding="12,8" FontWeight="Bold" />
+      <TextBlock x:Name="CountText" Foreground="#B0C3D3" VerticalAlignment="Center" />
+    </DockPanel>
   </Grid>
 </Window>

@@ -251,10 +251,52 @@ public partial class MainWindow : Window
                 return (Blocks: resolved, CatalogCount: catalog?.RegisteredCodes ?? 0);
             });
             var paths = $"GRADE: {gradeFolder}\nMAPA: {mapFolder}\nCadastro: {catalogFile}";
-            new TxtPreviewWindow(paths, preview.Blocks) { Owner = this }.Show();
+            new TxtPreviewWindow(paths, preview.Blocks, PreparePlannedTestBlock) { Owner = this }.Show();
             SetStatus($"Prévia: {preview.Blocks.Length} blocos e {preview.CatalogCount} códigos cadastrados. AR intacto.");
         }
         catch (Exception ex) { SetStatus("Não foi possível ler GRADE TXT: " + ex.Message, true); }
+    }
+
+    private void PreparePlannedTestBlock(PlannedTxtBlock block)
+    {
+        if (_engine.IsPlaying)
+        {
+            MessageBox.Show(this, "Pare a reprodução antes de preparar um bloco nesta versão de testes.",
+                "Catarina Nativo", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        try
+        {
+            if (!File.Exists(_catalogFile))
+                throw new FileNotFoundException("Vincule primeiro o cadastro.json da automação.");
+            var catalog = LegacyCatalogReader.Load(_catalogFile);
+            var prepared = catalog.PrepareTestBlock(block);
+            if (!prepared.IsReady)
+            {
+                MessageBox.Show(this, "Bloco não inserido:\n\n" + prepared.Error,
+                    "Códigos pendentes", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            var answer = MessageBox.Show(this,
+                $"Adicionar {prepared.Items.Count} áudio(s) do bloco {block.Source} de {block.Start} à grade de TESTES?\n\n" +
+                "Nenhum arquivo TXT ou cadastro será modificado. O bloco não será iniciado automaticamente.",
+                "Confirmar bloco", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (answer != MessageBoxResult.Yes) return;
+            var key = prepared.Items[0].BlockKey;
+            if (!_engine.TryAppendTestBlock(prepared.Items, key))
+            {
+                MessageBox.Show(this, "O bloco já foi incluído ou a grade começou a tocar. Nada foi duplicado.",
+                    "Catarina Nativo", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            SaveSession();
+            SetStatus($"Bloco {block.Source} {block.Start}: {prepared.Items.Count} itens inseridos na fila de testes.");
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, "Não foi possível preparar o bloco",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
     }
 
     private void AddFilesButton_Click(object sender, RoutedEventArgs e)

@@ -10,6 +10,8 @@ public sealed class QueueEntry
     public string Path { get; set; } = "";
     public bool Loop { get; set; }
     public string LoopLabel => Loop ? "↻ LOOP" : "";
+    public string BlockKey { get; set; } = "";
+    public string BlockLabel { get; set; } = "";
 
     public static QueueEntry FromFile(string path) => new()
     {

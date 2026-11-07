@@ -285,6 +285,21 @@ public sealed class StudioPlaybackEngine : IDisposable
         QueueChanged?.Invoke();
     }
 
+    // A block is inserted atomically; no half-commercial block appears in the
+    // queue if one of its codes cannot be resolved.
+    public bool TryAppendTestBlock(IReadOnlyList<QueueEntry> entries, string blockKey)
+    {
+        if (entries.Count == 0 || string.IsNullOrWhiteSpace(blockKey)) return false;
+        lock (_sync)
+        {
+            ThrowIfDisposed();
+            if (_playing || _queue.Any(x => x.BlockKey == blockKey)) return false;
+            _queue.AddRange(entries.Select(Copy));
+        }
+        QueueChanged?.Invoke();
+        return true;
+    }
+
     public void Remove(string id)
     {
         lock (_sync) _queue.RemoveAll(q => q.Id == id);
@@ -571,7 +586,8 @@ public sealed class StudioPlaybackEngine : IDisposable
     private static QueueEntry Copy(QueueEntry item) => new()
     {
         Id = item.Id, Code = item.Code, Title = item.Title,
-        Kind = item.Kind, Path = item.Path, Loop = item.Loop
+        Kind = item.Kind, Path = item.Path, Loop = item.Loop,
+        BlockKey = item.BlockKey, BlockLabel = item.BlockLabel
     };
 
     private void ThrowIfDisposed()

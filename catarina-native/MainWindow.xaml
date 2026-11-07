@@ -177,6 +177,7 @@
                   <DataGridTextColumn Header="ÁUDIO" Binding="{Binding Title}" Width="2*" />
                   <DataGridTextColumn Header="TIPO" Binding="{Binding Kind}" Width="90" />
                   <DataGridTextColumn Header="REPETIR" Binding="{Binding LoopLabel}" Width="82" />
+                  <DataGridTextColumn Header="BLOCO" Binding="{Binding BlockLabel}" Width="110" />
                   <DataGridTextColumn Header="CAMINHO DO ARQUIVO" Binding="{Binding Path}" Width="*" />
                 </DataGrid.Columns>
               </DataGrid>
