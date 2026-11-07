@@ -43,9 +43,6 @@ func TestQtSpeechWarmupOnlyAutomaticAuthorizedAndUnprepared(t *testing.T) {
 		{"leitura", func(a *App, _ *automationHealthResult) {
 			a.store.state.SpeechCommands[speechIndex(&a.store.state, a.store.state.Queue[0].TrackID)].DeliveryMode = "text"
 		}},
-		{"trilha de fundo", func(a *App, _ *automationHealthResult) {
-			a.store.state.SpeechCommands[speechIndex(&a.store.state, a.store.state.Queue[0].TrackID)].BedID = "trilha"
-		}},
 		{"entrada alterada", func(a *App, _ *automationHealthResult) { a.store.state.Queue[0].ID = "outra" }},
 	}
 	for _, tc := range checks {
@@ -58,6 +55,17 @@ func TestQtSpeechWarmupOnlyAutomaticAuthorizedAndUnprepared(t *testing.T) {
 				t.Fatal("Qt tentou gerar TTS nao autorizado")
 			}
 		})
+	}
+}
+
+func TestQtSpeechWarmupAcceptsTTSWithBackgroundBed(t *testing.T) {
+	a, entry, health := qtSpeechWarmFixture(t)
+	a.store.mu.Lock()
+	a.store.state.SpeechCommands[speechIndex(&a.store.state, entry.TrackID)].BedID = "trilha"
+	a.store.mu.Unlock()
+	id, _, eligible := a.qtSpeechWarmCandidate(health, qtTestSession, time.Now())
+	if !eligible || id != entry.ID {
+		t.Fatal("Qt deveria preparar TTS com trilha de fundo antes de entrar na grade")
 	}
 }
 
