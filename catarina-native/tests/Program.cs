@@ -92,6 +92,22 @@ Check(QueueReorder.MoveAfter(order, "B", null, x => x) &&
     order.SequenceEqual(["C", "A", "D", "B"]), "arrastar audio ate final da fila");
 Check(!QueueReorder.MoveAfter(order, "C", "AUSENTE", x => x) &&
     order.SequenceEqual(["C", "A", "D", "B"]), "destino inexistente nao altera fila");
+var planDay = new DateTime(2026, 11, 8, 8, 0, 0);
+var gradeBlock = new PlannedTxtBlock(planDay, "08:00", "M001 M002", "Bom Dia 87", "DOMINGO.txt", false);
+var mapBlock = new PlannedTxtBlock(planDay.AddMinutes(15), "08:15", "C001 C002", "", "DOMINGO.txt", true)
+    { Source = "MAPA" };
+var draft = new PlanDraftEditor([gradeBlock, mapBlock]);
+var edited = draft.ReplaceCodes(gradeBlock, ["M002", "M001", "M003"]);
+Check(edited.Codes == "M002 M001 M003" && gradeBlock.Codes == "M001 M002",
+    "rascunho altera ordem sem modificar a grade original");
+Check(PlanDraftEditor.Tokens(edited).SequenceEqual(["M002", "M001", "M003"]),
+    "extracao de codigos em ordem de execucao");
+var exportedGrade = PlanDraftEditor.ExportDay(draft.Blocks, planDay, "GRADE");
+var exportedMap = PlanDraftEditor.ExportDay(draft.Blocks, planDay, "MAPA");
+Check(exportedGrade.Contains("08:00 M002 M001 M003") && !exportedGrade.Contains("C001"),
+    "arquivo de grade separado do mapa");
+Check(exportedMap.Contains("!08:15 C001 C002") && !exportedMap.Contains("M001"),
+    "horario rigido do mapa preservado na exportacao");
 var testRoot = Path.Combine(Path.GetTempPath(), "CatarinaNativeSmoke_" + Guid.NewGuid().ToString("N"));
 try
 {
