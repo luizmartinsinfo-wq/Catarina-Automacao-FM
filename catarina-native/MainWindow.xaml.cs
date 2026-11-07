@@ -40,6 +40,9 @@ public partial class MainWindow : Window
     private string _hourBankFolder = "";
     private readonly DispatcherTimer _checkpointTimer = new() { Interval = TimeSpan.FromSeconds(15) };
     private readonly DispatcherTimer _autoTxtTimer = new() { Interval = TimeSpan.FromSeconds(12) };
+    private readonly DispatcherTimer _mainTimelineTimer = new() { Interval = TimeSpan.FromMinutes(1) };
+    private int _mainTimelineRevision;
+    private string _mainTimelineSignature = "";
     private readonly HashSet<string> _preparedKeys = new(StringComparer.OrdinalIgnoreCase);
     private bool _autoScanBusy;
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -82,6 +85,7 @@ public partial class MainWindow : Window
             StudioEventLog.Write("AVISO_AUDIO", message);
         });
         _autoTxtTimer.Tick += async (_, _) => { await ScanTxtAsync(); TryContinueAir(); };
+        _mainTimelineTimer.Tick += async (_, _) => await RefreshMainTimelineAsync();
         _clockTimer.Tick += async (_, _) => await ClockTickAsync();
         _checkpointTimer.Tick += (_, _) => SaveSession(silent: true);
     }
@@ -153,6 +157,7 @@ public partial class MainWindow : Window
                 ? _catalogFile : "Cadastro não encontrado. Clique em Vincular cadastro.";
             _loading = false;
             _autoTxtTimer.Start();
+            _mainTimelineTimer.Start();
             _clockTimer.Start();
             _checkpointTimer.Start();
             AutoTxtStatus.Text = AutoTxtCheckbox.IsChecked == true
@@ -162,6 +167,7 @@ public partial class MainWindow : Window
             RefreshQueue();
             UpdateTransport();
             if (Directory.Exists(_libraryFolder)) await LoadLibraryAsync(_libraryFolder);
+            await RefreshMainTimelineAsync();
             SetStatus(PrototypeStateStore.LastLoadUnrecoverable
                 ? "Configuração danificada sem backup válido: modo seguro. Reconfigure e confira a fila antes do PLAY."
                 : PrototypeStateStore.LastLoadUsedBackup
@@ -301,6 +307,7 @@ public partial class MainWindow : Window
         _txtGradeFolder = dialog.FolderName;
         TxtGradeFolderText.Text = _txtGradeFolder;
         SetStatus("Pasta GRADE TXT selecionada para consulta. Nenhum arquivo foi alterado.");
+        _ = RefreshMainTimelineAsync();
     }
 
     private void ChooseMapFolderButton_Click(object sender, RoutedEventArgs e)
@@ -316,6 +323,7 @@ public partial class MainWindow : Window
         _catalogCache.Invalidate();
         TxtMapFolderText.Text = _txtMapFolder;
         SetStatus("Pasta MAPA TXT selecionada para consulta, sem editar comerciais.");
+        _ = RefreshMainTimelineAsync();
     }
 
     private void ChooseHourBankButton_Click(object sender, RoutedEventArgs e)
@@ -377,6 +385,108 @@ public partial class MainWindow : Window
         _catalogCache.Invalidate();
         CatalogFileText.Text = _catalogFile;
         SetStatus("Cadastro selecionado em modo de consulta. Não será alterado.");
+        _ = RefreshMainTimelineAsync();
+    }
+
+    private async void RefreshMainTimelineButton_Click(object sender, RoutedEventArgs e) =>
+        await RefreshMainTimelineAsync();
+
+    // Read-only projection: never inserts into the AR queue or touches playback.
+    // Work is off the dispatcher; a newer request discards older snapshots.
+    private async Task RefreshMainTimelineAsync()
+    {
+        var revision = System.Threading.Interlocked.Increment(ref _mainTimelineRevision);
+        var gradeFolder = _txtGradeFolder;
+        var mapFolder = _txtMapFolder;
+        var catalogFile = _catalogFile;
+        var libraryFolder = _libraryFolder;
+        if (!Directory.Exists(gradeFolder) && !Directory.Exists(mapFolder))
+        {
+            MainBlocksGrid.ItemsSource = null;
+            MainAudioTimelineGrid.ItemsSource = null;
+            _mainTimelineSignature = "";
+            MainTimelineStatus.Text = "Selecione as pastas GRADE e MAPA na lateral para visualizar os próximos blocos. A fila do AR está na outra aba.";
+            return;
+        }
+        try
+        {
+            MainTimelineStatus.Text = "Consolidando GRADE, MAPA e cadastro em segundo plano...";
+            var result = await Task.Run(() =>
+            {
+                var now = DateTime.Now;
+                var blocks = new List<PlannedTxtBlock>();
+                if (Directory.Exists(gradeFolder))
+                    blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(gradeFolder, now, "GRADE"));
+                if (Directory.Exists(mapFolder))
+                    blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(mapFolder, now, "MAPA"));
+                var catalog = File.Exists(catalogFile)
+                    ? _catalogCache.Get(catalogFile, mapFolder, libraryFolder) : null;
+                var resolved = blocks.Select(block =>
+                {
+                    if (catalog is null) return block;
+                    var info = catalog.Resolve(block.Codes);
+                    return block with { Resolution = info.Summary, ResolutionDetails = info.Details };
+                }).OrderBy(x => x.ScheduledAt)
+                  .ThenBy(x => x.Source == "MAPA" ? 0 : 1).ToArray();
+                Func<string, CodePreview>? resolver = catalog is null ? null : catalog.Resolve;
+                Func<PlannedTxtBlock, BlockPreparation>? prepare = catalog is null ? null :
+                    block => catalog.PrepareTestBlock(block, allowHardStart: true);
+                var rows = PlannedAudioProjection.Create(resolved, resolver, prepare);
+                return (Blocks: resolved, Rows: rows,
+                    CatalogCount: catalog?.RegisteredCodes ?? 0,
+                    UpdatedAt: now);
+            });
+            if (revision != _mainTimelineRevision || Dispatcher.HasShutdownStarted) return;
+            var signature = string.Join("\n", result.Rows.Select(row =>
+                $"{row.ScheduledAt:O}|{row.Origin}|{row.Code}|{row.Description}|{row.Status}"));
+            if (_mainTimelineSignature != signature)
+            {
+                var audioScroll = FindTimelineScrollViewer(MainAudioTimelineGrid);
+                var blockScroll = FindTimelineScrollViewer(MainBlocksGrid);
+                var audioOffset = audioScroll?.VerticalOffset ?? 0;
+                var blockOffset = blockScroll?.VerticalOffset ?? 0;
+                var audioKey = (MainAudioTimelineGrid.SelectedItem as PlannedAudioRow) is { } selectedAudio
+                    ? $"{selectedAudio.ScheduledAt:O}|{selectedAudio.Origin}|{selectedAudio.Position}" : null;
+                var blockKey = (MainBlocksGrid.SelectedItem as PlannedTxtBlock) is { } selectedBlock
+                    ? $"{selectedBlock.ScheduledAt:O}|{selectedBlock.Source}" : null;
+                MainBlocksGrid.ItemsSource = result.Blocks;
+                MainAudioTimelineGrid.ItemsSource = result.Rows;
+                if (audioKey is not null)
+                    MainAudioTimelineGrid.SelectedItem = result.Rows.FirstOrDefault(row =>
+                        $"{row.ScheduledAt:O}|{row.Origin}|{row.Position}" == audioKey);
+                if (blockKey is not null)
+                    MainBlocksGrid.SelectedItem = result.Blocks.FirstOrDefault(block =>
+                        $"{block.ScheduledAt:O}|{block.Source}" == blockKey);
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    FindTimelineScrollViewer(MainAudioTimelineGrid)?.ScrollToVerticalOffset(audioOffset);
+                    FindTimelineScrollViewer(MainBlocksGrid)?.ScrollToVerticalOffset(blockOffset);
+                }), DispatcherPriority.Loaded);
+                _mainTimelineSignature = signature;
+            }
+            var pending = result.Rows.Count(row => row.Status is "PENDENTE" or "DINÂMICO" or "SEM CADASTRO");
+            MainTimelineStatus.Text = $"{result.Blocks.Length} blocos · {result.Rows.Count} áudios/referências · " +
+                $"{pending} pendente(s) · {result.CatalogCount} códigos no cadastro · atualização {result.UpdatedAt:HH:mm}. " +
+                "Somente consulta: a fila e o áudio no AR permanecem independentes.";
+        }
+        catch (Exception ex)
+        {
+            if (revision != _mainTimelineRevision || Dispatcher.HasShutdownStarted) return;
+            MainTimelineStatus.Text = "Falha na leitura GRADE/MAPA: " + ex.Message +
+                ". Confira os TXT; a fila do AR não foi modificada.";
+            StudioEventLog.Write("FALHA_VISUALIZACAO_24H", ex.Message);
+        }
+    }
+
+    private static System.Windows.Controls.ScrollViewer? FindTimelineScrollViewer(DependencyObject root)
+    {
+        if (root is System.Windows.Controls.ScrollViewer viewer) return viewer;
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = FindTimelineScrollViewer(System.Windows.Media.VisualTreeHelper.GetChild(root, i));
+            if (child is not null) return child;
+        }
+        return null;
     }
 
     private async void PreviewTxtButton_Click(object sender, RoutedEventArgs e)
@@ -1074,6 +1184,7 @@ public partial class MainWindow : Window
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
         _autoTxtTimer.Stop();
+        _mainTimelineTimer.Stop();
         _clockTimer.Stop();
         _checkpointTimer.Stop();
         SaveSession();

@@ -154,12 +154,91 @@
         </Grid.ColumnDefinitions>
         <Grid Grid.Column="0" Margin="0,0,8,0">
           <Grid.RowDefinitions>
-            <RowDefinition Height="3*" />
-            <RowDefinition Height="2*" />
+            <RowDefinition Height="4*" />
+            <RowDefinition Height="1*" MinHeight="120" />
           </Grid.RowDefinitions>
 
-          <Border Grid.Row="0" CornerRadius="9" Background="{StaticResource PanelBackground}"
-                  BorderBrush="{StaticResource PanelBorder}" BorderThickness="1" Margin="0,0,0,8" Padding="9">
+          <TabControl Grid.Row="0" x:Name="StudioProgramTabs" SelectedIndex="0"
+                      Background="{StaticResource PanelBackground}"
+                      BorderBrush="{StaticResource PanelBorder}" Margin="0,0,0,8">
+            <TabItem Header="PROGRAMAÇÃO · 24 HORAS">
+              <Grid Background="{StaticResource PanelBackground}" Margin="8">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <DockPanel Grid.Row="0" Margin="4,3,4,7">
+                  <Button Content="↻ Atualizar 24h" DockPanel.Dock="Right"
+                          Click="RefreshMainTimelineButton_Click" />
+                  <StackPanel>
+                    <TextBlock Style="{StaticResource PanelTitle}">GRADE + MAPA · PRÓXIMAS 24 HORAS</TextBlock>
+                    <TextBlock x:Name="MainTimelineStatus" Foreground="{StaticResource MutedBrush}"
+                               FontSize="11" TextWrapping="Wrap">Carregando GRADE e MAPA...</TextBlock>
+                  </StackPanel>
+                </DockPanel>
+                <TabControl Grid.Row="1" Background="{StaticResource PanelBackground}"
+                            BorderBrush="{StaticResource PanelBorder}">
+                  <TabItem Header="ÁUDIOS · LINHA DO TEMPO">
+                    <DataGrid x:Name="MainAudioTimelineGrid" IsReadOnly="True" CanUserAddRows="False"
+                              AutoGenerateColumns="False" AlternatingRowBackground="#263342"
+                              GridLinesVisibility="None" HeadersVisibility="Column">
+                      <DataGrid.RowStyle>
+                        <Style TargetType="DataGridRow">
+                          <Style.Triggers>
+                            <DataTrigger Binding="{Binding Status}" Value="PENDENTE">
+                              <Setter Property="Background" Value="#57353A" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Status}" Value="SEM CADASTRO">
+                              <Setter Property="Background" Value="#57353A" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Status}" Value="RESOLVIDO">
+                              <Setter Property="Background" Value="#4B432E" />
+                            </DataTrigger>
+                          </Style.Triggers>
+                        </Style>
+                      </DataGrid.RowStyle>
+                      <DataGrid.Columns>
+                        <DataGridTextColumn Header="DATA" Binding="{Binding ScheduledAt, StringFormat=dd/MM}" Width="65" />
+                        <DataGridTextColumn Header="HORA" Binding="{Binding Time}" Width="65" />
+                        <DataGridTextColumn Header="ORIGEM" Binding="{Binding Origin}" Width="75" />
+                        <DataGridTextColumn Header="BLOCO" Binding="{Binding BlockLabel}" Width="78" />
+                        <DataGridTextColumn Header="#" Binding="{Binding Position}" Width="35" />
+                        <DataGridTextColumn Header="CÓDIGO" Binding="{Binding Code}" Width="90" />
+                        <DataGridTextColumn Header="ARQUIVO / REFERÊNCIA" Binding="{Binding Description}" Width="3*" />
+                        <DataGridTextColumn Header="ESTADO" Binding="{Binding Status}" Width="110" />
+                      </DataGrid.Columns>
+                    </DataGrid>
+                  </TabItem>
+                  <TabItem Header="BLOCOS · GRADE/MAPA">
+                    <DataGrid x:Name="MainBlocksGrid" IsReadOnly="True" CanUserAddRows="False"
+                              AutoGenerateColumns="False" AlternatingRowBackground="#263342"
+                              GridLinesVisibility="None" HeadersVisibility="Column"
+                              RowDetailsVisibilityMode="VisibleWhenSelected">
+                      <DataGrid.RowDetailsTemplate>
+                        <DataTemplate>
+                          <Border Background="#111B25" Padding="9" Margin="2,0,2,6">
+                            <TextBlock Text="{Binding ResolutionDetails}" TextWrapping="Wrap"
+                                       Foreground="#C5E5ED" />
+                          </Border>
+                        </DataTemplate>
+                      </DataGrid.RowDetailsTemplate>
+                      <DataGrid.Columns>
+                        <DataGridTextColumn Header="DATA" Binding="{Binding ScheduledAt, StringFormat=dd/MM}" Width="65" />
+                        <DataGridTextColumn Header="HORA" Binding="{Binding Start}" Width="65" />
+                        <DataGridTextColumn Header="ORIGEM" Binding="{Binding Source}" Width="75" />
+                        <DataGridCheckBoxColumn Header="RÍGIDO" Binding="{Binding HardStart}" Width="65" />
+                        <DataGridTextColumn Header="CÓDIGOS" Binding="{Binding Codes}" Width="3*" />
+                        <DataGridTextColumn Header="CADASTRO" Binding="{Binding Resolution}" Width="2*" />
+                        <DataGridTextColumn Header="PROGRAMA" Binding="{Binding Program}" Width="*" />
+                      </DataGrid.Columns>
+                    </DataGrid>
+                  </TabItem>
+                </TabControl>
+              </Grid>
+            </TabItem>
+            <TabItem Header="FILA DE EXECUÇÃO · AR">
+          <Border CornerRadius="9" Background="{StaticResource PanelBackground}"
+                  BorderBrush="{StaticResource PanelBorder}" BorderThickness="1" Padding="9">
             <DockPanel>
               <DockPanel DockPanel.Dock="Top" Margin="4,1,4,8">
                 <TextBlock Style="{StaticResource PanelTitle}" VerticalAlignment="Center">PROGRAMAÇÃO · GRADE</TextBlock>
@@ -205,6 +284,8 @@
               </DataGrid>
             </DockPanel>
           </Border>
+            </TabItem>
+          </TabControl>
 
           <Border Grid.Row="1" CornerRadius="9" Background="{StaticResource PanelBackground}"
                   BorderBrush="{StaticResource PanelBorder}" BorderThickness="1" Padding="9">
