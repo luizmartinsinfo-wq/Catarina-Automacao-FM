@@ -40,4 +40,28 @@ var manual = new QueueEntry { Title = "Entrada manual" };
 var kept = HardClockQueuePolicy.KeepAfterCut([stale, same, future, manual], cutKey);
 Check(kept.Count == 1 && ReferenceEquals(kept[0], future),
     "corte rigido elimina blocos vencidos e preserva futuros");
+var testRoot = Path.Combine(Path.GetTempPath(), "CatarinaNativeSmoke_" + Guid.NewGuid().ToString("N"));
+try
+{
+    var statePath = Path.Combine(testRoot, "studio.json");
+    PrototypeStateStore.SaveTo(new PrototypeState { LibraryFolder = "primeira" }, statePath);
+    PrototypeStateStore.SaveTo(new PrototypeState { LibraryFolder = "segunda" }, statePath);
+    Check(PrototypeStateStore.LoadFrom(statePath).LibraryFolder == "segunda", "estado principal salvo");
+    File.WriteAllText(statePath, "{ json incompleto");
+    Check(PrototypeStateStore.LoadFrom(statePath).LibraryFolder == "primeira" &&
+        PrototypeStateStore.LastLoadUsedBackup, "recuperacao do backup apos arquivo corrompido");
+    PrototypeStateStore.SaveTo(new PrototypeState { LibraryFolder = "terceira" }, statePath);
+    File.WriteAllText(statePath, "{ invalido novamente");
+    Check(PrototypeStateStore.LoadFrom(statePath).LibraryFolder == "primeira",
+        "backup valido nao pode ser substituido por arquivo danificado");
+    File.WriteAllText(statePath + ".bak", "{ backup invalido");
+    var fallback = PrototypeStateStore.LoadFrom(statePath);
+    Check(PrototypeStateStore.LastLoadUnrecoverable && !fallback.AutoContinueEnabled &&
+        !fallback.HardScheduleEnabled && fallback.Queue.Count == 0,
+        "falha dupla inicia com automacoes desligadas");
+}
+finally
+{
+    if (Directory.Exists(testRoot)) Directory.Delete(testRoot, recursive: true);
+}
 Console.WriteLine("SIMULACAO OK: meia-noite, corte, lacuna, atraso e recuperação.");

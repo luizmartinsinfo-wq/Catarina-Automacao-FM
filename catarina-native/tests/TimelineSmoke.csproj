@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="../Services/TimelineEstimator.cs" Link="TimelineEstimator.cs" />
     <Compile Include="../Services/HardClockQueuePolicy.cs" Link="HardClockQueuePolicy.cs" />
+    <Compile Include="../Services/PrototypeStateStore.cs" Link="PrototypeStateStore.cs" />
     <Compile Include="../Models/QueueEntry.cs" Link="QueueEntry.cs" />
   </ItemGroup>
 </Project>

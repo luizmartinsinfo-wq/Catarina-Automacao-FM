@@ -138,7 +138,12 @@ public partial class MainWindow : Window
             RefreshQueue();
             UpdateTransport();
             if (Directory.Exists(_libraryFolder)) await LoadLibraryAsync(_libraryFolder);
-            SetStatus("Estúdio nativo pronto para testes locais. Nenhuma configuração da R4P47 foi alterada.");
+            SetStatus(PrototypeStateStore.LastLoadUnrecoverable
+                ? "Configuração danificada sem backup válido: modo seguro. Reconfigure e confira a fila antes do PLAY."
+                : PrototypeStateStore.LastLoadUsedBackup
+                    ? "Configuração principal danificada: último backup recuperado. Confira a fila antes do PLAY."
+                    : "Estúdio nativo pronto para testes locais. Nenhuma configuração da R4P47 foi alterada.",
+                PrototypeStateStore.LastLoadUsedBackup || PrototypeStateStore.LastLoadUnrecoverable);
             if (AutoTxtCheckbox.IsChecked == true) await ScanTxtAsync();
         }
         catch (Exception ex)

@@ -30,24 +30,57 @@ public sealed class PrototypeState
 
 public static class PrototypeStateStore
 {
+    public static bool LastLoadUsedBackup { get; private set; }
+    public static bool LastLoadUnrecoverable { get; private set; }
+
     public static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "CatarinaNative", "prototipo.json");
 
-    public static PrototypeState Load()
+    public static PrototypeState Load() => LoadFrom(FilePath);
+
+    // If a crash or disk error leaves the primary JSON unreadable, use the
+    // last verified checkpoint instead of losing the studio configuration.
+    public static PrototypeState LoadFrom(string path)
     {
-        if (!File.Exists(FilePath)) return new PrototypeState();
-        return JsonSerializer.Deserialize<PrototypeState>(File.ReadAllText(FilePath))
-               ?? new PrototypeState();
+        LastLoadUsedBackup = false;
+        LastLoadUnrecoverable = false;
+        if (TryLoad(path, out var current)) return current!;
+        if (TryLoad(path + ".bak", out var previous))
+        {
+            LastLoadUsedBackup = true;
+            return previous!;
+        }
+        LastLoadUnrecoverable = File.Exists(path) || File.Exists(path + ".bak");
+        return new PrototypeState();
     }
 
-    public static void Save(PrototypeState state)
+    private static bool TryLoad(string path, out PrototypeState? state)
     {
-        var directory = Path.GetDirectoryName(FilePath)!;
+        state = null;
+        if (!File.Exists(path)) return false;
+        try
+        {
+            state = JsonSerializer.Deserialize<PrototypeState>(File.ReadAllText(path));
+            return state is not null;
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+        catch (JsonException) { return false; }
+    }
+
+    public static void Save(PrototypeState state) => SaveTo(state, FilePath);
+
+    public static void SaveTo(PrototypeState state, string path)
+    {
+        var directory = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(directory);
-        var temporary = FilePath + ".tmp";
+        var temporary = path + ".tmp";
         var json = JsonSerializer.Serialize(state, new JsonSerializerOptions { WriteIndented = true });
         File.WriteAllText(temporary, json);
-        File.Move(temporary, FilePath, overwrite: true);
+        // Only replace the backup with a previously valid snapshot. This
+        // prevents an already corrupt primary file from poisoning recovery.
+        if (TryLoad(path, out _)) File.Copy(path, path + ".bak", overwrite: true);
+        File.Move(temporary, path, overwrite: true);
     }
 }
