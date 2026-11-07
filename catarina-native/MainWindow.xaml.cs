@@ -38,7 +38,7 @@ public partial class MainWindow : Window
     private readonly List<PlannedTxtBlock> _clockBlocks = [];
     private bool _clockRefreshing;
     private bool _autoContinueArmed;
-    private readonly HashSet<string> _ttsPrewarmAttempts = new(StringComparer.OrdinalIgnoreCase);
+    private readonly TtsPrewarmTracker _ttsPrewarmAttempts = new();
     private bool _ttsPrewarming;
     private DateTime _lastClockRefresh = DateTime.MinValue;
 
@@ -664,21 +664,28 @@ public partial class MainWindow : Window
         now = DateTime.Now;
         if (AutomaticTtsCheckbox.IsChecked == true && !_ttsPrewarming)
         {
+            _ttsPrewarmAttempts.Prune(now);
             var upcoming = _clockBlocks.FirstOrDefault(x =>
                 x.ScheduledAt > now && x.ScheduledAt - now <= TimeSpan.FromMinutes(3) &&
                 x.Codes.Contains("@TTS_", StringComparison.OrdinalIgnoreCase) &&
-                !_ttsPrewarmAttempts.Contains($"{x.Source}|{x.ScheduledAt:yyyy-MM-ddTHH:mm}|{x.SourceFile}"));
+                _ttsPrewarmAttempts.CanStart(
+                    $"{x.Source}|{x.ScheduledAt:yyyy-MM-ddTHH:mm}|{x.SourceFile}", now));
             if (upcoming is not null)
             {
                 _ttsPrewarming = true;
                 var keyToWarm = $"{upcoming.Source}|{upcoming.ScheduledAt:yyyy-MM-ddTHH:mm}|{upcoming.SourceFile}";
-                _ttsPrewarmAttempts.Add(keyToWarm);
+                _ttsPrewarmAttempts.Started(keyToWarm, now);
                 try
                 {
                     await TtsCommandStore.PrepareCodesAsync(upcoming.Codes, true, upcoming);
+                    _ttsPrewarmAttempts.Completed(keyToWarm, true);
                     HardScheduleStatus.Text = $"TTS do bloco {upcoming.Start} preparado antecipadamente.";
                 }
-                catch (Exception ex) { HardScheduleStatus.Text = "TTS antecipado indisponível: " + ex.Message; }
+                catch (Exception ex)
+                {
+                    _ttsPrewarmAttempts.Completed(keyToWarm, false);
+                    HardScheduleStatus.Text = "TTS antecipado indisponível: " + ex.Message;
+                }
                 finally { _ttsPrewarming = false; }
             }
         }

@@ -13,6 +13,7 @@
     <Compile Include="../Services/TtsGateway.cs" Link="TtsGateway.cs" />
     <Compile Include="../Services/TtsPreparedAudioIndex.cs" Link="TtsPreparedAudioIndex.cs" />
     <Compile Include="../Services/TtsRetryPolicy.cs" Link="TtsRetryPolicy.cs" />
+    <Compile Include="../Services/TtsPrewarmTracker.cs" Link="TtsPrewarmTracker.cs" />
     <Compile Include="../Services/PrototypeStateStore.cs" Link="PrototypeStateStore.cs" />
     <Compile Include="../Models/QueueEntry.cs" Link="QueueEntry.cs" />
   </ItemGroup>

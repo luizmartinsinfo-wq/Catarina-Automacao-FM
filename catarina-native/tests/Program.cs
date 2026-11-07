@@ -63,6 +63,19 @@ Check(!TtsRetryPolicy.IsTransient(HttpStatusCode.Unauthorized) &&
     !TtsRetryPolicy.IsTransient(HttpStatusCode.BadRequest), "TTS chave ou pedido invalido nao repete");
 Check(TtsRetryPolicy.Delay(HttpStatusCode.TooManyRequests) >
     TtsRetryPolicy.Delay(HttpStatusCode.BadGateway), "TTS limite de API aguarda mais");
+var prewarm = new TtsPrewarmTracker();
+var warmAt = new DateTime(2026, 11, 8, 7, 57, 0);
+Check(prewarm.CanStart("bloco-8h", warmAt), "primeira preparacao antecipada");
+prewarm.Started("bloco-8h", warmAt);
+Check(!prewarm.CanStart("bloco-8h", warmAt.AddSeconds(10)), "sem requisicao TTS a cada segundo");
+prewarm.Completed("bloco-8h", false);
+Check(prewarm.CanStart("bloco-8h", warmAt.AddSeconds(21)), "uma nova chance apos falha");
+prewarm.Started("bloco-8h", warmAt.AddSeconds(21));
+prewarm.Completed("bloco-8h", false);
+Check(!prewarm.CanStart("bloco-8h", warmAt.AddMinutes(2)), "limite de duas falhas");
+prewarm.Started("bloco-9h", warmAt);
+prewarm.Completed("bloco-9h", true);
+Check(!prewarm.CanStart("bloco-9h", warmAt.AddMinutes(1)), "nao preparar novamente voz pronta");
 var testRoot = Path.Combine(Path.GetTempPath(), "CatarinaNativeSmoke_" + Guid.NewGuid().ToString("N"));
 try
 {
