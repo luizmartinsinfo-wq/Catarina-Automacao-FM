@@ -120,12 +120,12 @@ public sealed class LegacyCatalogReader
         // that the native prototype may move or rewrite.
         var customCommercialRoots = OperatorAudioRoots(root, "commercial");
         var codePattern = new Regex(@"^(C\d{3})(?:[_\s.\-]|$)", RegexOptions.IgnoreCase);
-        var candidates = roots.SelectMany(rootDir => new[] {
+        var searchFolders = roots.SelectMany(rootDir => new[] {
                 "COMERCIAIS", "SPOTS", "JINGLES", "Audios/Comerciais",
                 "Audios/Comerciais/Spots", "Audios/Comerciais/Jingles"
             }.Select(folderName => Path.Combine(rootDir, folderName.Replace('/', Path.DirectorySeparatorChar))))
             .Concat(customCommercialRoots).Distinct(StringComparer.OrdinalIgnoreCase);
-        foreach (var folder in candidates)
+        foreach (var folder in searchFolders)
         {
             if (!Directory.Exists(folder)) continue;
             try
