@@ -163,6 +163,16 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - Os demais códigos pendentes do diagnóstico, como `APOIOCULT`, `SINALDAHORA` e `HORACC`, ainda exigem cadastro ou caminhos de áudio válidos; não são tratados como reprodução pronta sem arquivo real.
 - Pacote Windows x64: `Catarina_Nativo_Estudio_24H_18_Windows_x64`.
 
+## Busca segura do acervo comercial em pastas separadas — pacote 19
+
+- O cadastro agora também usa a **biblioteca selecionada no Estúdio** como ponto de partida para localizar as subpastas `COMERCIAIS`, `SPOTS`, `JINGLES` e os caminhos legados `Audios/Comerciais`.
+- Se a pasta de músicas foi selecionada e os comerciais estão na **pasta irmã**, o motor passa a encontrá-los mesmo quando **GRADE/MAPA estão em outra unidade ou compartilhamento de rede**.
+- Se o operador selecionar diretamente uma pasta comercial, ela também é reconhecida. A busca fica restrita a pastas de comerciais identificáveis ou explicitamente configuradas; não percorre a unidade inteira nem confunde arquivos musicais com comerciais.
+- As múltiplas versões de um comercial são ordenadas por caminho antes do rodízio, evitando variações da escolha quando o cache do cadastro é atualizado.
+- Testes simulam pasta MAPA separada do acervo, biblioteca musical com pasta `COMERCIAIS` irmã, escolha direta da pasta de comerciais e estabilidade do rodízio após recarga.
+- Códigos sem MP3/WAV real permanecem pendentes, com segurança. O pacote não modifica os arquivos existentes no acervo.
+- Pacote Windows x64: `Catarina_Nativo_Estudio_24H_19_Windows_x64`.
+
 ## O que esta base já implementa no código
 
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.

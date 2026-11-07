@@ -705,6 +705,10 @@ try
         baseVariant.IsReady && baseVariant.Items.Count == 1 &&
         new[] { variantAdA, variantAdB }.Contains(baseVariant.Items[0].Path),
         "MAPA resolve C053-A e C053-B por arquivo sem perder o codigo-base C053");
+    Check(LegacyCatalogReader.Load(codeFile, mapDir, musicDir)
+            .PrepareTestBlock(fallbackBlock with { Codes = "C053" }).Items.Single().Path ==
+            baseVariant.Items.Single().Path,
+        "rodizio por codigo-base e estavel ao atualizar o cache do cadastro");
     // Real stations can move their acervo to a network disk while keeping
     // GRADE/MAPA elsewhere. Respect paths explicitly saved in roots[].
     var remoteRoot = Path.Combine(testRoot, "ACERVO_OPERADOR");
@@ -738,6 +742,23 @@ try
     Check(customCatalog.PrepareTestBlock(fallbackBlock with { Codes = "C004" })
             .Items.Single().Path == customCommercial,
         "MAPA encontra comerciais Cxxx em pasta personalizada do cadastro");
+    // Radio library can be on a separate drive/UNC root from the TXT folder.
+    // A user-selected music folder should reveal its sibling COMERCIAIS,
+    // without guessing arbitrary paths or searching the whole disk.
+    var splitRoot = Path.Combine(testRoot, "ACERVO_DISCO_SEPARADO");
+    var splitMusic = Path.Combine(splitRoot, "MUSICAS");
+    var splitCommercials = Path.Combine(splitRoot, "COMERCIAIS");
+    var splitMapa = Path.Combine(testRoot, "PASTA_TXT_SEPARADA", "MAPA");
+    foreach (var folder in new[] { splitMusic, splitCommercials, splitMapa })
+        Directory.CreateDirectory(folder);
+    var splitAd = Path.Combine(splitCommercials, "C090_COMERCIAL_LAN.mp3");
+    File.WriteAllBytes(splitAd, [1, 2, 3, 4]);
+    var separateLibraryCatalog = LegacyCatalogReader.Load(codeFile, splitMapa, splitMusic);
+    var separateMapBlock = fallbackBlock with { Codes = "C090" };
+    Check(separateLibraryCatalog.PrepareTestBlock(separateMapBlock).Items.Single().Path == splitAd &&
+        LegacyCatalogReader.Load(codeFile, splitMapa, splitCommercials)
+            .PrepareTestBlock(separateMapBlock).Items.Single().Path == splitAd,
+        "MAPA separado da biblioteca localiza comercial na pasta irma ou escolhida diretamente");
     var oldRoot = Path.Combine(testRoot, "LAYOUT_ANTIGO");
     var oldMap = Path.Combine(oldRoot, "MAPA");
     var oldMusic = Path.Combine(oldRoot, "Audios", "Musicas");

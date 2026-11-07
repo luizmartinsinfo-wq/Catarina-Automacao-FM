@@ -52,7 +52,7 @@ public sealed class LegacyCatalogReader
         reader.AddEntries(json.RootElement, "speechCommands", "code", "Comando TTS");
         reader.AddEntries(json.RootElement, "smartScripts", "code", "Roteiro inteligente");
         reader.ReadCommercialGroups(json.RootElement);
-        reader.DiscoverCommercialAudio(json.RootElement, mapFolder);
+        reader.DiscoverCommercialAudio(json.RootElement, mapFolder, libraryFolder);
         reader.DiscoverAutomaticAudio(json.RootElement, mapFolder, libraryFolder);
         return reader;
     }
@@ -109,11 +109,26 @@ public sealed class LegacyCatalogReader
         }
     }
 
-    private void DiscoverCommercialAudio(JsonElement root, string mapFolder)
+    private void DiscoverCommercialAudio(JsonElement root, string mapFolder,
+        string libraryFolder)
     {
         var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (!string.IsNullOrWhiteSpace(mapFolder) && Directory.Exists(mapFolder))
             roots.Add(Path.GetDirectoryName(Path.GetFullPath(mapFolder)) ?? mapFolder);
+        var directCommercialFolders = new List<string>();
+        if (!string.IsNullOrWhiteSpace(libraryFolder) && Directory.Exists(libraryFolder))
+        {
+            // The TXT folder and the music/audio library may live on different
+            // disks. Search only recognizable commercial subfolders next to
+            // the user-selected library, never the entire drive or music pool.
+            var selected = Path.TrimEndingDirectorySeparator(Path.GetFullPath(libraryFolder));
+            roots.Add(selected);
+            var parent = Path.GetDirectoryName(selected);
+            if (!string.IsNullOrWhiteSpace(parent)) roots.Add(parent);
+            if (new[] { "COMERCIAIS", "SPOTS", "JINGLES" }.Contains(
+                    Path.GetFileName(selected), StringComparer.OrdinalIgnoreCase))
+                directCommercialFolders.Add(selected);
+        }
         if (root.TryGetProperty("settings", out var settings) &&
             settings.ValueKind == JsonValueKind.Object)
         {
@@ -133,7 +148,9 @@ public sealed class LegacyCatalogReader
                 "COMERCIAIS", "SPOTS", "JINGLES", "Audios/Comerciais",
                 "Audios/Comerciais/Spots", "Audios/Comerciais/Jingles"
             }.Select(folderName => Path.Combine(rootDir, folderName.Replace('/', Path.DirectorySeparatorChar))))
-            .Concat(customCommercialRoots).Distinct(StringComparer.OrdinalIgnoreCase);
+            .Concat(customCommercialRoots)
+            .Concat(directCommercialFolders)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
         foreach (var folder in searchFolders)
         {
             if (!Directory.Exists(folder)) continue;
@@ -509,7 +526,8 @@ public sealed class LegacyCatalogReader
             }
             var candidatesForRotation = candidates.Where(x =>
                 x.Kind.Equals("commercial", StringComparison.OrdinalIgnoreCase) &&
-                Path.IsPathFullyQualified(x.Path) && File.Exists(x.Path)).ToArray();
+                Path.IsPathFullyQualified(x.Path) && File.Exists(x.Path))
+                .OrderBy(x => x.Path, StringComparer.OrdinalIgnoreCase).ToArray();
             var chosen = block.Source == "MAPA" && candidatesForRotation.Length > 1
                 ? candidatesForRotation[CommercialGroupSelector.RotationIndex(code,
                     block.ScheduledAt, candidatesForRotation.Length)] : candidates[0];
