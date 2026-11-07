@@ -202,6 +202,16 @@ Check(TimelineDraftSelection.Match(quickDraftTokens, "m002", 1) == 0 &&
     TimelineDraftSelection.Match(quickDraftTokens, "M999", 3) == 2 &&
     TimelineDraftSelection.Match([], "M002", 1) == -1,
     "edicao rapida encontra repeticoes no rascunho e lida com codigos removidos");
+Check(TimelineDraftDragPolicy.CanMove("GRADE|2026-11-08|08:00",
+        "grade|2026-11-08|08:00", 1, 4, 4) &&
+    !TimelineDraftDragPolicy.CanMove("GRADE|2026-11-08|08:00",
+        "MAPA|2026-11-08|08:00", 1, 4, 4) &&
+    !TimelineDraftDragPolicy.CanMove("GRADE|2026-11-08|08:00",
+        "GRADE|2026-11-08|08:00", 2, 2, 4) &&
+    !TimelineDraftDragPolicy.CanMove("GRADE|2026-11-08|08:00",
+        "GRADE|2026-11-08|08:00", 1, 5, 4) &&
+    !TimelineDraftDragPolicy.CanMove("", "", 1, 2, 2),
+    "arrastar no painel rapido nunca cruza GRADE/MAPA nem usa posicao invalida");
 var review = TimelineDraftReview.Build(safeDraft.Snapshot(), [edited, mapBlock], planDay);
 Check(review.Contains("SOMENTE REVISÃO") && review.Contains("Blocos alterados: 2") &&
     review.Contains("Original: M002 M001 M003") &&

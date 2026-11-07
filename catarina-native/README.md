@@ -107,6 +107,16 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - Testes cobrem seleção quando há códigos duplicados, removidos e blocos vazios, além das operações de edição já verificadas no pacote anterior.
 - Pacote Windows x64: `Catarina_Nativo_Estudio_24H_12_Windows_x64`.
 
+## Atualização do Estúdio 24H — arrastar e comparar rascunhos (pacote 13)
+
+- O painel **Editar aqui** permite agora **arrastar e soltar** códigos na sequência revisada, inclusive comerciais com o mesmo nome/código, usando a posição exata como referência.
+- Arrastar só é permitido dentro do **mesmo bloco GRADE ou MAPA** aberto no rascunho. Não é possível levar itens para outro bloco nem mover o áudio no AR; o drop valida origem, destino e quantidade antes da alteração.
+- Com o foco na tabela de rascunho rápido, **Delete** remove o código selecionado e **Ctrl+Z** desfaz a última edição daquele bloco, sem afetar os atalhos da fila de execução.
+- O painel exibe **TXT ORIGINAL** e **RASCUNHO** lado a lado, com texto completo ao passar o mouse, e indica se há modificações ou se o TXT externo mudou.
+- Cada mudança continua passando pelo histórico de desfazer e pelo salvamento automático com cópia de segurança, isolados do acervo e do alimentador TXT.
+- Testes verificam o bloqueio de arraste cruzado entre GRADE/MAPA, posições inválidas e ações sem deslocamento.
+- Pacote Windows x64: `Catarina_Nativo_Estudio_24H_13_Windows_x64`.
+
 ## O que esta base já implementa no código
 
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.

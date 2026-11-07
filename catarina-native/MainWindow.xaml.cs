@@ -53,6 +53,8 @@ public partial class MainWindow : Window
     private PlannedTxtBlock? _inlineDraftBlock;
     private Point _draftDragStart;
     private sealed record DraftMoveDrag(int Position);
+    private Point _inlineDraftDragStart;
+    private sealed record InlineDraftMoveDrag(string BlockKey, int Position);
     private readonly HashSet<string> _preparedKeys = new(StringComparer.OrdinalIgnoreCase);
     private bool _autoScanBusy;
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -497,6 +499,8 @@ public partial class MainWindow : Window
                 _inlineDraftBlock = null;
                 InlineDraftGrid.ItemsSource = null;
                 InlineDraftStatus.Text = "Selecione um áudio para editar o bloco no rascunho.";
+                InlineDraftOriginalText.Text = "";
+                InlineDraftRevisedText.Text = "";
             }
         }
     }
@@ -601,10 +605,17 @@ public partial class MainWindow : Window
             ManualBatchPreparationPlanner.Key(item) ==
             ManualBatchPreparationPlanner.Key(_inlineDraftBlock));
         var stale = current is not null && _timelineDraft.IsStale(current);
+        var originalCodes = PlanDraftEditor.Tokens(_inlineDraftBlock).ToArray();
+        var revisedCodes = items.Select(item => item.Code).ToArray();
+        var changed = !originalCodes.SequenceEqual(revisedCodes);
+        InlineDraftOriginalText.Text = "TXT ORIGINAL · " + string.Join(" ", originalCodes);
+        InlineDraftOriginalText.ToolTip = InlineDraftOriginalText.Text;
+        InlineDraftRevisedText.Text = "RASCUNHO · " + string.Join(" ", revisedCodes);
+        InlineDraftRevisedText.ToolTip = InlineDraftRevisedText.Text;
         InlineDraftStatus.Text = $"{_inlineDraftBlock.Source} · {_inlineDraftBlock.ScheduledAt:dd/MM HH:mm} · " +
             $"{items.Count} código(s) no rascunho · " +
             (stale ? "⚠ TXT alterado externamente: edição bloqueada." :
-            "Subir, descer, duplicar ou excluir altera apenas o rascunho salvo.");
+            changed ? "✎ ALTERADO · somente rascunho salvo." : "SEM ALTERAÇÕES · arraste para reordenar.");
     }
 
     private bool TryInlineDraft(out PlannedTxtBlock block, out int index, bool requireSelection = true)
@@ -713,6 +724,65 @@ public partial class MainWindow : Window
         RefreshDraftView(index);
         MainTimelineTabs.SelectedIndex = 3;
         SetStatus("Editor completo aberto no mesmo bloco de rascunho. TXT e AR preservados.");
+    }
+
+    private void InlineDraftGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _inlineDraftDragStart = e.GetPosition(InlineDraftGrid);
+        var row = ItemsControl.ContainerFromElement(InlineDraftGrid,
+            e.OriginalSource as DependencyObject) as DataGridRow;
+        if (row?.Item is TimelineDraftToken token) InlineDraftGrid.SelectedItem = token;
+    }
+
+    private void InlineDraftGrid_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_inlineDraftBlock is null || e.LeftButton != MouseButtonState.Pressed ||
+            Math.Abs(e.GetPosition(InlineDraftGrid).Y - _inlineDraftDragStart.Y) <
+            SystemParameters.MinimumVerticalDragDistance) return;
+        if (InlineDraftGrid.SelectedItem is not TimelineDraftToken selected) return;
+        DragDrop.DoDragDrop(InlineDraftGrid,
+            new InlineDraftMoveDrag(ManualBatchPreparationPlanner.Key(_inlineDraftBlock),
+                selected.Position), DragDropEffects.Move);
+    }
+
+    private void InlineDraftGrid_DragOver(object sender, DragEventArgs e)
+    {
+        var moved = e.Data.GetData(typeof(InlineDraftMoveDrag)) as InlineDraftMoveDrag;
+        var row = ItemsControl.ContainerFromElement(InlineDraftGrid,
+            e.OriginalSource as DependencyObject) as DataGridRow;
+        var blockKey = _inlineDraftBlock is null ? null :
+            ManualBatchPreparationPlanner.Key(_inlineDraftBlock);
+        var count = InlineDraftGrid.ItemsSource?.Cast<TimelineDraftToken>().Count() ?? 0;
+        e.Effects = moved is not null && row?.Item is TimelineDraftToken target &&
+            TimelineDraftDragPolicy.CanMove(moved.BlockKey, blockKey, moved.Position,
+                target.Position, count) ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void InlineDraftGrid_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(typeof(InlineDraftMoveDrag)) is not InlineDraftMoveDrag moved)
+            return;
+        var row = ItemsControl.ContainerFromElement(InlineDraftGrid,
+            e.OriginalSource as DependencyObject) as DataGridRow;
+        if (row?.Item is not TimelineDraftToken target ||
+            !TryInlineDraft(out var block, out _, requireSelection: false)) return;
+        var count = _timelineDraft.Items(block).Count;
+        if (!TimelineDraftDragPolicy.CanMove(moved.BlockKey,
+                ManualBatchPreparationPlanner.Key(block), moved.Position, target.Position, count))
+            return;
+        if (_timelineDraft.Move(block, moved.Position - 1, target.Position - 1))
+            FinishInlineDraftEdit(target.Position - 1);
+    }
+
+    private void InlineDraftGrid_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None)
+            InlineDraftRemoveButton_Click(sender, new RoutedEventArgs());
+        else if (e.Key == Key.Z && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+            InlineDraftUndoButton_Click(sender, new RoutedEventArgs());
+        else return;
+        e.Handled = true;
     }
 
     private void MainAudioTimelineGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)

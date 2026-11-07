@@ -368,11 +368,24 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                           </Grid.RowDefinitions>
                           <TextBlock x:Name="InlineDraftStatus" Grid.Row="0" Foreground="#FFE27A"
                                      FontSize="11" TextWrapping="Wrap" Margin="3,0,3,5"
                                      Text="Selecione um áudio na programação para editar seu bloco." />
-                          <WrapPanel Grid.Row="1" Margin="0,0,0,5">
+                          <Grid Grid.Row="1" Margin="3,0,3,6">
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="*" />
+                              <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="InlineDraftOriginalText" Grid.Column="0"
+                                       FontSize="11" TextTrimming="CharacterEllipsis" Foreground="#9EAFBB"
+                                       Margin="0,0,8,0" ToolTip="Códigos lidos do TXT original" />
+                            <TextBlock x:Name="InlineDraftRevisedText" Grid.Column="1"
+                                       FontSize="11" TextTrimming="CharacterEllipsis" Foreground="#F2D37E"
+                                       Margin="8,0,0,0" ToolTip="Códigos do rascunho separado" />
+                          </Grid>
+                          <WrapPanel Grid.Row="2" Margin="0,0,0,5">
                             <Button Content="↑ Subir" Click="InlineDraftMoveUpButton_Click" />
                             <Button Content="↓ Descer" Click="InlineDraftMoveDownButton_Click" />
                             <Button Content="Duplicar" Click="InlineDraftDuplicateButton_Click" />
@@ -385,11 +398,16 @@
                             <Button Content="⧉ Copiar bloco" Click="InlineDraftCopyButton_Click" />
                             <Button Content="Abrir editor completo" Click="InlineDraftOpenFullButton_Click" />
                           </WrapPanel>
-                          <DataGrid x:Name="InlineDraftGrid" Grid.Row="2" Height="122"
+                          <DataGrid x:Name="InlineDraftGrid" Grid.Row="3" Height="122"
                                     AutoGenerateColumns="False" IsReadOnly="True"
                                     CanUserSortColumns="False" CanUserAddRows="False"
                                     AlternatingRowBackground="#283A48" HeadersVisibility="Column"
-                                    GridLinesVisibility="None">
+                                    GridLinesVisibility="None" AllowDrop="True"
+                                    PreviewMouseLeftButtonDown="InlineDraftGrid_PreviewMouseLeftButtonDown"
+                                    MouseMove="InlineDraftGrid_MouseMove"
+                                    DragOver="InlineDraftGrid_DragOver"
+                                    Drop="InlineDraftGrid_Drop"
+                                    PreviewKeyDown="InlineDraftGrid_PreviewKeyDown">
                             <DataGrid.Columns>
                               <DataGridTextColumn Header="#" Binding="{Binding Position}" Width="60" />
                               <DataGridTextColumn Header="CÓDIGOS NO RASCUNHO · NÃO É A FILA DO AR"

@@ -30,6 +30,7 @@
     <Compile Include="../Services/MissingAudioBlockPolicy.cs" Link="MissingAudioBlockPolicy.cs" />
     <Compile Include="../Services/TimelineDraftWorkspace.cs" Link="TimelineDraftWorkspace.cs" />
     <Compile Include="../Services/TimelineDraftSelection.cs" Link="TimelineDraftSelection.cs" />
+    <Compile Include="../Services/TimelineDraftDragPolicy.cs" Link="TimelineDraftDragPolicy.cs" />
     <Compile Include="../Services/TimelineDraftStore.cs" Link="TimelineDraftStore.cs" />
     <Compile Include="../Services/TimelineDraftReview.cs" Link="TimelineDraftReview.cs" />
     <Compile Include="../Services/HourTimelineProjection.cs" Link="HourTimelineProjection.cs" />
