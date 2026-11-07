@@ -1,0 +1,36 @@
+.studio-speech-commands-dialog {
+  width: min(1120px, calc(100vw - 32px));
+  max-width: min(1120px, calc(100vw - 32px));
+  max-height: min(88vh, 920px);
+  padding: 0;
+  margin: auto;
+  border: 1px solid var(--line, #525b66);
+  border-radius: 16px;
+  background: var(--card, #121c29);
+  color: var(--text, #f0f3fa);
+  box-shadow: 0 18px 90px rgba(0, 0, 0, .55);
+  overflow: auto;
+}
+.studio-speech-commands-dialog::backdrop { background: rgba(3, 8, 14, .76); }
+.studio-speech-commands-head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  background: var(--card, #121c29);
+  border-bottom: 1px solid var(--line, #525b66);
+}
+.studio-speech-commands-head h2 { margin: 0; font-size: 20px; }
+.studio-speech-commands-head small { display: block; opacity: .7; font-size: 10px; letter-spacing: .12em; }
+.studio-speech-commands-close { min-width: 36px; min-height: 36px; font-size: 26px; }
+.studio-speech-commands-dialog > #speechCommandsPanel {
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  border: 0;
+  box-shadow: none;
+}
