@@ -124,7 +124,11 @@ public sealed class LegacyCatalogReader
         // main media directory. These are read-only catalog roots, not paths
         // that the native prototype may move or rewrite.
         var customCommercialRoots = OperatorAudioRoots(root, "commercial");
-        var codePattern = new Regex(@"^(C\d{3})(?:[_\s.\-]|$)", RegexOptions.IgnoreCase);
+        // A file such as C053-A_SPOT.mp3 is both a version of C053 and an
+        // explicitly addressable C053-A code in the station's MAPA. Do not
+        // silently collapse the explicit variant into the base code only.
+        var codePattern = new Regex(@"^(C\d{3})(?:-([A-Z0-9]))?(?:[_\s.\-]|$)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         var searchFolders = roots.SelectMany(rootDir => new[] {
                 "COMERCIAIS", "SPOTS", "JINGLES", "Audios/Comerciais",
                 "Audios/Comerciais/Spots", "Audios/Comerciais/Jingles"
@@ -142,12 +146,18 @@ public sealed class LegacyCatalogReader
                         continue;
                     var match = codePattern.Match(Path.GetFileName(path));
                     if (!match.Success) continue;
-                    var code = match.Groups[1].Value.ToUpperInvariant();
-                    if (!_codes.TryGetValue(code, out var candidates))
-                        _codes[code] = candidates = [];
-                    if (!candidates.Any(x => x.Path.Equals(path, StringComparison.OrdinalIgnoreCase)))
-                        candidates.Add(new CatalogCode(code, Path.GetFileNameWithoutExtension(path),
-                            "commercial", path, "Arquivo comercial"));
+                    var baseCode = match.Groups[1].Value.ToUpperInvariant();
+                    var explicitCode = match.Groups[2].Success
+                        ? baseCode + "-" + match.Groups[2].Value.ToUpperInvariant() : baseCode;
+                    foreach (var code in new[] { baseCode, explicitCode }.Distinct(
+                                 StringComparer.OrdinalIgnoreCase))
+                    {
+                        if (!_codes.TryGetValue(code, out var candidates))
+                            _codes[code] = candidates = [];
+                        if (!candidates.Any(x => x.Path.Equals(path, StringComparison.OrdinalIgnoreCase)))
+                            candidates.Add(new CatalogCode(code, Path.GetFileNameWithoutExtension(path),
+                                "commercial", path, "Arquivo comercial"));
+                    }
                 }
             }
             catch (IOException) { /* An inaccessible folder must not stop the studio. */ }

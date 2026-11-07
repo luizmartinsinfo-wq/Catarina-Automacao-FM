@@ -602,9 +602,12 @@ try
     catch (FormatException ex) { duplicateRejected = ex.Message.Contains("repetido"); }
     Check(duplicateRejected, "grade rejeita dois blocos do mesmo dia no mesmo minuto");
     var fallbackAd = Path.Combine(commercialsDir, "C000_CEPRAG_PIX.mp3");
+    var variantAdA = Path.Combine(commercialsDir, "C053-A_APOIO.mp3");
+    var variantAdB = Path.Combine(commercialsDir, "C053-B_APOIO.mp3");
     var ad1 = Path.Combine(commercialsDir, "spot_um.mp3");
     var ad2 = Path.Combine(commercialsDir, "spot_dois.mp3");
-    foreach (var f in new[] { fallbackAd, ad1, ad2 }) File.WriteAllBytes(f, [1, 2, 3, 4]);
+    foreach (var f in new[] { fallbackAd, variantAdA, variantAdB, ad1, ad2 })
+        File.WriteAllBytes(f, [1, 2, 3, 4]);
     foreach (var f in new[] { "MUSICA_A.mp3", "MUSICA_B.mp3", "MUSICA_C.mp3" })
         File.WriteAllBytes(Path.Combine(musicDir, f), [1, 2, 3, 4]);
     foreach (var f in new[] { "VINHETA_1.mp3", "VINHETA_2.mp3", "VINHETA_3.mp3" })
@@ -690,6 +693,18 @@ try
         { Source = "MAPA" };
     Check(catalog.PrepareTestBlock(fallbackBlock).Items.Single().Path == fallbackAd,
         "MAPA localiza C000 por arquivo comercial quando nao consta no cadastro");
+    var variantBlock = fallbackBlock with { Codes = "C053-A C053-B" };
+    var variantPrepared = catalog.PrepareTestBlock(variantBlock);
+    var baseVariant = catalog.PrepareTestBlock(fallbackBlock with { Codes = "C053" });
+    Check(variantPrepared.IsReady && variantPrepared.Items.Count == 2 &&
+        variantPrepared.Items[0].Code == "C053-A" &&
+        variantPrepared.Items[0].Path == variantAdA &&
+        variantPrepared.Items[1].Code == "C053-B" &&
+        variantPrepared.Items[1].Path == variantAdB &&
+        catalog.Resolve("C053-A").Missing == 0 &&
+        baseVariant.IsReady && baseVariant.Items.Count == 1 &&
+        new[] { variantAdA, variantAdB }.Contains(baseVariant.Items[0].Path),
+        "MAPA resolve C053-A e C053-B por arquivo sem perder o codigo-base C053");
     // Real stations can move their acervo to a network disk while keeping
     // GRADE/MAPA elsewhere. Respect paths explicitly saved in roots[].
     var remoteRoot = Path.Combine(testRoot, "ACERVO_OPERADOR");

@@ -154,6 +154,15 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - Não foi criada reprodução fictícia para os códigos ausentes: a resolução ainda exige um MP3/WAV cadastrado e existente. Nem o TXT original nem o AR são alterados pela leitura.
 - Pacote Windows x64: `Catarina_Nativo_Estudio_24H_17_Windows_x64`.
 
+## Códigos comerciais com variantes no MAPA — pacote 18
+
+- Arquivos como `C053-A_APOIO.mp3` ou `C088-B_SPOT.wav` agora são reconhecidos pelo **código específico** (`C053-A`, `C088-B`) quando a programação do MAPA aponta a variante.
+- A variante também continua disponível pelo **código-base** (`C053`, `C088`) para manter o rodízio já previsto e preservar compatibilidade com comerciais antigos.
+- A leitura continua limitada a diretórios de comerciais explicitamente configurados ou descobertos a partir da pasta do MAPA: não busca em unidades inteiras nem inventa MP3 para códigos sem arquivo.
+- Testes automatizados conferem `C053-A`, `C053-B`, a escolha exata de cada arquivo e a possibilidade de usar o código-base.
+- Os demais códigos pendentes do diagnóstico, como `APOIOCULT`, `SINALDAHORA` e `HORACC`, ainda exigem cadastro ou caminhos de áudio válidos; não são tratados como reprodução pronta sem arquivo real.
+- Pacote Windows x64: `Catarina_Nativo_Estudio_24H_18_Windows_x64`.
+
 ## O que esta base já implementa no código
 
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.
