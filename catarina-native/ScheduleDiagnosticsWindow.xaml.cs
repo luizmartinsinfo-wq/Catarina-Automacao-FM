@@ -32,7 +32,7 @@ public partial class ScheduleDiagnosticsWindow : Window
             (ProblemsOnlyFilter.IsChecked != true || row.Status != "PRONTO") &&
             (search.Length == 0 || new[] { row.When, row.Source, row.Status, row.Codes,
                     row.Details, row.GapOrCut }.Any(value => value.Contains(search,
-                        StringComparison.OrdinalIgnoreCase))))).ToArray();
+                        StringComparison.OrdinalIgnoreCase)))).ToArray();
         DiagnosticsGrid.ItemsSource = filtered;
         if (_rows.Count > 0) FilterCountText.Text = $"Exibindo {filtered.Length}/{_rows.Count} blocos.";
     }
