@@ -115,11 +115,18 @@ public sealed class LegacyCatalogReader
             var mediaRoot = GetText(settings, "mediaRoot");
             if (Directory.Exists(mediaRoot)) roots.Add(mediaRoot);
         }
+        // The existing station may use user-selected shortcuts outside its
+        // main media directory. These are read-only catalog roots, not paths
+        // that the native prototype may move or rewrite.
+        var customCommercialRoots = OperatorAudioRoots(root, "commercial");
         var codePattern = new Regex(@"^(C\d{3})(?:[_\s.\-]|$)", RegexOptions.IgnoreCase);
-        foreach (var rootDir in roots)
-        foreach (var folderName in new[] { "COMERCIAIS", "SPOTS", "JINGLES" })
+        var candidates = roots.SelectMany(rootDir => new[] {
+                "COMERCIAIS", "SPOTS", "JINGLES", "Audios/Comerciais",
+                "Audios/Comerciais/Spots", "Audios/Comerciais/Jingles"
+            }.Select(folderName => Path.Combine(rootDir, folderName.Replace('/', Path.DirectorySeparatorChar))))
+            .Concat(customCommercialRoots).Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (var folder in candidates)
         {
-            var folder = Path.Combine(rootDir, folderName);
             if (!Directory.Exists(folder)) continue;
             try
             {
@@ -184,6 +191,29 @@ public sealed class LegacyCatalogReader
         finally { files?.Dispose(); }
     }
 
+    private static IReadOnlyList<string> OperatorAudioRoots(JsonElement root, string kind)
+    {
+        if (!root.TryGetProperty("roots", out var roots) || roots.ValueKind != JsonValueKind.Array)
+            return [];
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var shortcut in roots.EnumerateArray())
+        {
+            if (shortcut.ValueKind != JsonValueKind.Object ||
+                !GetText(shortcut, "kind").Equals(kind, StringComparison.OrdinalIgnoreCase)) continue;
+            var path = GetText(shortcut, "path");
+            if (!Path.IsPathFullyQualified(path) || !Directory.Exists(path)) continue;
+            var folderName = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
+            // GRADE and MAPA are TXT sources, not audio pools. The old Go
+            // catalog marks GRADE as kind=music, so kind alone is insufficient.
+            if (folderName.Equals("GRADE", StringComparison.OrdinalIgnoreCase) ||
+                folderName.Equals("MAPA", StringComparison.OrdinalIgnoreCase) ||
+                folderName.Equals("EXPORTACOES", StringComparison.OrdinalIgnoreCase) ||
+                GetText(shortcut, "name").Contains("TXT", StringComparison.OrdinalIgnoreCase)) continue;
+            result.Add(path);
+        }
+        return result.ToArray();
+    }
+
     // The original Go planner resolves VHT and MUSICA through the music/jingle
     // pools, not through a concrete code. The station also uses MUSIC as an
     // alias and may have folder codes in audioFolders. Select actual files now.
@@ -241,15 +271,22 @@ public sealed class LegacyCatalogReader
             var parent = Path.GetDirectoryName(Path.GetFullPath(libraryFolder));
             if (parent is not null) mediaRoots.Add(parent);
         }
+        foreach (var folder in OperatorAudioRoots(root, "music"))
+            foreach (var file in FolderAudio(folder, true)) AddAutomaticFile(file, "music");
+        foreach (var folder in OperatorAudioRoots(root, "jingle"))
+            foreach (var file in FolderAudio(folder, true)) AddAutomaticFile(file, "jingle");
         foreach (var mediaRoot in mediaRoots)
         {
-            foreach (var folderName in new[] { "MUSICAS", "MÚSICAS" })
-                foreach (var file in FolderAudio(Path.Combine(mediaRoot, folderName), true))
+            foreach (var folderName in new[] { "MUSICAS", "MÚSICAS", "Audios/Musicas" })
+                foreach (var file in FolderAudio(Path.Combine(mediaRoot,
+                             folderName.Replace('/', Path.DirectorySeparatorChar)), true))
                     AddAutomaticFile(file, "music");
             foreach (var folderName in new[] {
                 "VINHETAS", "VINHETAS_CANTADAS", "VINHETAS_FALADAS",
-                "VINHETAS_INSTITUCIONAIS", "Vinhetas Cantadas" })
-                foreach (var file in FolderAudio(Path.Combine(mediaRoot, folderName), true))
+                "VINHETAS_INSTITUCIONAIS", "Vinhetas Cantadas",
+                "Audios/Vinhetas", "Audios/Chamadas", "CHAMADAS", "CARIMBOS" })
+                foreach (var file in FolderAudio(Path.Combine(mediaRoot,
+                             folderName.Replace('/', Path.DirectorySeparatorChar)), true))
                     AddAutomaticFile(file, "jingle");
         }
     }

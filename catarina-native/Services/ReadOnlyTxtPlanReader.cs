@@ -44,7 +44,7 @@ public static class ReadOnlyTxtPlanReader
             var anyDay = false;
             var lineNo = 0;
             var dailyTimes = new HashSet<DateTime>();
-            foreach (var original in File.ReadLines(source, new UTF8Encoding(false, true)))
+            foreach (var original in ReadStationLines(source))
             {
                 lineNo++;
                 var line = original.Trim().TrimStart('\uFEFF');
@@ -80,6 +80,18 @@ public static class ReadOnlyTxtPlanReader
             }
         }
         return rows.OrderBy(x => x.ScheduledAt).ThenByDescending(x => x.HardStart).ToArray();
+    }
+
+    private static IEnumerable<string> ReadStationLines(string source)
+    {
+        // Older Windows GRADE/MAPA editors sometimes save ANSI (Latin-1)
+        // rather than UTF-8. Keep strict UTF-8 as the first choice, and only
+        // fall back if the byte sequence is invalid. The 1 MB limit above
+        // keeps the legacy decoding bounded.
+        string content;
+        try { content = File.ReadAllText(source, new UTF8Encoding(false, true)); }
+        catch (DecoderFallbackException) { content = File.ReadAllText(source, Encoding.Latin1); }
+        return content.Split('\n').Select(line => line.TrimEnd('\r'));
     }
 
     private static string? ResolveDayFile(string folder, DateTime day, string sourceName)

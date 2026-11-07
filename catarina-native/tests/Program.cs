@@ -219,6 +219,14 @@ try
         "GRADE reconhece nome e secao com acento e sufixo -FEIRA");
     Check(ReadOnlyTxtPlanReader.Read24Hours(mapDir, tuesday, "MAPA").Single().Start == "08:15",
         "MAPA reconhece modelo SEMANA.txt de segunda a sexta");
+    var gradeAnsiDir = Path.Combine(testRoot, "GRADE_ANSI");
+    Directory.CreateDirectory(gradeAnsiDir);
+    File.WriteAllBytes(Path.Combine(gradeAnsiDir, "TERÇA-FEIRA.txt"),
+        System.Text.Encoding.Latin1.GetBytes("[TERÇA-FEIRA]\r\n08:35 VHT MUSIC # PROGRAMA: Acórda Catarina\r\n"));
+    var ansiBlock = ReadOnlyTxtPlanReader.Read24Hours(gradeAnsiDir, tuesday).Single();
+    Check(ansiBlock.Start == "08:35" && ansiBlock.Program == "Acórda Catarina" &&
+        ansiBlock.Codes == "VHT MUSIC",
+        "TXT antigo salvo como ANSI e acentos em nome, secao e programa nao bloqueia leitura");
     File.WriteAllText(Path.Combine(gradeDir, "10-11-2026.txt"), "09:00 M003\n");
     Check(ReadOnlyTxtPlanReader.Read24Hours(gradeDir, tuesday).Single().Start == "09:00",
         "arquivo de data exata tem prioridade sobre o nome do dia da semana");
@@ -291,6 +299,56 @@ try
         { Source = "MAPA" };
     Check(catalog.PrepareTestBlock(fallbackBlock).Items.Single().Path == fallbackAd,
         "MAPA localiza C000 por arquivo comercial quando nao consta no cadastro");
+    // Real stations can move their acervo to a network disk while keeping
+    // GRADE/MAPA elsewhere. Respect paths explicitly saved in roots[].
+    var remoteRoot = Path.Combine(testRoot, "ACERVO_OPERADOR");
+    var customMusic = Path.Combine(remoteRoot, "MUSICAL_PERSONALIZADO");
+    var customJingles = Path.Combine(remoteRoot, "VINHETAS_PERSONALIZADAS");
+    var customAds = Path.Combine(remoteRoot, "ANUNCIANTES_PERSONALIZADOS");
+    foreach (var path in new[] { customMusic, customJingles, customAds })
+        Directory.CreateDirectory(path);
+    var customSong = Path.Combine(customMusic, "MUSICA_OPERADOR.mp3");
+    var customVinheta = Path.Combine(customJingles, "VINHETA_OPERADOR.wav");
+    var customCommercial = Path.Combine(customAds, "C004_ANUNCIANTE.mp3");
+    foreach (var path in new[] { customSong, customVinheta, customCommercial })
+        File.WriteAllBytes(path, [1, 2, 3, 4]);
+    var badGradeAudio = Path.Combine(gradeDir, "NAO_E_MUSICA.mp3");
+    File.WriteAllBytes(badGradeAudio, [1, 2, 3, 4]);
+    var customCatalogFile = Path.Combine(testRoot, "cadastro_roots.json");
+    File.WriteAllText(customCatalogFile, $$"""
+    {"roots":[
+      {"name":"Acervo musical","kind":"music","path":{{JsonSerializer.Serialize(customMusic)}}},
+      {"name":"Vinhetas do estúdio","kind":"jingle","path":{{JsonSerializer.Serialize(customJingles)}}},
+      {"name":"Comerciais dos clientes","kind":"commercial","path":{{JsonSerializer.Serialize(customAds)}}},
+      {"name":"GRADE · TXT","kind":"music","path":{{JsonSerializer.Serialize(gradeDir)}}}
+    ]}
+    """);
+    var customCatalog = LegacyCatalogReader.Load(customCatalogFile);
+    var customSelection = customCatalog.PrepareTestBlock(autoBlock with { Codes = "VHT MUSIC" });
+    Check(customSelection.IsReady && customSelection.Items[0].Path == customVinheta &&
+        customSelection.Items[1].Path == customSong &&
+        customSelection.Items.All(x => x.Path != badGradeAudio),
+        "VHT MUSIC usam pastas personalizadas registradas no cadastro, sem ler GRADE como audio");
+    Check(customCatalog.PrepareTestBlock(fallbackBlock with { Codes = "C004" })
+            .Items.Single().Path == customCommercial,
+        "MAPA encontra comerciais Cxxx em pasta personalizada do cadastro");
+    var oldRoot = Path.Combine(testRoot, "LAYOUT_ANTIGO");
+    var oldMap = Path.Combine(oldRoot, "MAPA");
+    var oldMusic = Path.Combine(oldRoot, "Audios", "Musicas");
+    var oldJingles = Path.Combine(oldRoot, "Audios", "Vinhetas");
+    var oldAds = Path.Combine(oldRoot, "Audios", "Comerciais");
+    foreach (var folder in new[] { oldMap, oldMusic, oldJingles, oldAds })
+        Directory.CreateDirectory(folder);
+    var oldSong = Path.Combine(oldMusic, "FAIXA_ANTIGA.mp3");
+    var oldJingle = Path.Combine(oldJingles, "VINHETA_ANTIGA.mp3");
+    var oldAd = Path.Combine(oldAds, "C005_CAMPANHA_ANTIGA.mp3");
+    foreach (var file in new[] { oldSong, oldJingle, oldAd })
+        File.WriteAllBytes(file, [1, 2, 3, 4]);
+    var oldCatalog = LegacyCatalogReader.Load(customCatalogFile, oldMap);
+    Check(oldCatalog.PrepareTestBlock(autoBlock with { Codes = "VHT MUSIC" }).IsReady &&
+        oldCatalog.PrepareTestBlock(fallbackBlock with { Codes = "C005" })
+            .Items.Single().Path == oldAd,
+        "acervo legado Audios/Musicas, Audios/Vinhetas e Audios/Comerciais reconhecido");
     Check(catalog.StaticCodesError(fallbackBlock with { Codes = "C000 @TTS_VINHETA" }) == "" &&
         catalog.StaticCodesError(fallbackBlock with { Codes = "C999 @TTS_VINHETA" })
             .Contains("C999"),
