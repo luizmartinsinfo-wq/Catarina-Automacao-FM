@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.IO;
 using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
 
 namespace Catarina.Native.Services;
 
@@ -55,6 +56,7 @@ public static class SilenceBoundaryAnalyzer
     {
         var info = new FileInfo(path);
         using var reader = new AudioFileReader(path);
+        var samples = (ISampleProvider)reader;
         var seconds = reader.TotalTime.TotalSeconds;
         var sampleRate = reader.WaveFormat.SampleRate;
         var channels = reader.WaveFormat.Channels;
@@ -67,7 +69,7 @@ public static class SilenceBoundaryAnalyzer
         long processedFrames = 0;
         while ((double)processedFrames / sampleRate < headEnd)
         {
-            var count = reader.Read(buffer, 0, buffer.Length);
+            var count = samples.Read(buffer, 0, buffer.Length);
             if (count == 0) break;
             for (var i = 0; i < count; i += channels)
             {
@@ -87,7 +89,7 @@ public static class SilenceBoundaryAnalyzer
         var lastSound = -1d;
         while (true)
         {
-            var count = reader.Read(buffer, 0, buffer.Length);
+            var count = samples.Read(buffer, 0, buffer.Length);
             if (count == 0) break;
             for (var i = 0; i < count; i += channels)
             {
