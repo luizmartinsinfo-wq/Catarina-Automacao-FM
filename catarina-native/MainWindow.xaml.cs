@@ -37,6 +37,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly List<PlannedTxtBlock> _clockBlocks = [];
     private bool _clockRefreshing;
+    private bool _autoContinueArmed;
     private readonly HashSet<string> _ttsPrewarmAttempts = new(StringComparer.OrdinalIgnoreCase);
     private bool _ttsPrewarming;
     private DateTime _lastClockRefresh = DateTime.MinValue;
@@ -46,7 +47,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         QueueGrid.ItemsSource = _queue;
         LibraryGrid.ItemsSource = _library;
-        _engine.QueueChanged += () => OnUi(RefreshQueue);
+        _engine.QueueChanged += () => OnUi(() => { RefreshQueue(); TryContinueAir(); });
         _engine.NowPlayingChanged += entry => OnUi(() =>
         {
             NowPlayingText.Text = entry?.Title ?? "Nenhum áudio em reprodução";
@@ -57,12 +58,17 @@ public partial class MainWindow : Window
                 if (_recentMusic.Count > 5) _recentMusic.RemoveAt(0);
             }
             _lastStarted = entry;
+            StudioEventLog.Write(entry is null ? "AR_SEM_AUDIO" : "AR_INICIO", entry?.Code);
             var nextMusic = _engine.QueueSnapshot().FirstOrDefault(IsMusic)?.Title;
             TtsTemplateResolver.SetPlaybackContext(_recentMusic, nextMusic);
             UpdateTransport();
         });
-        _engine.Warning += message => OnUi(() => SetStatus(message, true));
-        _autoTxtTimer.Tick += async (_, _) => await ScanTxtAsync();
+        _engine.Warning += message => OnUi(() =>
+        {
+            SetStatus(message, true);
+            StudioEventLog.Write("AVISO_AUDIO", message);
+        });
+        _autoTxtTimer.Tick += async (_, _) => { await ScanTxtAsync(); TryContinueAir(); };
         _clockTimer.Tick += async (_, _) => await ClockTickAsync();
         _checkpointTimer.Tick += (_, _) => SaveSession(silent: true);
     }
@@ -85,6 +91,7 @@ public partial class MainWindow : Window
             var state = PrototypeStateStore.Load();
             foreach (var key in state.PreparedBlockKeys ?? []) _preparedKeys.Add(key);
             AutoTxtCheckbox.IsChecked = state.AutoTxtEnabled;
+            AutoContinueCheckbox.IsChecked = state.AutoContinueEnabled;
             AutomaticTtsCheckbox.IsChecked = state.AutomaticTtsEnabled;
             HardScheduleCheckbox.IsChecked = state.HardScheduleEnabled;
             _engine.RestoreQueue(state.Queue);
@@ -345,6 +352,13 @@ public partial class MainWindow : Window
         catch (Exception ex) { SetStatus("Não foi possível ler GRADE TXT: " + ex.Message, true); }
     }
 
+    private void DiagnosticsButton_Click(object sender, RoutedEventArgs e)
+    {
+        new ScheduleDiagnosticsWindow(_txtGradeFolder, _txtMapFolder,
+            _catalogFile, _hourBankFolder) { Owner = this }.Show();
+        StudioEventLog.Write("DIAGNOSTICO_24H_ABERTO");
+    }
+
     private async void PreparePlannedTestBlock(PlannedTxtBlock block)
     {
         if (_engine.IsPlaying)
@@ -472,10 +486,35 @@ public partial class MainWindow : Window
         SetStatus("Repetição do áudio atualizada. O botão Próximo sempre avança a grade.");
     }
 
-    private void PlayButton_Click(object sender, RoutedEventArgs e) => Execute(_engine.Play);
+    private void PlayButton_Click(object sender, RoutedEventArgs e)
+    {
+        Execute(_engine.Play);
+        _autoContinueArmed = _engine.IsPlaying;
+        StudioEventLog.Write("OPERADOR_PLAY");
+    }
     private void PauseButton_Click(object sender, RoutedEventArgs e) => Execute(_engine.Pause);
     private void NextButton_Click(object sender, RoutedEventArgs e) => Execute(_engine.Next);
-    private void StopButton_Click(object sender, RoutedEventArgs e) => Execute(_engine.Stop);
+    private void StopButton_Click(object sender, RoutedEventArgs e)
+    {
+        _autoContinueArmed = false;
+        Execute(_engine.Stop);
+        StudioEventLog.Write("OPERADOR_STOP");
+    }
+
+    private void TryContinueAir()
+    {
+        var waiting = _engine.QueueSnapshot();
+        if (_loading || !_autoContinueArmed || AutoContinueCheckbox.IsChecked != true ||
+            AutoTxtCheckbox.IsChecked != true || _engine.IsPlaying || _engine.IsPaused ||
+            waiting.Count == 0 || string.IsNullOrWhiteSpace(waiting[0].BlockKey)) return;
+        try
+        {
+            _engine.Play();
+            StudioEventLog.Write("RETOMADA_AUTOMATICA", "fila alimentada após ficar vazia");
+            SetStatus("Fila de testes retomada automaticamente após receber um bloco TXT.");
+        }
+        catch (Exception ex) { SetStatus("Retomada bloqueada: " + ex.Message, true); }
+    }
     private void PreviewButton_Click(object sender, RoutedEventArgs e)
     {
         if (LibraryGrid.SelectedItem is QueueEntry audio) Execute(() => _engine.Preview(audio.Path));
@@ -545,6 +584,16 @@ public partial class MainWindow : Window
             ? "Ativado · verificando blocos…" : "Desligado · fila atual preservada.";
         SaveSession();
         if (AutoTxtCheckbox.IsChecked == true) await ScanTxtAsync();
+    }
+
+    private void AutoContinueCheckbox_Click(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        if (AutoContinueCheckbox.IsChecked == true && MessageBox.Show(this,
+                "A retomada só ocorrerá depois que você pressionar PLAY e apenas com o alimentador TXT ativo. STOP continuará interrompendo a reprodução. Ativar neste protótipo de testes?",
+                "Continuidade experimental", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            AutoContinueCheckbox.IsChecked = false;
+        SaveSession(silent: true);
     }
 
     private void AutomaticTtsCheckbox_Click(object sender, RoutedEventArgs e)
@@ -795,6 +844,7 @@ public partial class MainWindow : Window
                 CrossfadeSeconds = _engine.CrossfadeSeconds,
                 SkipSilence = _engine.SkipSilence,
                 AutoTxtEnabled = AutoTxtCheckbox.IsChecked == true,
+                AutoContinueEnabled = AutoContinueCheckbox.IsChecked == true,
                 HardScheduleEnabled = HardScheduleCheckbox.IsChecked == true,
                 AutomaticTtsEnabled = AutomaticTtsCheckbox.IsChecked == true,
                 PreparedBlockKeys = _preparedKeys.TakeLast(5000).ToList(),

@@ -92,6 +92,7 @@
           <Button Content="♫  Acervo de áudios" IsEnabled="False" HorizontalContentAlignment="Left" />
           <Button Content="▦  Escolher GRADE TXT" Click="ChooseTxtFolderButton_Click" HorizontalContentAlignment="Left" />
           <Button Content="◷  Prévia TXT · 24h" Click="PreviewTxtButton_Click" HorizontalContentAlignment="Left" />
+          <Button Content="✓  Diagnóstico TXT · 24h" Click="DiagnosticsButton_Click" HorizontalContentAlignment="Left" />
           <TextBlock x:Name="TxtGradeFolderText" Foreground="{StaticResource MutedBrush}"
                      Margin="8,2,0,8" FontSize="10" TextWrapping="Wrap">Nenhuma pasta GRADE selecionada</TextBlock>
           <Button Content="▦  Escolher MAPA TXT" Click="ChooseMapFolderButton_Click" HorizontalContentAlignment="Left" />
@@ -238,6 +239,9 @@
               <CheckBox x:Name="AutoTxtCheckbox" Margin="5,7,0,5"
                         Content="Preparar blocos automaticamente"
                         Click="AutoTxtCheckbox_Click" />
+              <CheckBox x:Name="AutoContinueCheckbox" Margin="5,7,0,5"
+                        Content="Continuar se a fila ficar vazia"
+                        Click="AutoContinueCheckbox_Click" />
               <Button Content="Verificar TXT agora" Click="ScanTxtButton_Click" />
               <CheckBox x:Name="HardScheduleCheckbox" Margin="5,7,0,5"
                         Content="Executar horários rígidos (!HH:MM)"

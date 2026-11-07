@@ -49,6 +49,14 @@ O programa atual continua como referência oficial. A compilação de teste
 não substitui ou instala automaticamente nenhum programa.
 # Alimentador e agendador TXT (protótipo)
 
+## Continuidade e auditoria de 24 horas
+
+- **Continuar se a fila ficar vazia** é um terceiro controle separado, desligado por padrão. Exige confirmação e só arma após o operador apertar PLAY com sucesso. STOP desarma. Retoma apenas quando o alimentador TXT está habilitado e há um bloco TXT preparado na fila.
+- A retomada depende do ciclo de leitura TXT (12 s), portanto **não é gapless**: não use no ar. Um bloco rígido continua sendo tratado pelo relógio separado.
+- **Diagnóstico TXT · 24h** lê GRADE e MAPA sem modificar arquivos, verifica os códigos, comandos TTS já cacheados e conflitos rígidos. Mostra blocos prontos/pendentes/conflitantes e permite exportar CSV.
+- Eventos essenciais de áudio e operação são registrados em `%LOCALAPPDATA%\CatarinaNative\Logs\yyyy-MM-dd.log`. Registro assíncrono; erro ao gravar log não interrompe áudio.
+- Ainda faltam testes de duração real, recuperação do áudio atual após queda de energia e programação contínua sem silêncios.
+
 ## Estúdio TTS manual
 
 ## Comandos TTS nomeados na grade (experimental)
