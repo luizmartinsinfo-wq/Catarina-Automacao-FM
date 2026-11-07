@@ -37,6 +37,9 @@ type mediaTrack struct {
 	hasGain    bool
 	fadeInSec  float64
 	fadeOutSec float64
+	// Optional immutable voice background, decoded outside the real-time thread.
+	voiceBed *mediaTrack
+	voiceBedGain float64
 	// Only CUE can fill this immutable-sized PCM buffer progressively. Official
 	// playback still uses fully decoded tracks and the proven WASAPI path.
 	stream     *cuePCMProgress
@@ -189,6 +192,8 @@ func (v *mediaVoice) nextSample(deviceRate int) (left, right float64, available 
 type mediaMixer struct {
 	mu              sync.Mutex
 	main            *mediaVoice
+	voiceBed        *mediaVoice
+	voiceBedOwner   string
 	next            *mediaVoice
 	autoQueue       []queuedTrack
 	loopTracks      [2]*mediaTrack
@@ -681,6 +686,33 @@ func (m *mediaMixer) renderAudio(destination []byte, cfg pcmFormat) (bool, error
 					if m.loopTracks[0] != nil && m.main != nil && m.main.track != m.loopTracks[0] && m.main.track != m.loopTracks[1] {
 						m.loopTracks = [2]*mediaTrack{}
 					}
+				}
+			}
+		}
+		// Voice beds follow the actual PCM track on air. The legacy browser
+		// VoiceBed is not audible on the independent official WASAPI output.
+		// This overlay never touches the queue, musical LOOP or commercials.
+		if m.main == nil || m.main.track == nil || m.main.track.voiceBed == nil {
+			m.voiceBed, m.voiceBedOwner = nil, ""
+		} else {
+			voice := m.main.track
+			if m.voiceBed == nil || m.voiceBedOwner != voice.token {
+				m.voiceBed = &mediaVoice{track: voice.voiceBed}
+				m.voiceBedOwner = voice.token
+			}
+			if m.voiceBed != nil {
+				bl, br, ok := m.voiceBed.nextSample(cfg.sampleRate)
+				if !ok { // The voice continues; the background repeats seamlessly.
+					m.voiceBed = &mediaVoice{track: voice.voiceBed}
+					bl, br, ok = m.voiceBed.nextSample(cfg.sampleRate)
+				}
+				if ok {
+					gain := voice.voiceBedGain
+					if remaining := voice.frames() - int(m.main.position); remaining < int(.4*float64(voice.sampleRate)) {
+						gain *= math.Max(0, float64(remaining)/(.4*float64(voice.sampleRate)))
+					}
+					l += bl*gain
+					r += br*gain
 				}
 			}
 		}
