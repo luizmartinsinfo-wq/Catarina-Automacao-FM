@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Catarina.Native.Services;
 
 public sealed record TimelineDraftToken(int Position, string Code);
@@ -89,6 +91,25 @@ public sealed class TimelineDraftWorkspace
         SaveUndo(state);
         state.Codes.RemoveAt(index);
         return true;
+    }
+
+    public int InsertCodes(PlannedTxtBlock block, int afterIndex, string input)
+    {
+        var state = Open(block);
+        var codes = Regex.Split((input ?? "").Trim(), @"[\s,;|]+")
+            .Where(code => code.Length > 0).ToArray();
+        if (codes.Length == 0 || codes.Length > 40 ||
+            codes.Any(code => code.Length > 100 ||
+                !Regex.IsMatch(code, @"^[\p{L}\p{N}_+@./\\-]+$")))
+            throw new FormatException("Informe de 1 a 40 códigos válidos, separados por espaço.");
+        if (afterIndex < -1 || afterIndex >= state.Codes.Count)
+            throw new ArgumentOutOfRangeException(nameof(afterIndex));
+        if (state.Codes.Count + codes.Length > 500)
+            throw new InvalidOperationException("Rascunho limitado a 500 códigos por bloco.");
+        SaveUndo(state);
+        var insertAt = afterIndex < 0 ? state.Codes.Count : afterIndex + 1;
+        state.Codes.InsertRange(insertAt, codes);
+        return insertAt;
     }
 
     public bool Undo(PlannedTxtBlock block)

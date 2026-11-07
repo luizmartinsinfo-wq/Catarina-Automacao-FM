@@ -70,6 +70,14 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - Testes simulados verificam o retorno do rascunho após reinício, conflitos e restauração por backup.
 - Pacote Windows x64: `Catarina_Nativo_Estudio_24H_08_Windows_x64`.
 
+## Novas funções — pacote 09
+
+- O editor de rascunho aceita **inserir um ou até 40 códigos de uma vez** após o item selecionado. Se nada estiver selecionado, acrescenta ao final do bloco.
+- **Duplicar código** cria uma segunda ocorrência logo após o item selecionado, preservando a primeira. Ambos os comandos entram no histórico de desfazer e no salvamento automático.
+- A inserção rejeita comentários, caracteres de controle e listas exageradas antes de alterar os dados. Um único Ctrl+Z desfaz o lote inteiro.
+- TXT e áudio no AR continuam intocados: inserção e duplicação atuam apenas na revisão separada.
+- Pacote Windows x64: `Catarina_Nativo_Estudio_24H_09_Windows_x64`.
+
 ## O que esta base já implementa no código
 
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.

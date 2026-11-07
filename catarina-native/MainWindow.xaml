@@ -371,6 +371,11 @@
                         <Button Content="↑ Subir" Click="DraftMoveUpButton_Click" />
                         <Button Content="↓ Descer" Click="DraftMoveDownButton_Click" />
                         <Button Content="Excluir código" Click="DraftRemoveButton_Click" />
+                        <TextBox x:Name="DraftNewCodesText" Width="195" Margin="6,2" Padding="5,4"
+                                 Background="#243341" Foreground="White" BorderBrush="#476274"
+                                 ToolTip="Digite um ou mais códigos separados por espaços." />
+                        <Button Content="＋ Inserir após seleção" Click="DraftInsertButton_Click" />
+                        <Button Content="Duplicar código" Click="DraftDuplicateButton_Click" />
                         <Button Content="↶ Desfazer" Click="DraftUndoButton_Click" />
                         <Button Content="Salvar rascunhos" Click="DraftSaveButton_Click" />
                         <Button Content="Descartar este bloco" Click="DraftResetButton_Click" />

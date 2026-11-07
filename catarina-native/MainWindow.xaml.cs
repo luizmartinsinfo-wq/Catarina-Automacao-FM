@@ -801,11 +801,22 @@ public partial class MainWindow : Window
 
     private bool TryEditDraft(out PlannedTxtBlock block, out int index)
     {
-        block = _draftBlock!;
         index = (DraftCodesGrid.SelectedItem as TimelineDraftToken)?.Position - 1 ?? -1;
-        if (_draftBlock is null || index < 0)
+        if (!TryOpenDraft(out block)) return false;
+        if (index < 0)
         {
             SetStatus("Selecione um código na lista do rascunho.", true);
+            return false;
+        }
+        return true;
+    }
+
+    private bool TryOpenDraft(out PlannedTxtBlock block)
+    {
+        block = _draftBlock!;
+        if (_draftBlock is null)
+        {
+            SetStatus("Abra um bloco no rascunho antes de inserir códigos.", true);
             return false;
         }
         var currentBlockKey = ManualBatchPreparationPlanner.Key(block);
@@ -817,6 +828,33 @@ public partial class MainWindow : Window
             return false;
         }
         return true;
+    }
+
+    private void DraftInsertButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryOpenDraft(out var block)) return;
+        try
+        {
+            var after = (DraftCodesGrid.SelectedItem as TimelineDraftToken)?.Position - 1 ?? -1;
+            var insertedAt = _timelineDraft.InsertCodes(block, after, DraftNewCodesText.Text);
+            DraftNewCodesText.Clear();
+            RefreshDraftView(insertedAt);
+            SaveDrafts();
+        }
+        catch (Exception ex) { SetStatus("Código não inserido: " + ex.Message, true); }
+    }
+
+    private void DraftDuplicateButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryEditDraft(out var block, out var index)) return;
+        try
+        {
+            var selected = _timelineDraft.Items(block)[index];
+            var insertedAt = _timelineDraft.InsertCodes(block, index, selected.Code);
+            RefreshDraftView(insertedAt);
+            SaveDrafts();
+        }
+        catch (Exception ex) { SetStatus("Código não duplicado: " + ex.Message, true); }
     }
 
     private void DraftMoveUpButton_Click(object sender, RoutedEventArgs e)

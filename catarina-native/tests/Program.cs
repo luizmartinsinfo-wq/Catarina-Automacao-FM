@@ -179,6 +179,16 @@ Check(safeDraft.Move(mapBlock, 0, 1) && safeDraft.EditedBlockCount == 2 &&
     safeDraft.CopyBlockLine(mapBlock) == "!08:15 C002 C001" &&
     safeDraft.CopyBlockLine(edited) == "08:00 M001 M003 M002",
     "rascunhos separados para GRADE/MAPA preservam horario rigido e horario original");
+Check(safeDraft.InsertCodes(edited, 0, "M010 M011") == 1 &&
+    safeDraft.Items(edited).Select(x => x.Code).SequenceEqual(["M001", "M010", "M011", "M003", "M002"]) &&
+    safeDraft.Undo(edited) &&
+    safeDraft.Items(edited).Select(x => x.Code).SequenceEqual(["M001", "M003", "M002"]),
+    "inserir varios codigos depois do selecionado e desfazer numa unica etapa");
+var invalidDraftCode = false;
+try { safeDraft.InsertCodes(edited, 0, "M002 # COMENTARIO"); }
+catch (FormatException) { invalidDraftCode = true; }
+Check(invalidDraftCode && safeDraft.Items(edited).Count == 3,
+    "rascunho rejeita codigo invalido sem alterar a lista");
 Check(safeDraft.IsStale(edited with { Codes = "M009" }),
     "rascunho detecta que o TXT foi alterado externamente");
 safeDraft.Reset(mapBlock);
