@@ -32,8 +32,7 @@ func qtPreparedVoice(st *State, entry Entry, at time.Time) (Track, bool) {
 	} else {
 		track, ok = preparedSpeechTrack(st, entry, at, time.Now())
 	}
-	if !ok || entry.Speech.TrackID != track.ID || (track.Kind != "voice" && track.Kind != "news") ||
-		(track.BedID != "" && track.BedID != "none") {
+	if !ok || entry.Speech.TrackID != track.ID || (track.Kind != "voice" && track.Kind != "news") {
 		return Track{}, false
 	}
 	file, err := os.Lstat(track.Path)
