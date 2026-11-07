@@ -1356,9 +1356,12 @@ func (a *App) settings(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if q.VoiceBedID != "" {
-			bed, ok := a.store.trackLocked(q.VoiceBedID)
-			if !ok || bed.Kind != "bed" {
-				return errors.New("trilha padrão inválida")
+			if strings.HasPrefix(q.VoiceBedID, folderPrefix) {
+				i := folderIndex(st, q.VoiceBedID)
+				if i < 0 || st.AudioFolders[i].Kind != "bed" { return errors.New("pasta de trilhas TTS inválida") }
+			} else {
+				bed, ok := a.store.trackLocked(q.VoiceBedID)
+				if !ok || bed.Kind != "bed" { return errors.New("trilha padrão inválida") }
 			}
 		}
 		if q.TextPlanEnabled && strings.TrimSpace(q.TextPlanPath) == "" {
