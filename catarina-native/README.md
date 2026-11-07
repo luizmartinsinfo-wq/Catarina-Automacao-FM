@@ -51,6 +51,14 @@ não substitui ou instala automaticamente nenhum programa.
 
 ## Estúdio TTS manual
 
+## Comandos TTS nomeados na grade (experimental)
+
+- Em **Locutores TTS**, defina nome, modelo, locutor, instrução e texto; use **Salvar como comando da grade**. O sistema cria um código como `@TTS_BOLETIM_RURAL`, que pode ser usado nos TXT e no teste manual.
+- **Gerar comando e inserir** prepara o arquivo na hora e coloca a locução na fila, reutilizando o cache quando os dados não mudaram.
+- Na programação TXT, a leitura de comandos nomeados é bloqueada enquanto faltar áudio em cache e a opção **Permitir gerar TTS novo automaticamente** estiver desligada. A ativação exige confirmação porque pode consumir créditos.
+- As chaves Google/ElevenLabs são disponibilizadas somente na memória do processo via **Ativar chave nesta sessão**, na janela TTS; nunca são gravadas em JSON.
+- O agendador rígido exige TTS já cacheado no instante do disparo, e tenta preparar os comandos até 3 minutos antes quando a geração automática estiver autorizada. Se houver erro, bloqueia o bloco incompleto, sem improvisar áudio incorreto.
+
 - Janela nativa de locução com os 30 nomes de voz Google 3.8 e consulta às vozes da conta ElevenLabs (`GET /v2/voices`).
 - As chaves são informadas na janela somente para a sessão, sem persistência no cadastro ou estado do protótipo. Não são incorporadas ao executável.
 - Para Google 3.8 o retorno é WAV; ElevenLabs retorna MP3. O modelo selecionado e a direção de estilo são incluídos na chave do cache. ElevenLabs não aceita instrução livre separada; o campo é apenas referência salva neste provedor.

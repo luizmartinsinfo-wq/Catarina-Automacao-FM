@@ -242,6 +242,9 @@
               <CheckBox x:Name="HardScheduleCheckbox" Margin="5,7,0,5"
                         Content="Executar horários rígidos (!HH:MM)"
                         Click="HardScheduleCheckbox_Click" />
+              <CheckBox x:Name="AutomaticTtsCheckbox" Margin="5,7,0,5"
+                        Content="Permitir gerar TTS novo automaticamente"
+                        Click="AutomaticTtsCheckbox_Click" />
               <TextBlock x:Name="AutoTxtStatus" Margin="1,5,0,0" FontSize="11"
                          Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap">Desligado · não inicia o PLAY.</TextBlock>
               <TextBlock x:Name="HardScheduleStatus" Margin="1,5,0,0" FontSize="11"

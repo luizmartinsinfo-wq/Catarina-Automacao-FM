@@ -22,6 +22,7 @@ public sealed class PrototypeState
     public bool SkipSilence { get; set; }
     public bool AutoTxtEnabled { get; set; } // Always opt-in on first launch.
     public bool HardScheduleEnabled { get; set; } // Experimental clock execution, opt-in.
+    public bool AutomaticTtsEnabled { get; set; } // API calls require explicit opt-in.
     public List<string> PreparedBlockKeys { get; set; } = [];
     public List<QueueEntry> Queue { get; set; } = [];
 }

@@ -107,7 +107,7 @@ public sealed class LegacyCatalogReader
     }
 
     public BlockPreparation PrepareTestBlock(PlannedTxtBlock block, bool allowHardStart = false,
-        string clockFolder = "")
+        string clockFolder = "", IReadOnlyDictionary<string, string>? generatedTts = null)
     {
         if (block.HardStart && !allowHardStart)
             return new BlockPreparation([], "Bloco com horário rígido (!HH:MM): aguarde a implementação do agendador.");
@@ -119,6 +119,19 @@ public sealed class LegacyCatalogReader
         foreach (var code in Regex.Split(block.Codes, @"[\s,;|]+")
                      .Where(x => x.Length > 0).Select(x => x.Trim().ToUpperInvariant()))
         {
+            if (code.StartsWith("@TTS_", StringComparison.OrdinalIgnoreCase))
+            {
+                if (generatedTts is null || !generatedTts.TryGetValue(code, out var file) || !File.Exists(file))
+                    problems.Add($"{code}: áudio TTS ainda não foi preparado.");
+                else
+                    entries.Add(new QueueEntry
+                    {
+                        Code = code, Title = "LOCUÇÃO TTS · " + code,
+                        Kind = "Locução", Path = file,
+                        BlockKey = key, BlockLabel = label
+                    });
+                continue;
+            }
             if (code is "+HC" or "@HC" or "HC")
             {
                 if (!Directory.Exists(clockFolder))

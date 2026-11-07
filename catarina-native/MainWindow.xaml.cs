@@ -35,6 +35,8 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly List<PlannedTxtBlock> _clockBlocks = [];
     private bool _clockRefreshing;
+    private readonly HashSet<string> _ttsPrewarmAttempts = new(StringComparer.OrdinalIgnoreCase);
+    private bool _ttsPrewarming;
     private DateTime _lastClockRefresh = DateTime.MinValue;
 
     public MainWindow()
@@ -72,6 +74,7 @@ public partial class MainWindow : Window
             var state = PrototypeStateStore.Load();
             foreach (var key in state.PreparedBlockKeys ?? []) _preparedKeys.Add(key);
             AutoTxtCheckbox.IsChecked = state.AutoTxtEnabled;
+            AutomaticTtsCheckbox.IsChecked = state.AutomaticTtsEnabled;
             HardScheduleCheckbox.IsChecked = state.HardScheduleEnabled;
             _engine.RestoreQueue(state.Queue);
             AirDeviceCombo.SelectedValue = PickExistingDevice(state.AirDeviceId);
@@ -327,7 +330,7 @@ public partial class MainWindow : Window
         catch (Exception ex) { SetStatus("Não foi possível ler GRADE TXT: " + ex.Message, true); }
     }
 
-    private void PreparePlannedTestBlock(PlannedTxtBlock block)
+    private async void PreparePlannedTestBlock(PlannedTxtBlock block)
     {
         if (_engine.IsPlaying)
         {
@@ -340,7 +343,10 @@ public partial class MainWindow : Window
             if (!File.Exists(_catalogFile))
                 throw new FileNotFoundException("Vincule primeiro o cadastro.json da automação.");
             var catalog = LegacyCatalogReader.Load(_catalogFile);
-            var prepared = catalog.PrepareTestBlock(block, clockFolder: _hourBankFolder);
+            var generated = await TtsCommandStore.PrepareCodesAsync(block.Codes,
+                AutomaticTtsCheckbox.IsChecked == true);
+            var prepared = catalog.PrepareTestBlock(block, clockFolder: _hourBankFolder,
+                generatedTts: generated);
             if (!prepared.IsReady)
             {
                 MessageBox.Show(this, "Bloco não inserido:\n\n" + prepared.Error,
@@ -526,6 +532,16 @@ public partial class MainWindow : Window
         if (AutoTxtCheckbox.IsChecked == true) await ScanTxtAsync();
     }
 
+    private void AutomaticTtsCheckbox_Click(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        if (AutomaticTtsCheckbox.IsChecked == true && MessageBox.Show(this,
+                "Permitir geração automática de novas locuções TTS? Cada áudio diferente pode consumir créditos do Google ou ElevenLabs. Áudios idênticos já gerados serão reutilizados.",
+                "Autorizar TTS automático", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            AutomaticTtsCheckbox.IsChecked = false;
+        SaveSession(silent: true);
+    }
+
     private async void ScanTxtButton_Click(object sender, RoutedEventArgs e) => await ScanTxtAsync(true);
 
     private async void HardScheduleCheckbox_Click(object sender, RoutedEventArgs e)
@@ -570,6 +586,26 @@ public partial class MainWindow : Window
         }
         if (HardScheduleCheckbox.IsChecked != true) return;
         now = DateTime.Now;
+        if (AutomaticTtsCheckbox.IsChecked == true && !_ttsPrewarming)
+        {
+            var upcoming = _clockBlocks.FirstOrDefault(x =>
+                x.ScheduledAt > now && x.ScheduledAt - now <= TimeSpan.FromMinutes(3) &&
+                x.Codes.Contains("@TTS_", StringComparison.OrdinalIgnoreCase) &&
+                !_ttsPrewarmAttempts.Contains($"{x.Source}|{x.ScheduledAt:yyyy-MM-ddTHH:mm}|{x.SourceFile}"));
+            if (upcoming is not null)
+            {
+                _ttsPrewarming = true;
+                var keyToWarm = $"{upcoming.Source}|{upcoming.ScheduledAt:yyyy-MM-ddTHH:mm}|{upcoming.SourceFile}";
+                _ttsPrewarmAttempts.Add(keyToWarm);
+                try
+                {
+                    await TtsCommandStore.PrepareCodesAsync(upcoming.Codes, true);
+                    HardScheduleStatus.Text = $"TTS do bloco {upcoming.Start} preparado antecipadamente.";
+                }
+                catch (Exception ex) { HardScheduleStatus.Text = "TTS antecipado indisponível: " + ex.Message; }
+                finally { _ttsPrewarming = false; }
+            }
+        }
         foreach (var block in _clockBlocks)
         {
             var key = $"{block.Source}|{block.ScheduledAt:yyyy-MM-ddTHH:mm}|{block.SourceFile}";
@@ -597,8 +633,12 @@ public partial class MainWindow : Window
             }
             try
             {
+                // At the exact clock boundary only cached TTS is accepted.
+                // Network generation on a hard deadline could delay commercials.
+                var generated = await TtsCommandStore.PrepareCodesAsync(block.Codes, false);
                 var prepared = LegacyCatalogReader.Load(_catalogFile)
-                    .PrepareTestBlock(block, allowHardStart: true, clockFolder: _hourBankFolder);
+                    .PrepareTestBlock(block, allowHardStart: true, clockFolder: _hourBankFolder,
+                        generatedTts: generated);
                 if (!prepared.IsReady)
                 {
                     _preparedKeys.Add(key);
@@ -657,23 +697,19 @@ public partial class MainWindow : Window
                 if (Directory.Exists(mapFolder))
                     blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(mapFolder, from, "MAPA"));
                 var catalog = LegacyCatalogReader.Load(catalogFile);
-                return blocks.OrderBy(x => x.ScheduledAt)
-                    .ThenBy(x => x.Source == "MAPA" ? 0 : 1)
-                    .Select(x => (Block: x, Preparation: x.HardStart ? null :
-                        catalog.PrepareTestBlock(x, clockFolder: hourBankFolder)))
-                    .ToArray();
+                return (Blocks: blocks.OrderBy(x => x.ScheduledAt)
+                    .ThenBy(x => x.Source == "MAPA" ? 0 : 1).ToArray(), Catalog: catalog);
             });
             var inserted = 0;
             var total = queue.Count;
             var barrier = "Sem blocos novos nas próximas 4 horas.";
-            foreach (var row in rows)
+            foreach (var block in rows.Blocks)
             {
                 if (!manual && AutoTxtCheckbox.IsChecked != true)
                 {
                     barrier = "Alimentador desligado durante a leitura.";
                     break;
                 }
-                var block = row.Block;
                 if (block.ScheduledAt > from.AddHours(4)) break;
                 var key = $"{block.Source}|{block.ScheduledAt:yyyy-MM-ddTHH:mm}|{block.SourceFile}";
                 if (_preparedKeys.Contains(key) || queue.Any(q => q.BlockKey == key)) continue;
@@ -682,7 +718,19 @@ public partial class MainWindow : Window
                     barrier = $"Parado em {block.Source} {block.Start}: horário rígido requer agendador.";
                     break;
                 }
-                var prepared = row.Preparation!;
+                BlockPreparation prepared;
+                try
+                {
+                    var generated = await TtsCommandStore.PrepareCodesAsync(block.Codes,
+                        AutomaticTtsCheckbox.IsChecked == true);
+                    prepared = rows.Catalog.PrepareTestBlock(block, clockFolder: hourBankFolder,
+                        generatedTts: generated);
+                }
+                catch (Exception ex)
+                {
+                    barrier = $"Parado em {block.Source} {block.Start}: {ex.Message}";
+                    break;
+                }
                 if (!prepared.IsReady)
                 {
                     barrier = $"Parado em {block.Source} {block.Start}: {prepared.Error}";
@@ -733,6 +781,7 @@ public partial class MainWindow : Window
                 SkipSilence = _engine.SkipSilence,
                 AutoTxtEnabled = AutoTxtCheckbox.IsChecked == true,
                 HardScheduleEnabled = HardScheduleCheckbox.IsChecked == true,
+                AutomaticTtsEnabled = AutomaticTtsCheckbox.IsChecked == true,
                 PreparedBlockKeys = _preparedKeys.TakeLast(5000).ToList(),
                 Queue = _engine.QueueSnapshot().ToList()
             });

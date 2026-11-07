@@ -94,6 +94,7 @@ public partial class TtsStudioWindow : Window
         _generatedFile = null;
         try
         {
+            TtsCommandStore.SetSessionKey(Provider, ApiKeyBox.Password);
             TtsStatus.Text = "Gerando voz… aguarde a resposta do provedor.";
             var result = await TtsGateway.GenerateAsync(Provider, ApiKeyBox.Password, model,
                 voice, InstructionTextBox.Text, ScriptTextBox.Text);
@@ -105,6 +106,66 @@ public partial class TtsStudioWindow : Window
         }
         catch (Exception ex) { TtsStatus.Text = "Não foi possível gerar: " + ex.Message; }
         finally { GenerateButton.IsEnabled = true; }
+    }
+
+    private void SessionKeyButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(ApiKeyBox.Password))
+        {
+            TtsStatus.Text = "Informe a chave antes de ativá-la para esta sessão.";
+            return;
+        }
+        TtsCommandStore.SetSessionKey(Provider, ApiKeyBox.Password);
+        TtsStatus.Text = $"Chave {Provider} disponível somente enquanto o programa estiver aberto. Não foi gravada.";
+    }
+
+    private void SaveCommandButton_Click(object sender, RoutedEventArgs e)
+    {
+        var model = ModelCombo.Text.Trim();
+        var voice = VoiceCombo.SelectedValue?.ToString() ?? "";
+        var name = AudioNameBox.Text.Trim();
+        if (model.Length == 0 || voice.Length == 0 || name.Length == 0 ||
+            string.IsNullOrWhiteSpace(ScriptTextBox.Text))
+        {
+            TtsStatus.Text = "Para salvar um comando, preencha nome, voz, modelo e texto.";
+            return;
+        }
+        var code = TtsCommandStore.MakeCode(name);
+        var previous = TtsCommandStore.Load();
+        if (previous.ContainsKey(code) && MessageBox.Show(this,
+                $"O comando {code} já existe. Substituir o texto e a voz?",
+                "Atualizar comando TTS", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
+        try
+        {
+            TtsCommandStore.Save(new TtsCommand(code, name, Provider, model, voice,
+                InstructionTextBox.Text, ScriptTextBox.Text));
+            TtsStatus.Text = $"Comando salvo: {code}. Inclua este código em um bloco TXT. Não houve geração nem cobrança.";
+        }
+        catch (Exception ex) { TtsStatus.Text = "Não foi possível salvar: " + ex.Message; }
+    }
+
+    private async void InsertCommandButton_Click(object sender, RoutedEventArgs e)
+    {
+        var code = TtsCommandStore.MakeCode(AudioNameBox.Text);
+        if (!TtsCommandStore.Load().TryGetValue(code, out var command))
+        {
+            TtsStatus.Text = "Salve o comando com este nome antes de inseri-lo.";
+            return;
+        }
+        try
+        {
+            TtsStatus.Text = $"Preparando {code} sem duplicar geração já concluída…";
+            TtsCommandStore.SetSessionKey(Provider, ApiKeyBox.Password);
+            var paths = await TtsCommandStore.PrepareCodesAsync(code, true);
+            _insert(new QueueEntry
+            {
+                Code = command.Code, Kind = "Locução", Title = command.Name,
+                Path = paths[code]
+            });
+            TtsStatus.Text = $"{code} pronto e inserido na grade. Não inicia o PLAY.";
+        }
+        catch (Exception ex) { TtsStatus.Text = "Não foi possível inserir comando: " + ex.Message; }
     }
 
     private void AddToQueueButton_Click(object sender, RoutedEventArgs e)
