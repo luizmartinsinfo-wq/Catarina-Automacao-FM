@@ -440,6 +440,21 @@ Check(BlockPreparationCapacity.ExpectedItems("C000, C001 @TTS_CHAMADA") == 3 &&
     !BlockPreparationCapacity.CanRequest(10, 1, "C000 C001 @TTS_CHAMADA") &&
     !BlockPreparationCapacity.CanRequest(0, 2, "C000"),
     "alimentador confere capacidade antes de chamar a API TTS");
+Check(AutomaticFeederCapacityPolicy.Check("C000, C001 @TTS_CHAMADA", 9) ==
+        AutomaticFeederCapacityStatus.Ready &&
+    AutomaticFeederCapacityPolicy.Check("C000, C001 @TTS_CHAMADA", 10) ==
+        AutomaticFeederCapacityStatus.WaitForSpace &&
+    AutomaticFeederCapacityPolicy.Check("C000 C001", 11) ==
+        AutomaticFeederCapacityStatus.WaitForSpace &&
+    AutomaticFeederCapacityPolicy.Check("  ", 0) ==
+        AutomaticFeederCapacityStatus.Empty &&
+    AutomaticFeederCapacityPolicy.Check(string.Join(" ", Enumerable.Repeat("C000", 13)), 0) ==
+        AutomaticFeederCapacityStatus.PermanentlyOversized &&
+    AutomaticFeederCapacityPolicy.Check("C000 C001", 11) ==
+        AutomaticFeederCapacityStatus.WaitForSpace &&
+    AutomaticFeederCapacityPolicy.Check("C000 C001", 8) ==
+        AutomaticFeederCapacityStatus.Ready,
+    "alimentador espera vagas sem gastar TTS nem passar bloco posterior na frente");
 var commercialGroup = new CommercialGroup("C123", "Loja exemplo", true,
     "2026-11-01", "2026-11-30", [
         new CommercialGroupItem("track1", "", true, "", ""),

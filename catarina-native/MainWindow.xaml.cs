@@ -2100,7 +2100,8 @@ public partial class MainWindow : Window
                 }
                 if (block.ScheduledAt > from.AddHours(4)) break;
                 var key = $"{block.Source}|{block.ScheduledAt:yyyy-MM-ddTHH:mm}|{block.SourceFile}";
-                if (_preparedKeys.Contains(key) || queue.Any(q => q.BlockKey == key)) continue;
+                if (_preparedKeys.Contains(key) || queue.Any(q =>
+                        string.Equals(q.BlockKey, key, StringComparison.OrdinalIgnoreCase))) continue;
                 if (!manual && !_ttsRetryCooldown.CanTry(key, DateTime.Now))
                 {
                     Skip($"{block.Source} {block.Start}: TTS aguardando nova tentativa controlada.");
@@ -2117,6 +2118,25 @@ public partial class MainWindow : Window
                     barrier = "Limite da fila atingido: 2 blocos ou 12 itens.";
                     break;
                 }
+                // Gate all TTS work on the capacity of the entire original
+                // block. Missing files are handled later by the recovery policy.
+                // A block waiting for capacity is a barrier: feeding a later
+                // smaller block would silently change the programmed order.
+                var expected = BlockPreparationCapacity.ExpectedItems(block.Codes);
+                switch (AutomaticFeederCapacityPolicy.Check(block.Codes, total))
+                {
+                    case AutomaticFeederCapacityStatus.Empty:
+                        Skip($"{block.Source} {block.Start}: bloco sem áudios.");
+                        continue;
+                    case AutomaticFeederCapacityStatus.PermanentlyOversized:
+                        Skip($"{block.Source} {block.Start}: {expected} posições excedem o limite de 12 áudios por bloco.");
+                        continue;
+                    case AutomaticFeederCapacityStatus.WaitForSpace:
+                        barrier = $"Aguardando espaço para {block.Source} {block.Start}: " +
+                            $"{expected} posições, {12 - total} vagas na fila. Ordem preservada.";
+                        break;
+                }
+                if (expected > 12 - total) break;
                 var staticTokens = PlanDraftEditor.Tokens(block)
                     .Where(code => !code.StartsWith("@TTS_", StringComparison.OrdinalIgnoreCase))
                     .ToArray();
@@ -2163,10 +2183,26 @@ public partial class MainWindow : Window
                     Skip($"{block.Source} {block.Start}: {prepared.Error}");
                     continue;
                 }
-                if (inserted >= 2 || total + prepared.Items.Count > 12)
+                // A manual edit or playback transition may change the queue
+                // while an asynchronous TTS request is in progress.
+                var liveQueue = _engine.QueueSnapshot();
+                if (_preparedKeys.Contains(key) || liveQueue.Any(item =>
+                        string.Equals(item.BlockKey, key, StringComparison.OrdinalIgnoreCase)))
                 {
-                    Skip($"{block.Source} {block.Start}: quantidade de áudios excede a capacidade.");
+                    barrier = $"Bloco {block.Source} {block.Start} já estava na fila após a geração.";
                     continue;
+                }
+                if (inserted >= 2 || liveQueue.Count + prepared.Items.Count > 12)
+                {
+                    barrier = $"Aguardando espaço para {block.Source} {block.Start} após o TTS: " +
+                        $"{prepared.Items.Count} áudios, {12 - liveQueue.Count} vagas. Ordem preservada.";
+                    // Never add a subsequent block ahead of the one that did not fit.
+                    break;
+                }
+                if (!manual && AutoTxtCheckbox.IsChecked != true)
+                {
+                    barrier = "Alimentador desligado durante a preparação; bloco não incluído.";
+                    break;
                 }
                 if (!_engine.TryAppendTestBlock(prepared.Items, key, allowWhilePlaying: true))
                 {
@@ -2184,7 +2220,7 @@ public partial class MainWindow : Window
                 }
                 inserted++;
                 _ttsRetryCooldown.Succeeded(key);
-                total += prepared.Items.Count;
+                total = liveQueue.Count + prepared.Items.Count;
                 _preparedKeys.Add(key);
                 SaveSession();
             }

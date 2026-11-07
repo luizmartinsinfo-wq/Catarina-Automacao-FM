@@ -117,6 +117,15 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - Testes verificam o bloqueio de arraste cruzado entre GRADE/MAPA, posições inválidas e ações sem deslocamento.
 - Pacote Windows x64: `Catarina_Nativo_Estudio_24H_13_Windows_x64`.
 
+## Atualização essencial — alimentação contínua (pacote 14)
+
+- O alimentador automático de GRADE e MAPA verifica **o tamanho do bloco inteiro** antes de iniciar a preparação e de chamar a API TTS. Se não houver vagas suficientes na fila de 12 itens, espera a próxima passagem, sem gerar voz à toa.
+- Quando um bloco aguarda espaço, **não ultrapassa esse bloco para incluir outro menor**: preserva a sequência da programação, inclusive a ordem de músicas e comerciais.
+- Blocos vazios ou maiores que o limite total da fila recebem aviso e não consomem TTS. Blocos com horário rígido continuam sob responsabilidade do agendador específico.
+- Após uma geração assíncrona, confere novamente a fila real e a existência do bloco antes de incluí-lo. Se o operador tiver acrescentado itens ou desligado o alimentador, o bloco não é inserido fora de capacidade nem duplicado.
+- A prévia visual extra foi adiada. A programação de 24 horas, a edição em rascunho e as transições existentes permanecem sem alteração neste pacote. A aprovação da compilação não equivale a teste no AR da emissora.
+- Pacote de Windows x64: `Catarina_Nativo_Estudio_24H_14_Windows_x64`.
+
 ## O que esta base já implementa no código
 
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.
