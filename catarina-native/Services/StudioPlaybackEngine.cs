@@ -8,8 +8,8 @@ namespace Catarina.Native.Services;
 
 public enum StudioRoute { Air, Cue, Auxiliary }
 
-// Each route has its own WASAPI stream. The preview never takes over AR.
-// This first prototype deliberately plays one file at a time on each route.
+// Each deck owns its WASAPI stream. AR uses two independent decks for overlaps;
+// preview and auxiliary never take over the broadcast route.
 internal sealed class AudioDeck : IDisposable
 {
     private readonly object _sync = new();
@@ -19,6 +19,7 @@ internal sealed class AudioDeck : IDisposable
     private MMDevice? _device;
     private string? _outputDeviceId;
     private float _volume = 1f;
+    private float _envelope = 1f;
     private bool _disposed;
 
     public event Action<Exception?>? Finished;
@@ -46,9 +47,38 @@ internal sealed class AudioDeck : IDisposable
             lock (_sync)
             {
                 _volume = Math.Clamp(value, 0f, 1f);
-                if (_volumeProvider is not null) _volumeProvider.Volume = _volume;
+                ApplyGain();
             }
         }
+    }
+
+    public float Envelope
+    {
+        set
+        {
+            lock (_sync)
+            {
+                _envelope = Math.Clamp(value, 0f, 1f);
+                ApplyGain();
+            }
+        }
+    }
+
+    public double RemainingSeconds
+    {
+        get
+        {
+            lock (_sync)
+            {
+                if (_reader is null) return double.PositiveInfinity;
+                return Math.Max(0, (_reader.TotalTime - _reader.CurrentTime).TotalSeconds);
+            }
+        }
+    }
+
+    private void ApplyGain()
+    {
+        if (_volumeProvider is not null) _volumeProvider.Volume = _volume * _envelope;
     }
 
     public bool IsActive
@@ -66,7 +96,7 @@ internal sealed class AudioDeck : IDisposable
             try
             {
                 _reader = new AudioFileReader(file);
-                _volumeProvider = new VolumeSampleProvider(_reader) { Volume = _volume };
+                _volumeProvider = new VolumeSampleProvider(_reader) { Volume = _volume * _envelope };
                 var builder = new WasapiPlayerBuilder()
                     .WithSharedMode()
                     .WithEventSync()
@@ -159,19 +189,41 @@ public sealed class StudioPlaybackEngine : IDisposable
 {
     private readonly object _sync = new();
     private readonly List<QueueEntry> _queue = [];
-    private readonly AudioDeck _air = new();
+    private readonly AudioDeck _airA = new();
+    private readonly AudioDeck _airB = new();
     private readonly AudioDeck _cue = new();
     private readonly AudioDeck _auxiliary = new();
+    private readonly System.Threading.Timer _transitionTimer;
+    private AudioDeck _currentDeck;
+    private AudioDeck? _outgoingDeck;
+    private bool _transitioning;
+    private long _lastFadeTick;
+    private double _fadeElapsed;
+    private double _fadeDuration = 2;
+    private double _crossfadeSeconds = 2;
     private bool _playing;
     private bool _paused;
     private bool _disposed;
+    private bool _pendingAdvance;
     private QueueEntry? _current;
 
     public event Action? QueueChanged;
     public event Action<QueueEntry?>? NowPlayingChanged;
     public event Action<string>? Warning;
 
-    public StudioPlaybackEngine() => _air.Finished += OnAirFinished;
+    public StudioPlaybackEngine()
+    {
+        _currentDeck = _airA;
+        _airA.Finished += error => OnAirFinished(_airA, error);
+        _airB.Finished += error => OnAirFinished(_airB, error);
+        _transitionTimer = new System.Threading.Timer(_ => TransitionTick(), null, 50, 50);
+    }
+
+    public double CrossfadeSeconds
+    {
+        get { lock (_sync) return _crossfadeSeconds; }
+        set { lock (_sync) _crossfadeSeconds = Math.Clamp(value, 0, 6); }
+    }
 
     public bool IsPlaying { get { lock (_sync) return _playing; } }
     public bool IsPaused { get { lock (_sync) return _paused; } }
@@ -234,15 +286,34 @@ public sealed class StudioPlaybackEngine : IDisposable
 
     public void SetOutput(StudioRoute route, string? deviceId)
     {
-        GetDeck(route).OutputDeviceId = deviceId;
+        lock (_sync)
+        {
+            if (route == StudioRoute.Air)
+            {
+                if (_airA.IsActive || _airB.IsActive)
+                    throw new InvalidOperationException("Pare o AR antes de trocar a placa de áudio.");
+                _airA.OutputDeviceId = deviceId;
+                _airB.OutputDeviceId = deviceId;
+            }
+            else GetDeck(route).OutputDeviceId = deviceId;
+        }
     }
 
     public string? GetOutput(StudioRoute route) => GetDeck(route).OutputDeviceId;
-    public void SetVolume(StudioRoute route, float volume) => GetDeck(route).Volume = volume;
+    public void SetVolume(StudioRoute route, float volume)
+    {
+        if (route == StudioRoute.Air)
+        {
+            _airA.Volume = volume;
+            _airB.Volume = volume;
+        }
+        else GetDeck(route).Volume = volume;
+    }
     public float GetVolume(StudioRoute route) => GetDeck(route).Volume;
 
     public void Play()
     {
+        bool advanceAfterPause = false;
         lock (_sync)
         {
             ThrowIfDisposed();
@@ -250,11 +321,21 @@ public sealed class StudioPlaybackEngine : IDisposable
             if (_playing && _paused)
             {
                 _paused = false;
-                _air.Resume();
-                return;
+                advanceAfterPause = _pendingAdvance;
+                _pendingAdvance = false;
+                if (!advanceAfterPause)
+                {
+                    _airA.Resume();
+                    _airB.Resume();
+                    _lastFadeTick = System.Diagnostics.Stopwatch.GetTimestamp();
+                    return;
+                }
             }
-            _playing = true;
-            _paused = false;
+            else
+            {
+                _playing = true;
+                _paused = false;
+            }
         }
         PlayNext();
     }
@@ -265,7 +346,8 @@ public sealed class StudioPlaybackEngine : IDisposable
         {
             if (!_playing || _paused) return;
             _paused = true;
-            _air.Pause();
+            _airA.Pause();
+            _airB.Pause();
         }
     }
 
@@ -275,7 +357,7 @@ public sealed class StudioPlaybackEngine : IDisposable
         {
             _playing = true;
             _paused = false;
-            _air.Stop();
+            ResetAirDecks();
         }
         PlayNext();
     }
@@ -287,7 +369,7 @@ public sealed class StudioPlaybackEngine : IDisposable
             _playing = false;
             _paused = false;
             _current = null;
-            _air.Stop();
+            ResetAirDecks();
         }
         NowPlayingChanged?.Invoke(null);
     }
@@ -297,19 +379,105 @@ public sealed class StudioPlaybackEngine : IDisposable
     public void TriggerAuxiliary(string path) => _auxiliary.Play(path);
     public void StopAuxiliary() => _auxiliary.Stop();
 
-    private void OnAirFinished(Exception? error)
+    private void OnAirFinished(AudioDeck deck, Exception? error)
     {
-        if (error is not null) Warning?.Invoke("Saída AR: " + error.Message);
+        bool advance;
         lock (_sync)
         {
-            if (!_playing || _paused || _disposed) return;
+            if (!_playing || _disposed) return;
+            // A saída antiga pode acabar enquanto a nova já está no ar.
+            // Nesse caso, seu callback não deve avançar a fila outra vez.
+            if (!ReferenceEquals(_currentDeck, deck)) return;
             if (error is null && _current?.Loop == true)
             {
-                // Repete apenas no término natural. Próximo ignora o LOOP.
                 _queue.Insert(0, Copy(_current));
             }
+            _outgoingDeck?.Stop();
+            _outgoingDeck = null;
+            _transitioning = false;
+            _pendingAdvance = _paused;
+            advance = !_paused;
         }
-        PlayNext();
+        if (error is not null) Warning?.Invoke("Saída AR: " + error.Message);
+        if (advance) PlayNext();
+    }
+
+    private void TransitionTick()
+    {
+        try { TransitionTickCore(); }
+        catch (Exception ex) { Warning?.Invoke("Falha no controle de transição: " + ex.Message); }
+    }
+
+    private void TransitionTickCore()
+    {
+        QueueEntry? newCurrent = null;
+        bool queueChanged = false;
+        List<string> warnings = [];
+        lock (_sync)
+        {
+            if (_disposed || !_playing || _paused) return;
+            if (_transitioning)
+            {
+                var now = System.Diagnostics.Stopwatch.GetTimestamp();
+                _fadeElapsed += System.Diagnostics.Stopwatch.GetElapsedTime(_lastFadeTick, now).TotalSeconds;
+                _lastFadeTick = now;
+                var fraction = (float)Math.Clamp(_fadeElapsed / _fadeDuration, 0, 1);
+                // Curva linear: mantém os dois players independentes.
+                _currentDeck.Envelope = fraction;
+                _outgoingDeck?.Envelope = 1 - fraction;
+                if (fraction >= 1)
+                {
+                    _outgoingDeck?.Stop();
+                    _outgoingDeck = null;
+                    _transitioning = false;
+                }
+            }
+            else if (_crossfadeSeconds > 0 && _current is { Loop: false } &&
+                     _queue.Count > 0 && _currentDeck.IsActive &&
+                     _currentDeck.RemainingSeconds <= _crossfadeSeconds)
+            {
+                var idle = ReferenceEquals(_currentDeck, _airA) ? _airB : _airA;
+                while (_queue.Count > 0)
+                {
+                    var candidate = _queue[0];
+                    _queue.RemoveAt(0);
+                    queueChanged = true;
+                    try
+                    {
+                        idle.Envelope = 0;
+                        idle.Play(candidate.Path); // Abre o próximo arquivo antes do fim do atual.
+                        _outgoingDeck = _currentDeck;
+                        _currentDeck = idle;
+                        _current = candidate;
+                        _fadeElapsed = 0;
+                        _fadeDuration = _crossfadeSeconds;
+                        _lastFadeTick = System.Diagnostics.Stopwatch.GetTimestamp();
+                        _transitioning = true;
+                        newCurrent = Copy(candidate);
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        warnings.Add("Áudio ignorado (" + candidate.Title + "): " + ex.Message);
+                    }
+                }
+            }
+        }
+        if (queueChanged) QueueChanged?.Invoke();
+        foreach (var warning in warnings) Warning?.Invoke(warning);
+        if (newCurrent is not null) NowPlayingChanged?.Invoke(newCurrent);
+    }
+
+    private void ResetAirDecks()
+    {
+        _transitioning = false;
+        _pendingAdvance = false;
+        _outgoingDeck = null;
+        _airA.Stop();
+        _airB.Stop();
+        _airA.Envelope = 1;
+        _airB.Envelope = 1;
+        _currentDeck = _airA;
     }
 
     private void PlayNext()
@@ -341,7 +509,8 @@ public sealed class StudioPlaybackEngine : IDisposable
             }
             try
             {
-                _air.Play(next.Path);
+                _currentDeck.Envelope = 1;
+                _currentDeck.Play(next.Path);
                 NowPlayingChanged?.Invoke(Copy(next));
                 return;
             }
@@ -355,7 +524,7 @@ public sealed class StudioPlaybackEngine : IDisposable
 
     private AudioDeck GetDeck(StudioRoute route) => route switch
     {
-        StudioRoute.Air => _air,
+        StudioRoute.Air => _airA,
         StudioRoute.Cue => _cue,
         StudioRoute.Auxiliary => _auxiliary,
         _ => throw new ArgumentOutOfRangeException(nameof(route))
@@ -379,8 +548,9 @@ public sealed class StudioPlaybackEngine : IDisposable
             if (_disposed) return;
             _disposed = true;
             _playing = false;
-            _air.Finished -= OnAirFinished;
-            _air.Dispose();
+            _transitionTimer.Dispose();
+            _airA.Dispose();
+            _airB.Dispose();
             _cue.Dispose();
             _auxiliary.Dispose();
         }

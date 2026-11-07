@@ -14,6 +14,7 @@ public sealed class PrototypeState
     public float AirVolume { get; set; } = 1f;
     public float CueVolume { get; set; } = 1f;
     public float AuxiliaryVolume { get; set; } = 1f;
+    public double CrossfadeSeconds { get; set; } = 2;
     public List<QueueEntry> Queue { get; set; } = [];
 }
 

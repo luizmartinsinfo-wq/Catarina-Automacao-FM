@@ -211,6 +211,13 @@
               <ComboBox x:Name="AirDeviceCombo" DisplayMemberPath="Name" SelectedValuePath="Id"
                         SelectionChanged="DeviceCombo_SelectionChanged" Tag="Air" />
               <Slider x:Name="AirVolumeSlider" Value="100" ValueChanged="VolumeSlider_ValueChanged" Tag="Air" />
+              <TextBlock x:Name="CrossfadeText" Margin="0,10,0,0" FontWeight="Bold"
+                         Foreground="{StaticResource AccentBrush}">CROSSFADE · 2,0 s</TextBlock>
+              <Slider x:Name="CrossfadeSlider" Minimum="0" Maximum="6" Value="2"
+                      TickFrequency="0.5" IsSnapToTickEnabled="True"
+                      ValueChanged="CrossfadeSlider_ValueChanged" />
+              <TextBlock FontSize="11" Foreground="{StaticResource MutedBrush}"
+                         TextWrapping="Wrap">0 s: transição direta. Acima de 0: sobreposição e fades automáticos.</TextBlock>
               <TextBlock Margin="0,9,0,0" FontWeight="Bold" Foreground="#9FD5FF">PRÉ-ESCUTA</TextBlock>
               <ComboBox x:Name="CueDeviceCombo" DisplayMemberPath="Name" SelectedValuePath="Id"
                         SelectionChanged="DeviceCombo_SelectionChanged" Tag="Cue" />

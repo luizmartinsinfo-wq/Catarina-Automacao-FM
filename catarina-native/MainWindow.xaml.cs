@@ -67,6 +67,9 @@ public partial class MainWindow : Window
             _engine.SetVolume(StudioRoute.Air, (float)AirVolumeSlider.Value / 100);
             _engine.SetVolume(StudioRoute.Cue, (float)CueVolumeSlider.Value / 100);
             _engine.SetVolume(StudioRoute.Auxiliary, (float)AuxVolumeSlider.Value / 100);
+            CrossfadeSlider.Value = Math.Clamp(state.CrossfadeSeconds, 0, 6);
+            _engine.CrossfadeSeconds = CrossfadeSlider.Value;
+            CrossfadeText.Text = $"CROSSFADE · {CrossfadeSlider.Value:0.0} s";
 
             _libraryFolder = state.LibraryFolder;
             _loading = false;
@@ -279,6 +282,13 @@ public partial class MainWindow : Window
         _engine.SetVolume(route, (float)(slider.Value / 100));
     }
 
+    private void CrossfadeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_loading || CrossfadeText is null) return;
+        _engine.CrossfadeSeconds = CrossfadeSlider.Value;
+        CrossfadeText.Text = $"CROSSFADE · {CrossfadeSlider.Value:0.0} s";
+    }
+
     private void SaveButton_Click(object sender, RoutedEventArgs e) => SaveSession();
 
     private void SaveSession()
@@ -294,6 +304,7 @@ public partial class MainWindow : Window
                 AirVolume = _engine.GetVolume(StudioRoute.Air),
                 CueVolume = _engine.GetVolume(StudioRoute.Cue),
                 AuxiliaryVolume = _engine.GetVolume(StudioRoute.Auxiliary),
+                CrossfadeSeconds = _engine.CrossfadeSeconds,
                 Queue = _engine.QueueSnapshot().ToList()
             });
             SetStatus("Grade do protótipo salva separadamente, sem alterar a automação atual.");
