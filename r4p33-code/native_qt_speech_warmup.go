@@ -11,7 +11,7 @@ import (
 const (
 	qtSpeechWarmMinRemaining = 15.0
 	qtSpeechWarmMaxRemaining = 110.0
-	qtSpeechWarmTimeout      = 40 * time.Second
+	qtSpeechWarmTimeout      = 115 * time.Second
 	qtSpeechWarmRetryDelay   = 25 * time.Second
 	qtSpeechWarmMaxAttempts  = 2
 )
@@ -50,24 +50,18 @@ func (a *App) qtSpeechWarmCandidate(health automationHealthResult, session strin
 	if speechModeForState(st, head.TrackID) != "auto" {
 		return "", time.Time{}, false
 	}
-	bed := ""
+	// The native enqueue path now attaches a decoded TTS background bed.
+	// A bed is not a reason to disable voice pre-generation.
 	switch {
 	case strings.HasPrefix(head.TrackID, speechPrefix):
-		idx := speechIndex(st, head.TrackID)
-		if idx < 0 {
+		if speechIndex(st, head.TrackID) < 0 {
 			return "", time.Time{}, false
 		}
-		bed = st.SpeechCommands[idx].BedID
 	case strings.HasPrefix(head.TrackID, smartPrefix):
-		script, found := findSmartScript(st, strings.TrimPrefix(head.TrackID, smartPrefix))
-		if !found {
+		if _, found := findSmartScript(st, strings.TrimPrefix(head.TrackID, smartPrefix)); !found {
 			return "", time.Time{}, false
 		}
-		bed = script.BedID
 	default:
-		return "", time.Time{}, false
-	}
-	if bed != "" && bed != "none" {
 		return "", time.Time{}, false
 	}
 	at := qtProjectedPlayTime(now, health.RemainingSec)
