@@ -47,7 +47,7 @@ public partial class ScheduleDiagnosticsWindow : Window
                     blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(_mapFolder, now, "MAPA"));
                 if (!File.Exists(_catalogFile))
                     throw new FileNotFoundException("Vincule cadastro.json antes de executar o diagnóstico.");
-                var catalog = LegacyCatalogReader.Load(_catalogFile);
+                var catalog = LegacyCatalogReader.Load(_catalogFile, _mapFolder);
                 var output = new List<DiagnosticRow>();
                 var timeline = new TimelineEstimator();
                 var durations = new Dictionary<string, TimeSpan>(StringComparer.OrdinalIgnoreCase);

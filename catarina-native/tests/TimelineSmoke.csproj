@@ -19,6 +19,8 @@
     <Compile Include="../Services/QueueReorder.cs" Link="QueueReorder.cs" />
     <Compile Include="../Services/PlanDraftEditor.cs" Link="PlanDraftEditor.cs" />
     <Compile Include="../Services/ReadOnlyTxtPlanReader.cs" Link="ReadOnlyTxtPlanReader.cs" />
+    <Compile Include="../Services/CommercialGroupSelector.cs" Link="CommercialGroupSelector.cs" />
+    <Compile Include="../Services/LegacyCatalogReader.cs" Link="LegacyCatalogReader.cs" />
     <Compile Include="../Services/PrototypeStateStore.cs" Link="PrototypeStateStore.cs" />
     <Compile Include="../Models/QueueEntry.cs" Link="QueueEntry.cs" />
   </ItemGroup>

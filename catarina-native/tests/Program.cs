@@ -1,6 +1,7 @@
 using Catarina.Native.Services;
 using Catarina.Native.Models;
 using System.Net;
+using System.Text.Json;
 
 static void Check(bool condition, string message)
 {
@@ -131,10 +132,59 @@ Check(exportedGrade.Contains("08:00 M002 M001 M003") && !exportedGrade.Contains(
     "arquivo de grade separado do mapa");
 Check(exportedMap.Contains("!08:15 C001 C002") && !exportedMap.Contains("M001"),
     "horario rigido do mapa preservado na exportacao");
+var commercialGroup = new CommercialGroup("C123", "Loja exemplo", true,
+    "2026-11-01", "2026-11-30", [
+        new CommercialGroupItem("track1", "", true, "", ""),
+        new CommercialGroupItem("track2", "", true, "2026-11-09", "")
+    ]);
+Check(CommercialGroupSelector.Eligible(commercialGroup, planDay).Count == 1 &&
+    CommercialGroupSelector.Eligible(commercialGroup, planDay.AddDays(2)).Count == 2 &&
+    CommercialGroupSelector.Eligible(commercialGroup, planDay.AddMonths(1)).Count == 0,
+    "grupo comercial respeita validade de campanha e audio");
+Check(CommercialGroupSelector.RotationIndex("C123", planDay, 2) !=
+    CommercialGroupSelector.RotationIndex("C123", planDay.AddMinutes(1), 2),
+    "rodizio comercial muda em horarios consecutivos");
 var testRoot = Path.Combine(Path.GetTempPath(), "CatarinaNativeSmoke_" + Guid.NewGuid().ToString("N"));
 try
 {
     Directory.CreateDirectory(testRoot);
+    var mapDir = Path.Combine(testRoot, "MAPA");
+    var commercialsDir = Path.Combine(testRoot, "COMERCIAIS");
+    Directory.CreateDirectory(mapDir);
+    Directory.CreateDirectory(commercialsDir);
+    var fallbackAd = Path.Combine(commercialsDir, "C000_CEPRAG_PIX.mp3");
+    var ad1 = Path.Combine(commercialsDir, "spot_um.mp3");
+    var ad2 = Path.Combine(commercialsDir, "spot_dois.mp3");
+    foreach (var f in new[] { fallbackAd, ad1, ad2 }) File.WriteAllBytes(f, [1, 2, 3, 4]);
+    var codeFile = Path.Combine(testRoot, "cadastro.json");
+    var jsonPath1 = JsonSerializer.Serialize(ad1);
+    var jsonPath2 = JsonSerializer.Serialize(ad2);
+    File.WriteAllText(codeFile, $$"""
+    {"tracks":[
+       {"id":"track1","code":"C901","title":"Versão 1","kind":"commercial","path":{{jsonPath1}}},
+       {"id":"track2","code":"C902","title":"Versão 2","kind":"commercial","path":{{jsonPath2}}}
+    ],"commercialGroups":[
+       {"id":"grupo123","code":"C123","name":"Cliente exemplo","enabled":true,
+        "from":"2026-11-01","until":"2026-11-30",
+        "items":[{"id":"um","trackId":"track1","enabled":true},
+                 {"id":"dois","trackId":"track2","enabled":true,"from":"2026-11-09"}]}
+    ]}
+    """);
+    var catalog = LegacyCatalogReader.Load(codeFile, mapDir);
+    var fallbackBlock = new PlannedTxtBlock(planDay, "08:00", "C000", "", "DOMINGO.txt", false)
+        { Source = "MAPA" };
+    Check(catalog.PrepareTestBlock(fallbackBlock).Items.Single().Path == fallbackAd,
+        "MAPA localiza C000 por arquivo comercial quando nao consta no cadastro");
+    var groupedBlock = fallbackBlock with { Codes = "C123" };
+    Check(catalog.PrepareTestBlock(groupedBlock).Items.Single().Path == ad1,
+        "grupo comercial seleciona apenas versão com validade ativa");
+    var afterGroup = groupedBlock with { ScheduledAt = planDay.AddDays(2) };
+    Check(catalog.PrepareTestBlock(afterGroup).IsReady &&
+        catalog.PrepareTestBlock(afterGroup with { ScheduledAt = afterGroup.ScheduledAt.AddMinutes(1) })
+            .Items.Single().Path != catalog.PrepareTestBlock(afterGroup).Items.Single().Path,
+        "rodizio grupo muda entre insercoes e nao bloqueia codigo C123");
+    Check(!catalog.PrepareTestBlock(groupedBlock with { ScheduledAt = planDay.AddMonths(1) }).IsReady,
+        "grupo vencido nao entra na programacao");
     var statePath = Path.Combine(testRoot, "studio.json");
     var wave = Path.Combine(testRoot, "voz.wav");
     var mp3 = Path.Combine(testRoot, "voz.mp3");

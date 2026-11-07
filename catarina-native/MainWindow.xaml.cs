@@ -347,7 +347,7 @@ public partial class MainWindow : Window
                     rows.AddRange(ReadOnlyTxtPlanReader.Read24Hours(mapFolder, now, "MAPA"));
 
                 LegacyCatalogReader? catalog = File.Exists(catalogFile)
-                    ? LegacyCatalogReader.Load(catalogFile) : null;
+                    ? LegacyCatalogReader.Load(catalogFile, mapFolder) : null;
                 var resolved = rows.Select(block =>
                 {
                     if (catalog is null) return block;
@@ -387,7 +387,7 @@ public partial class MainWindow : Window
         {
             if (!File.Exists(_catalogFile))
                 throw new FileNotFoundException("Vincule primeiro o cadastro.json da automação.");
-            var catalog = LegacyCatalogReader.Load(_catalogFile);
+            var catalog = LegacyCatalogReader.Load(_catalogFile, _txtMapFolder);
             var generated = await TtsCommandStore.PrepareCodesAsync(block.Codes,
                 AutomaticTtsCheckbox.IsChecked == true, block);
             var prepared = catalog.PrepareTestBlock(block, clockFolder: _hourBankFolder,
@@ -789,7 +789,7 @@ public partial class MainWindow : Window
                 // At the exact clock boundary only cached TTS is accepted.
                 // Network generation on a hard deadline could delay commercials.
                 var generated = await TtsCommandStore.PrepareCodesAsync(block.Codes, false, block);
-                var prepared = LegacyCatalogReader.Load(_catalogFile)
+                var prepared = LegacyCatalogReader.Load(_catalogFile, _txtMapFolder)
                     .PrepareTestBlock(block, allowHardStart: true, clockFolder: _hourBankFolder,
                         generatedTts: generated);
                 if (!prepared.IsReady)
@@ -817,8 +817,8 @@ public partial class MainWindow : Window
             HardScheduleStatus.Text = $"Próximo horário rígido: {next.Source} {next.ScheduledAt:dd/MM HH:mm}.";
     }
 
-    // Conservative experimental feeder: no playback triggers, hard-time scheduler,
-    // dynamic codes, random groups or partially resolved commercial blocks.
+    // Conservative experimental feeder: no playback triggers, hard-time scheduler
+    // or partially resolved blocks. Commercial Cxxx rotations are frozen per slot.
     private async Task ScanTxtAsync(bool manual = false)
     {
         if (_loading || _autoScanBusy || (!manual && AutoTxtCheckbox.IsChecked != true)) return;
@@ -849,7 +849,7 @@ public partial class MainWindow : Window
                     blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(gradeFolder, from, "GRADE"));
                 if (Directory.Exists(mapFolder))
                     blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(mapFolder, from, "MAPA"));
-                var catalog = LegacyCatalogReader.Load(catalogFile);
+                var catalog = LegacyCatalogReader.Load(catalogFile, mapFolder);
                 return (Blocks: blocks.OrderBy(x => x.ScheduledAt)
                     .ThenBy(x => x.Source == "MAPA" ? 0 : 1).ToArray(), Catalog: catalog);
             });

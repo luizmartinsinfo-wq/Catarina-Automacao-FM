@@ -18,6 +18,10 @@ public sealed class LegacyCatalogReader
 {
     private readonly Dictionary<string, List<CatalogCode>> _codes =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, CatalogCode> _tracksById =
+        new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, CommercialGroup> _commercialGroups =
+        new(StringComparer.OrdinalIgnoreCase);
 
     public int RegisteredCodes => _codes.Count;
 
@@ -25,7 +29,7 @@ public sealed class LegacyCatalogReader
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         "CatarinaAutomacao", "cadastro.json");
 
-    public static LegacyCatalogReader Load(string file)
+    public static LegacyCatalogReader Load(string file, string mapFolder = "")
     {
         if (!File.Exists(file)) throw new FileNotFoundException("Cadastro não encontrado", file);
         using var json = JsonDocument.Parse(File.ReadAllText(file));
@@ -37,7 +41,8 @@ public sealed class LegacyCatalogReader
         reader.AddEntries(json.RootElement, "audioFolders", "code", "Pasta sorteável");
         reader.AddEntries(json.RootElement, "speechCommands", "code", "Comando TTS");
         reader.AddEntries(json.RootElement, "smartScripts", "code", "Roteiro inteligente");
-        reader.AddEntries(json.RootElement, "commercialGroups", "code", "Grupo comercial");
+        reader.ReadCommercialGroups(json.RootElement);
+        reader.DiscoverCommercialAudio(json.RootElement, mapFolder);
         return reader;
     }
 
@@ -49,12 +54,15 @@ public sealed class LegacyCatalogReader
         {
             if (item.ValueKind != JsonValueKind.Object) continue;
             var code = GetText(item, codeName).Trim().ToUpperInvariant();
-            if (code.Length == 0) continue;
+            if (code.Length == 0 && listName != "tracks") continue;
             var title = GetText(item, "title");
             if (title.Length == 0) title = GetText(item, "name");
             if (title.Length == 0) title = code;
             var entry = new CatalogCode(code, title, GetText(item, "kind"),
                 GetText(item, "path"), source);
+            if (listName == "tracks" && codeName == "code" && GetText(item, "id") is { Length: > 0 } id)
+                _tracksById[id] = entry;
+            if (code.Length == 0) continue;
             if (!_codes.TryGetValue(code, out var candidates))
             {
                 candidates = [];
@@ -65,6 +73,72 @@ public sealed class LegacyCatalogReader
                 candidates.Add(entry);
         }
     }
+
+    private void ReadCommercialGroups(JsonElement root)
+    {
+        if (!root.TryGetProperty("commercialGroups", out var groups) ||
+            groups.ValueKind != JsonValueKind.Array) return;
+        foreach (var group in groups.EnumerateArray())
+        {
+            if (group.ValueKind != JsonValueKind.Object) continue;
+            var code = GetText(group, "code").Trim().ToUpperInvariant();
+            if (!Regex.IsMatch(code, @"^C\d{3}$")) continue;
+            var items = new List<CommercialGroupItem>();
+            if (group.TryGetProperty("items", out var entries) && entries.ValueKind == JsonValueKind.Array)
+                foreach (var item in entries.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object) continue;
+                    items.Add(new CommercialGroupItem(GetText(item, "trackId"),
+                        GetText(item, "readingCode"), GetBoolean(item, "enabled"),
+                        GetText(item, "from"), GetText(item, "until")));
+                }
+            _commercialGroups[code] = new CommercialGroup(code, GetText(group, "name"),
+                GetBoolean(group, "enabled"), GetText(group, "from"),
+                GetText(group, "until"), items);
+        }
+    }
+
+    private void DiscoverCommercialAudio(JsonElement root, string mapFolder)
+    {
+        var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(mapFolder) && Directory.Exists(mapFolder))
+            roots.Add(Path.GetDirectoryName(Path.GetFullPath(mapFolder)) ?? mapFolder);
+        if (root.TryGetProperty("settings", out var settings) &&
+            settings.ValueKind == JsonValueKind.Object)
+        {
+            var mediaRoot = GetText(settings, "mediaRoot");
+            if (Directory.Exists(mediaRoot)) roots.Add(mediaRoot);
+        }
+        var codePattern = new Regex(@"^(C\d{3})(?:[_\s.\-]|$)", RegexOptions.IgnoreCase);
+        foreach (var rootDir in roots)
+        foreach (var folderName in new[] { "COMERCIAIS", "SPOTS", "JINGLES" })
+        {
+            var folder = Path.Combine(rootDir, folderName);
+            if (!Directory.Exists(folder)) continue;
+            try
+            {
+                foreach (var path in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+                             .Take(10000))
+                {
+                    if (Path.GetExtension(path) is not (".mp3" or ".wav" or ".MP3" or ".WAV"))
+                        continue;
+                    var match = codePattern.Match(Path.GetFileName(path));
+                    if (!match.Success) continue;
+                    var code = match.Groups[1].Value.ToUpperInvariant();
+                    if (!_codes.TryGetValue(code, out var candidates))
+                        _codes[code] = candidates = [];
+                    if (!candidates.Any(x => x.Path.Equals(path, StringComparison.OrdinalIgnoreCase)))
+                        candidates.Add(new CatalogCode(code, Path.GetFileNameWithoutExtension(path),
+                            "commercial", path, "Arquivo comercial"));
+                }
+            }
+            catch (IOException) { /* An inaccessible folder must not stop the studio. */ }
+            catch (UnauthorizedAccessException) { /* Preserve existing permissions. */ }
+        }
+    }
+
+    private static bool GetBoolean(JsonElement item, string key) =>
+        item.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.True;
 
     private static string GetText(JsonElement item, string key) =>
         item.TryGetProperty(key, out var element) && element.ValueKind == JsonValueKind.String
@@ -80,7 +154,12 @@ public sealed class LegacyCatalogReader
         var found = 0;
         foreach (var code in tokens)
         {
-            if (_codes.TryGetValue(code, out var candidates))
+            if (_commercialGroups.TryGetValue(code, out var group))
+            {
+                found++;
+                lines.Add($"{code}: grupo comercial {group.Name} ({group.Items.Count} versão(ões); validade por data)");
+            }
+            else if (_codes.TryGetValue(code, out var candidates))
             {
                 found++;
                 if (candidates.Count > 1) alternatives++;
@@ -150,6 +229,28 @@ public sealed class LegacyCatalogReader
                 problems.Add($"{code}: comando dinâmico ainda não preparado para reprodução.");
                 continue;
             }
+            if (block.Source == "MAPA" && _commercialGroups.TryGetValue(code, out var group))
+            {
+                var eligible = CommercialGroupSelector.Eligible(group, block.ScheduledAt)
+                    .Where(x => !string.IsNullOrWhiteSpace(x.TrackId) &&
+                                _tracksById.TryGetValue(x.TrackId, out var registered) &&
+                                registered.Kind.Equals("commercial", StringComparison.OrdinalIgnoreCase) &&
+                                Path.IsPathFullyQualified(registered.Path) &&
+                                new[] { ".mp3", ".wav" }.Contains(Path.GetExtension(registered.Path),
+                                    StringComparer.OrdinalIgnoreCase) &&
+                                File.Exists(registered.Path))
+                    .Select(x => _tracksById[x.TrackId]).ToArray();
+                if (eligible.Length == 0)
+                {
+                    problems.Add($"{code}: grupo sem comerciais MP3/WAV ativos e disponíveis nesta data.");
+                    continue;
+                }
+                var choice = eligible[CommercialGroupSelector.RotationIndex(code, block.ScheduledAt,
+                    eligible.Length)];
+                entries.Add(new QueueEntry { Code = code, Title = choice.Title,
+                    Kind = "commercial", Path = choice.Path, BlockKey = key, BlockLabel = label });
+                continue;
+            }
             if (!_codes.TryGetValue(code, out var candidates) || candidates.Count == 0)
             {
                 problems.Add($"{code}: código não encontrado.");
@@ -157,13 +258,20 @@ public sealed class LegacyCatalogReader
             }
             var distinctPaths = candidates.Select(x => x.Path)
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            if (distinctPaths.Length != 1)
+            if (distinctPaths.Length != 1 && !(block.Source == "MAPA" &&
+                Regex.IsMatch(code, @"^C\d{3}$") &&
+                candidates.All(x => x.Kind.Equals("commercial", StringComparison.OrdinalIgnoreCase))))
             {
                 problems.Add($"{code}: {candidates.Count} versões. Escolha e rodízio ainda não configurados.");
                 continue;
             }
-            var chosen = candidates[0];
-            if (chosen.Source is not ("Áudio" or "Código anterior") ||
+            var candidatesForRotation = candidates.Where(x =>
+                x.Kind.Equals("commercial", StringComparison.OrdinalIgnoreCase) &&
+                Path.IsPathFullyQualified(x.Path) && File.Exists(x.Path)).ToArray();
+            var chosen = block.Source == "MAPA" && candidatesForRotation.Length > 1
+                ? candidatesForRotation[CommercialGroupSelector.RotationIndex(code,
+                    block.ScheduledAt, candidatesForRotation.Length)] : candidates[0];
+            if (chosen.Source is not ("Áudio" or "Código anterior" or "Arquivo comercial") ||
                 !Path.IsPathFullyQualified(chosen.Path) ||
                 !File.Exists(chosen.Path) ||
                 !new[] { ".mp3", ".wav" }.Contains(Path.GetExtension(chosen.Path), StringComparer.OrdinalIgnoreCase))

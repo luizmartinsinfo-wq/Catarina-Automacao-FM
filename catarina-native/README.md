@@ -11,11 +11,14 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - Reprodução sequencial por WASAPI, Play, Pausa, Próximo e Stop.
 - Loop individual para itens da grade, com indicação visual e avanço manual por Próximo.
 - Crossfade experimental de 0 a 6 segundos com dois decks WASAPI e volumes independentes por deck.
+- Vinhetas identificadas pelo tipo ou pasta têm transição seca de 0,4 s, sem alterar o ganho da própria vinheta. O crossfade regular permanece para músicas.
 - Análise de silêncio opcional e em segundo plano (inícios/finais de MP3/WAV), sem alterar originais.
 - Prévia da GRADE TXT das próximas 24 horas, somente leitura, respeitando arquivo por data ou dia da semana.
 - Consulta combinada GRADE/MAPA 24 horas e resolução de códigos pelo cadastro.json original, sem reproduzir automaticamente.
+- Editor de rascunho dos códigos de cada bloco, com exportação TXT independente por data e GRADE/MAPA, sem alterar a programação no AR.
+- Resolução de `Cxxx` no MAPA: lê os grupos comerciais do cadastro com validade por campanha e versão, seleciona MP3/WAV de forma estável por horário e localiza arquivos `C000_...mp3` nas pastas COMERCIAIS, SPOTS e JINGLES associadas ao MAPA ou à raiz de mídia cadastrada. Leitura estritamente passiva.
 - Preparação manual de blocos TXT com códigos de arquivo únicos, somente após confirmação; bloqueia comandos dinâmicos,
-  múltiplas versões, arquivos ausentes e horários rígidos até que o agendador/rodízio estejam prontos.
+  versões não comerciais ambíguas, arquivos ausentes e horários rígidos não autorizados.
 - Pré-escuta separada, com dispositivo e volume próprios.
 - Saída auxiliar para disparo independente do arquivo selecionado no acervo.
 - Salvamento **somente** em `%LOCALAPPDATA%\CatarinaNative\prototipo.json`.
@@ -97,6 +100,6 @@ não substitui ou instala automaticamente nenhum programa.
 - O alimentador TXT é opcional e acrescenta somente blocos com todos os arquivos resolvidos; limita a preparação a 12 itens na fila e 2 blocos por leitura.
 - O relógio de horários rígidos (`!HH:MM`) possui um segundo controle opcional, desligado inicialmente, com verificação por segundo e atualização da lista TXT a cada 20 segundos.
 - Horários rígidos executam somente blocos integralmente resolvidos, em até 8 segundos do horário indicado; atrasos maiores são sinalizados e não disparados. A entrada força uma transição direta no protótipo.
-- Fila com áudio manual (inclusive o atual) impede o corte automático. Códigos dinâmicos ou comerciais ambíguos permanecem bloqueados.
+- Fila com áudio manual (inclusive o atual) impede o corte automático. Códigos dinâmicos não resolvidos permanecem bloqueados; grupos comerciais válidos podem selecionar um áudio por data/horário.
 - Os blocos preparados/executados são registrados exclusivamente no estado do protótipo em `%LOCALAPPDATA%\CatarinaNative`. Nada é gravado no TXT/MAPA/cadastro original.
 - **Não usar no ar.** Ainda faltam validação de relógio sob carga, testes prolongados de 24 horas e recuperação após falhas de energia.
