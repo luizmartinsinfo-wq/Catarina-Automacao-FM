@@ -1456,10 +1456,22 @@ public partial class MainWindow : Window
             }
             UpdateTimelineExecutionState();
             var pending = result.Rows.Count(row => row.Status is "PENDENTE" or "DINÂMICO" or "SEM CADASTRO");
-            var sources = $"GRADE {(Directory.Exists(gradeFolder) ? "OK" : "AUSENTE")} · " +
-                $"MAPA {(Directory.Exists(mapFolder) ? "OK" : "AUSENTE")} · " +
+            // A connected folder without a matching day plan is not an OK
+            // source. Warn visibly rather than suggesting that music is ready
+            // when only MAPA files were found for the 24-hour window.
+            var gradeCount = result.Blocks.Count(block => block.Source == "GRADE");
+            var mapCount = result.Blocks.Length - gradeCount;
+            var gradeState = !Directory.Exists(gradeFolder) ? "AUSENTE" :
+                gradeCount == 0 ? "SEM BLOCOS" : $"{gradeCount} BLOCOS";
+            var mapState = !Directory.Exists(mapFolder) ? "AUSENTE" :
+                mapCount == 0 ? "SEM BLOCOS" : $"{mapCount} BLOCOS";
+            var incomplete = (Directory.Exists(gradeFolder) && gradeCount == 0) ||
+                (Directory.Exists(mapFolder) && mapCount == 0);
+            var sources = $"GRADE {gradeState} · " +
+                $"MAPA {mapState} · " +
                 $"CADASTRO {(File.Exists(catalogFile) ? "OK" : "AUSENTE")}";
-            MainTimelineStatus.Text = $"24 horas · {result.Blocks.Length} blocos · {result.Rows.Count} áudios/referências · " +
+            MainTimelineStatus.Text = (incomplete ? "⚠ PASTA CONECTADA SEM PROGRAMAÇÃO DO DIA · " : "") +
+                $"24 horas · {result.Blocks.Length} blocos · {result.Rows.Count} áudios/referências · " +
                 $"{pending} pendente(s) · {result.CatalogCount} códigos no cadastro · {sources} · atualização {result.UpdatedAt:HH:mm}. " +
                 "A programação consulta os TXT; indicadores do AR acompanham a fila real sem iniciar áudio.";
         }

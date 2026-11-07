@@ -109,7 +109,11 @@ public static class ReadOnlyTxtPlanReader
         var weekly = files.FirstOrDefault(p => NormalizeDayName(Path.GetFileNameWithoutExtension(p))
             .Equals(Weekdays[(int)day.DayOfWeek], StringComparison.Ordinal));
         if (weekly is not null) return weekly;
-        if (sourceName == "MAPA")
+        // The station can keep a whole week in a single GRADE.txt or
+        // MAPA.txt with [DOMINGO]...[SABADO] sections. Dated and weekday
+        // files always take precedence, so an explicit daily change wins.
+        if (sourceName.Equals("MAPA", StringComparison.OrdinalIgnoreCase) ||
+            sourceName.Equals("GRADE", StringComparison.OrdinalIgnoreCase))
         {
             if ((int)day.DayOfWeek >= 1 && (int)day.DayOfWeek <= 5)
             {
@@ -118,7 +122,7 @@ public static class ReadOnlyTxtPlanReader
                 if (businessWeek is not null) return businessWeek;
             }
             return files.FirstOrDefault(p => Path.GetFileName(p)
-                .Equals("MAPA.txt", StringComparison.OrdinalIgnoreCase));
+                .Equals(sourceName + ".txt", StringComparison.OrdinalIgnoreCase));
         }
         return null;
     }

@@ -527,6 +527,52 @@ try
         "GRADE reconhece nome e secao com acento e sufixo -FEIRA");
     Check(ReadOnlyTxtPlanReader.Read24Hours(mapDir, tuesday, "MAPA").Single().Start == "08:15",
         "MAPA reconhece modelo SEMANA.txt de segunda a sexta");
+    // Full station window: the files may be named GRADE.txt / MAPA.txt
+    // instead of one TXT per weekday, and both must survive midnight.
+    var genericGradeDir = Path.Combine(testRoot, "GRADE_GERAL");
+    var genericMapDir = Path.Combine(testRoot, "MAPA_GERAL");
+    Directory.CreateDirectory(genericGradeDir);
+    Directory.CreateDirectory(genericMapDir);
+    File.WriteAllText(Path.Combine(genericGradeDir, "GRADE.txt"),
+        "[SABADO]\n23:55 M001\n[DOMINGO]\n00:00 M002\n00:20 M003\n");
+    File.WriteAllText(Path.Combine(genericMapDir, "MAPA.txt"),
+        "[SABADO]\n23:57 C010\n[DOMINGO]\n!00:00 C000\n00:15 C011\n");
+    var bridgeStart = new DateTime(2026, 11, 7, 23, 50, 0);
+    var generalGrade = ReadOnlyTxtPlanReader.Read24Hours(genericGradeDir, bridgeStart, "GRADE");
+    var generalMap = ReadOnlyTxtPlanReader.Read24Hours(genericMapDir, bridgeStart, "MAPA");
+    var combinedStationPlan = generalGrade.Concat(generalMap)
+        .OrderBy(block => block.ScheduledAt)
+        .ThenBy(block => block.Source == "MAPA" ? 0 : 1).ToArray();
+    Check(generalGrade.Count == 3 && generalMap.Count == 3 &&
+        combinedStationPlan.Length == 6 &&
+        combinedStationPlan[0].Codes == "M001" &&
+        combinedStationPlan[1].Codes == "C010" &&
+        combinedStationPlan[2].Codes == "C000" && combinedStationPlan[2].HardStart &&
+        combinedStationPlan[3].Codes == "M002" &&
+        combinedStationPlan[4].Codes == "C011" &&
+        combinedStationPlan[5].Codes == "M003" &&
+        combinedStationPlan[2].ScheduledAt.Date == bridgeStart.Date.AddDays(1),
+        "GRADE.txt e MAPA.txt mantem musicas, comerciais e corte rigido ao virar meia-noite");
+    var bridgeHours = HourTimelineProjection.Create(bridgeStart, combinedStationPlan,
+        PlannedAudioProjection.Create(combinedStationPlan));
+    Check(bridgeHours.Count == 24 &&
+        bridgeHours[0].Start == new DateTime(2026, 11, 7, 23, 0, 0) &&
+        bridgeHours[0].GradeBlocks == 1 && bridgeHours[0].MapBlocks == 1 &&
+        bridgeHours[1].Start == new DateTime(2026, 11, 8, 0, 0, 0) &&
+        bridgeHours[1].GradeBlocks == 2 && bridgeHours[1].MapBlocks == 2 &&
+        bridgeHours[2].Status == "SEM PROGRAMAÇÃO",
+        "painel de 24 horas preserva origem, ordem e horas vazias apos meia-noite");
+    File.WriteAllText(Path.Combine(genericGradeDir, "08-11-2026.txt"), "01:00 M004\n");
+    var specialSunday = ReadOnlyTxtPlanReader.Read24Hours(genericGradeDir, bridgeStart);
+    Check(specialSunday.Count == 2 && specialSunday[0].Codes == "M001" &&
+        specialSunday[1].Codes == "M004" && specialSunday[1].Start == "01:00",
+        "data especifica substitui apenas o domingo, mantendo o sabado de GRADE.txt");
+    var genericWeekDir = Path.Combine(testRoot, "GRADE_SEMANA");
+    Directory.CreateDirectory(genericWeekDir);
+    File.WriteAllText(Path.Combine(genericWeekDir, "SEMANA.txt"),
+        "[TERÇA-FEIRA]\n08:30 M022\n");
+    Check(ReadOnlyTxtPlanReader.Read24Hours(genericWeekDir, tuesday).Single().Codes == "M022",
+        "GRADE encontra SEMANA.txt para o dia util quando nao existe arquivo especifico");
     var gradeAnsiDir = Path.Combine(testRoot, "GRADE_ANSI");
     Directory.CreateDirectory(gradeAnsiDir);
     File.WriteAllBytes(Path.Combine(gradeAnsiDir, "TERÇA-FEIRA.txt"),

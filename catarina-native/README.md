@@ -145,6 +145,15 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - A alteração não mexe na transição seca das vinhetas nem nos dispositivos AR, botões e pré-escuta. O executável foi compilado em CI; testar antes de colocar no AR ao vivo.
 - Pacote Windows x64: `Catarina_Nativo_Estudio_24H_16_Windows_x64`.
 
+## Leitura real de GRADE/MAPA e virada do dia — pacote 17
+
+- A programação musical agora aceita também **GRADE.txt** como arquivo geral, com seções `[DOMINGO]`, `[SEGUNDA]` etc., além dos nomes individuais `DOMINGO.txt` e datas `dd-MM-aaaa.txt`. **SEMANA.txt** pode servir de base para dias úteis, inclusive para a GRADE.
+- A prioridade continua segura: primeiro arquivo de **data específica**, depois **dia da semana**, depois `SEMANA.txt` (dia útil), finalmente `GRADE.txt`/`MAPA.txt` como fallback.
+- A visão de 24 horas alerta **PASTA CONECTADA SEM PROGRAMAÇÃO DO DIA**, distinguindo uma pasta existente de um TXT efetivamente encontrado com blocos para a janela. Mostra o número de blocos lidos de cada fonte.
+- Testes automatizados usam GRADE.txt e MAPA.txt reais em pastas temporárias: sábado 23:55, comercial sábado 23:57, comercial rígido e música domingo 00:00, e os blocos seguintes. Verificam ordem no mesmo minuto, 24 faixas horárias, prioridade da data especial e horários sem programação.
+- Não foi criada reprodução fictícia para os códigos ausentes: a resolução ainda exige um MP3/WAV cadastrado e existente. Nem o TXT original nem o AR são alterados pela leitura.
+- Pacote Windows x64: `Catarina_Nativo_Estudio_24H_17_Windows_x64`.
+
 ## O que esta base já implementa no código
 
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.
