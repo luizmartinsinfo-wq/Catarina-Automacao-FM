@@ -43,6 +43,8 @@ public partial class MainWindow : Window
     private readonly HashSet<string> _preparedKeys = new(StringComparer.OrdinalIgnoreCase);
     private bool _autoScanBusy;
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _studio24Timer = new() { Interval = TimeSpan.FromMinutes(3) };
+    private bool _studio24Busy;
     private readonly List<PlannedTxtBlock> _clockBlocks = [];
     private bool _clockRefreshing;
     private bool _autoContinueArmed;
@@ -84,6 +86,7 @@ public partial class MainWindow : Window
         _autoTxtTimer.Tick += async (_, _) => { await ScanTxtAsync(); TryContinueAir(); };
         _clockTimer.Tick += async (_, _) => await ClockTickAsync();
         _checkpointTimer.Tick += (_, _) => SaveSession(silent: true);
+        _studio24Timer.Tick += async (_, _) => await RefreshStudio24Async();
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -155,6 +158,7 @@ public partial class MainWindow : Window
             _autoTxtTimer.Start();
             _clockTimer.Start();
             _checkpointTimer.Start();
+            _studio24Timer.Start();
             AutoTxtStatus.Text = AutoTxtCheckbox.IsChecked == true
                 ? "Ativado · monitorando blocos de testes." : "Desligado · não inicia o PLAY.";
             HardScheduleStatus.Text = HardScheduleCheckbox.IsChecked == true
@@ -171,6 +175,7 @@ public partial class MainWindow : Window
                     : "Estúdio nativo pronto para testes locais. Nenhuma configuração da R4P47 foi alterada.",
                 PrototypeStateStore.LastLoadUsedBackup || PrototypeStateStore.LastLoadUnrecoverable ||
                 recoveredQueue.Discarded > 0);
+            await RefreshStudio24Async();
             if (AutoTxtCheckbox.IsChecked == true) await ScanTxtAsync();
         }
         catch (Exception ex)
@@ -300,6 +305,7 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog(this) != true) return;
         _txtGradeFolder = dialog.FolderName;
         TxtGradeFolderText.Text = _txtGradeFolder;
+        _ = RefreshStudio24Async();
         SetStatus("Pasta GRADE TXT selecionada para consulta. Nenhum arquivo foi alterado.");
     }
 
@@ -315,6 +321,7 @@ public partial class MainWindow : Window
         _txtMapFolder = dialog.FolderName;
         _catalogCache.Invalidate();
         TxtMapFolderText.Text = _txtMapFolder;
+        _ = RefreshStudio24Async();
         SetStatus("Pasta MAPA TXT selecionada para consulta, sem editar comerciais.");
     }
 
@@ -376,7 +383,76 @@ public partial class MainWindow : Window
         _catalogFile = dialog.FileName;
         _catalogCache.Invalidate();
         CatalogFileText.Text = _catalogFile;
+        _ = RefreshStudio24Async();
         SetStatus("Cadastro selecionado em modo de consulta. Não será alterado.");
+    }
+
+    // Main Studio preview is read-only and independent of the on-air queue.
+    // Refreshing it cannot launch PLAY or generate an AI voice.
+    private async Task RefreshStudio24Async()
+    {
+        if (_loading || _studio24Busy) return;
+        if (!Directory.Exists(_txtGradeFolder) && !Directory.Exists(_txtMapFolder))
+        {
+            StudioTimelineGrid.ItemsSource = null;
+            Studio24Summary.Text = "Vincule GRADE e MAPA para carregar as próximas 24 horas.";
+            Studio24Sources.Text = "Nenhuma programação TXT localizada.";
+            return;
+        }
+        _studio24Busy = true;
+        try
+        {
+            var grade = _txtGradeFolder;
+            var mapa = _txtMapFolder;
+            var catalogFile = _catalogFile;
+            var library = _libraryFolder;
+            var clock = _hourBankFolder;
+            var from = DateTime.Now;
+            Studio24Summary.Text = "Carregando programação das próximas 24 horas…";
+            var preview = await Task.Run(() =>
+            {
+                var catalog = File.Exists(catalogFile)
+                    ? _catalogCache.Get(catalogFile, mapa, library) : null;
+                return Studio24HourSchedule.Build(grade, mapa, catalog, from, clock);
+            });
+
+            var selected = StudioTimelineGrid.SelectedItem as PlannedAudioRow;
+            StudioTimelineGrid.ItemsSource = preview.Audio;
+            if (selected is not null)
+                StudioTimelineGrid.SelectedItem = preview.Audio.FirstOrDefault(row =>
+                    row.ScheduledAt == selected.ScheduledAt &&
+                    row.Origin == selected.Origin && row.Position == selected.Position);
+            Studio24Summary.Text = preview.Summary;
+            Studio24Sources.Text = $"GRADE: {(Directory.Exists(grade) ? grade : "não vinculada")}  ·  " +
+                $"MAPA: {(Directory.Exists(mapa) ? mapa : "não vinculado")}  ·  " +
+                (preview.CatalogCodes > 0
+                    ? $"{preview.CatalogCodes} códigos no catálogo"
+                    : "cadastro não vinculado ou vazio");
+        }
+        catch (Exception ex)
+        {
+            Studio24Summary.Text = "Não foi possível atualizar 24 horas: " + ex.Message;
+            Studio24Sources.Text = "Corrija a origem TXT indicada e atualize novamente.";
+            StudioEventLog.Write("ESTUDIO_24H_PENDENTE", ex.Message);
+        }
+        finally { _studio24Busy = false; }
+    }
+
+    private async void ReloadStudio24Button_Click(object sender, RoutedEventArgs e)
+    {
+        _catalogCache.Invalidate();
+        await RefreshStudio24Async();
+    }
+
+    private void PrepareStudio24BlockButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (StudioTimelineGrid.SelectedItem is not PlannedAudioRow selected)
+        {
+            MessageBox.Show(this, "Selecione primeiro um áudio do bloco GRADE/MAPA.",
+                "Catarina Nativo", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        PreparePlannedTestBlock(selected.Block);
     }
 
     private async void PreviewTxtButton_Click(object sender, RoutedEventArgs e)
