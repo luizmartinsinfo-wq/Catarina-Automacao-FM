@@ -8,6 +8,34 @@ import (
 	"strings"
 )
 
+// officialVoiceBackground resolves and decodes the bed outside the WASAPI
+// callback. A missing bed must never prevent a spoken announcement from airing.
+func (a *App) officialVoiceBackground(t Track) (*mediaTrack, float64) {
+	if t.Kind != "voice" && t.Kind != "news" || t.BedID == "none" { return nil, 0 }
+	a.store.mu.Lock()
+	st := &a.store.state
+	s := st.Settings
+	if t.Kind == "news" && !s.VoiceBedNews { a.store.mu.Unlock(); return nil, 0 }
+	if !s.VoiceBedEnabled && t.BedID == "" { a.store.mu.Unlock(); return nil, 0 }
+	bedID := t.BedID
+	if bedID == "" { bedID = s.VoiceBedID }
+	var bed Track
+	for _, candidate := range st.Tracks {
+		if candidate.Kind == "bed" && (bedID != "" && candidate.ID == bedID || bedID == "" && candidate.Artist == "TRILHAS_LOCUCAO") {
+			bed = candidate; break
+		}
+	}
+	level := s.Bed
+	a.store.mu.Unlock()
+	if bed.ID == "" || bed.Path == "" { return nil, 0 }
+	decoded, err := officialPCMCache.load(bed.Path)
+	if err != nil { return nil, 0 }
+	clipped, err := nativeProgramClip(bed, decoded)
+	if err != nil { return nil, 0 }
+	if level < 0 { level = 0 }; if level > 1 { level = 1 }
+	return clipped, level
+}
+
 // Main real-queue WASAPI output. Unlike the historical isolated rehearsal,
 // this channel consumes atomic /api/take entries and drives the station's
 // selected physical endpoint. The browser transport remains an operator-
@@ -299,6 +327,7 @@ func (a *App) nativeProgramHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		decoded.token = item.entry.ID
+		decoded.voiceBed, decoded.voiceBedGain = a.officialVoiceBackground(item.track)
 		if action == "queue" || action == "enqueue" {
 			if current == nil {
 				fail(w, errors.New("inicie primeiro a saída WASAPI oficial"), 409)
