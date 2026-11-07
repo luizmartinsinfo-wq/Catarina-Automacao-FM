@@ -230,6 +230,12 @@ try
     Check(TtsPreparedAudioIndex.Find(indexKey, false, indexRoot) is null,
         "indice nunca aponta para cache danificado");
     PrototypeStateStore.SaveTo(new PrototypeState { LibraryFolder = "primeira" }, statePath);
+    var disabledStatePath = Path.Combine(testRoot, "disabled.json");
+    PrototypeStateStore.SaveTo(new PrototypeState { LibraryFolder = "com-item-desativado",
+        Queue = [new QueueEntry { Title = "Comercial em pausa", Enabled = false, BlockKey =
+            "MAPA|2026-11-08T10:00|domingo.txt" }] }, disabledStatePath);
+    Check(PrototypeStateStore.LoadFrom(disabledStatePath).Queue.Single().Enabled == false,
+        "item desativado permanece na mesma fila apos salvar e reabrir");
     PrototypeStateStore.SaveTo(new PrototypeState { LibraryFolder = "segunda" }, statePath);
     Check(PrototypeStateStore.LoadFrom(statePath).LibraryFolder == "segunda", "estado principal salvo");
     File.WriteAllText(statePath, "{ json incompleto");

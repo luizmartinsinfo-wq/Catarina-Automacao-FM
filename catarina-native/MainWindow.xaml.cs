@@ -569,6 +569,15 @@ public partial class MainWindow : Window
         SetStatus("Repetição do áudio atualizada. O botão Próximo sempre avança a grade.");
     }
 
+    private void ToggleEnabledButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (QueueGrid.SelectedItem is not QueueEntry entry) return;
+        _engine.ToggleEnabled(entry.Id);
+        SetStatus(entry.Enabled
+            ? "Item desativado: permanece na posição, mas será ignorado quando chegar sua vez."
+            : "Item reativado: permanece na mesma posição da fila.");
+    }
+
     private void PlayButton_Click(object sender, RoutedEventArgs e)
     {
         Execute(_engine.Play);
@@ -579,6 +588,11 @@ public partial class MainWindow : Window
     private void NextButton_Click(object sender, RoutedEventArgs e) => Execute(_engine.Next);
     private void StopButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_engine.IsPlaying && MessageBox.Show(this,
+                "Parar imediatamente a reprodução da saída AR? Esta ação interrompe o áudio atual.",
+                "Confirmar STOP geral", MessageBoxButton.YesNo,
+                MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
         _autoContinueArmed = false;
         Execute(_engine.Stop);
         StudioEventLog.Write("OPERADOR_STOP");

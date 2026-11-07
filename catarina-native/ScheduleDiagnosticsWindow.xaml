@@ -10,8 +10,21 @@
       <TextBlock TextWrapping="Wrap" Foreground="#B7C7D5">Analisa horários, códigos, arquivos e comandos TTS sem tocar áudio nem executar chamadas às APIs.</TextBlock>
       <WrapPanel Margin="0,8">
         <Button Content="↻ Verificar novamente" Click="RefreshButton_Click" Padding="9,6" />
-        <Button Content="Exportar CSV" Click="ExportButton_Click" Padding="9,6" />
+        <Button Content="Exportar CSV completo" Click="ExportButton_Click" Padding="9,6" />
+        <TextBlock Text="ORIGEM" Margin="18,7,4,0" Foreground="#B7C7D5" />
+        <ComboBox x:Name="OriginFilter" Width="105" SelectedIndex="0"
+                  SelectionChanged="FilterChanged" Margin="0,2,12,2">
+          <ComboBoxItem Content="TODOS" />
+          <ComboBoxItem Content="GRADE" />
+          <ComboBoxItem Content="MAPA" />
+        </ComboBox>
+        <CheckBox x:Name="ProblemsOnlyFilter" Content="Somente problemas" Foreground="#FFCA7B"
+                  Margin="6,7,12,0" Click="FilterChanged" />
+        <TextBox x:Name="SearchFilter" Width="225" Margin="3,2" Padding="7,4"
+                 ToolTip="Pesquise horários, códigos, status e detalhes"
+                 TextChanged="SearchFilter_TextChanged" />
       </WrapPanel>
+      <TextBlock x:Name="FilterCountText" Foreground="#B7C7D5" FontSize="11" Margin="0,0,0,5" />
       <TextBlock x:Name="SummaryText" Foreground="#FFCA7B" TextWrapping="Wrap">Aguardando análise…</TextBlock>
     </StackPanel>
     <DataGrid x:Name="DiagnosticsGrid" IsReadOnly="True" AutoGenerateColumns="False"

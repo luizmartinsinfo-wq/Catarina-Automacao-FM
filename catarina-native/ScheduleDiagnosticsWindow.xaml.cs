@@ -17,6 +17,26 @@ public partial class ScheduleDiagnosticsWindow : Window
     private IReadOnlyList<DiagnosticRow> _rows = [];
     private bool _busy;
 
+    private void FilterChanged(object sender, RoutedEventArgs e) => ApplyFilters();
+    private void SearchFilter_TextChanged(object sender,
+        System.Windows.Controls.TextChangedEventArgs e) => ApplyFilters();
+
+    private void ApplyFilters()
+    {
+        if (DiagnosticsGrid is null || OriginFilter is null || ProblemsOnlyFilter is null ||
+            SearchFilter is null) return;
+        var origin = (OriginFilter.SelectedItem as System.Windows.Controls.ComboBoxItem)?.Content?.ToString();
+        var search = SearchFilter.Text?.Trim() ?? "";
+        var filtered = _rows.Where(row =>
+            (string.IsNullOrWhiteSpace(origin) || origin == "TODOS" || row.Source == origin) &&
+            (ProblemsOnlyFilter.IsChecked != true || row.Status != "PRONTO") &&
+            (search.Length == 0 || new[] { row.When, row.Source, row.Status, row.Codes,
+                    row.Details, row.GapOrCut }.Any(value => value.Contains(search,
+                        StringComparison.OrdinalIgnoreCase))))).ToArray();
+        DiagnosticsGrid.ItemsSource = filtered;
+        if (_rows.Count > 0) FilterCountText.Text = $"Exibindo {filtered.Length}/{_rows.Count} blocos.";
+    }
+
     public ScheduleDiagnosticsWindow(string gradeFolder, string mapFolder,
         string catalogFile, string hourBankFolder)
     {
@@ -127,7 +147,7 @@ public partial class ScheduleDiagnosticsWindow : Window
                 return output;
             });
             _rows = result;
-            DiagnosticsGrid.ItemsSource = _rows;
+            ApplyFilters();
             SummaryText.Text = $"{_rows.Count} blocos | {_rows.Count(x => x.Status == "PRONTO")} prontos | " +
                 $"{_rows.Count(x => x.Status == "PENDENTE")} pendentes | " +
                 $"{_rows.Count(x => x.Status == "CONFLITO")} conflitos | " +

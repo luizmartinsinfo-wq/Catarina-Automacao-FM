@@ -8,6 +8,7 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.
 - Biblioteca local de MP3/WAV (pasta selecionada pelo operador).
 - Inserção na grade por dois cliques ou arrastar e soltar; mover e excluir.
+- Ativar/desativar um áudio na fila sem mudar sua posição. O item desativado é ignorado apenas quando chega sua vez e essa escolha é preservada no estado salvo.
 - Reprodução sequencial por WASAPI, Play, Pausa, Próximo e Stop.
 - Loop individual para itens da grade, com indicação visual e avanço manual por Próximo.
 - Crossfade experimental de 0 a 6 segundos com dois decks WASAPI e volumes independentes por deck.
@@ -64,6 +65,7 @@ não substitui ou instala automaticamente nenhum programa.
 - **Continuar se a fila ficar vazia** é um terceiro controle separado, desligado por padrão. Exige confirmação e só arma após o operador apertar PLAY com sucesso. STOP desarma. Retoma apenas quando o alimentador TXT está habilitado e há um bloco TXT preparado na fila.
 - A retomada depende do ciclo de leitura TXT (12 s), portanto **não é gapless**: não use no ar. Um bloco rígido continua sendo tratado pelo relógio separado.
 - **Diagnóstico TXT · 24h** lê GRADE e MAPA sem modificar arquivos, verifica os códigos, comandos TTS já cacheados e conflitos rígidos. Mostra blocos prontos/pendentes/conflitantes e permite exportar CSV.
+- O diagnóstico pode filtrar por GRADE/MAPA, mostrar apenas blocos com problema e pesquisar por horário, código ou mensagem. O CSV continua incluindo todos os blocos.
 - Eventos essenciais de áudio e operação são registrados em `%LOCALAPPDATA%\CatarinaNative\Logs\yyyy-MM-dd.log`. Registro assíncrono; erro ao gravar log não interrompe áudio.
 - Ainda faltam testes de duração real, recuperação do áudio atual após queda de energia e programação contínua sem silêncios.
 
@@ -98,6 +100,7 @@ não substitui ou instala automaticamente nenhum programa.
 - Se faltar o arquivo exato `HHmm`, o comando gera aviso e é ignorado; não reproduz uma hora errada.
 
 - O alimentador TXT é opcional e acrescenta somente blocos com todos os arquivos resolvidos; limita a preparação a 12 itens na fila e 2 blocos por leitura.
+- Antes de solicitar TTS à API, o alimentador valida os códigos estáticos (música, comercial e grupo com validade), confere a capacidade da fila e bloqueia o bloco incompleto sem gastar uma nova geração de voz.
 - O relógio de horários rígidos (`!HH:MM`) possui um segundo controle opcional, desligado inicialmente, com verificação por segundo e atualização da lista TXT a cada 20 segundos.
 - Horários rígidos executam somente blocos integralmente resolvidos, em até 8 segundos do horário indicado; atrasos maiores são sinalizados e não disparados. A entrada força uma transição direta no protótipo.
 - Fila com áudio manual (inclusive o atual) impede o corte automático. Códigos dinâmicos não resolvidos permanecem bloqueados; grupos comerciais válidos podem selecionar um áudio por data/horário.

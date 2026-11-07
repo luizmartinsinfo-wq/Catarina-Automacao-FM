@@ -170,6 +170,7 @@
                   <Button Content="↑" Click="MoveUpButton_Click" />
                   <Button Content="↓" Click="MoveDownButton_Click" />
                   <Button Content="↻ LOOP" Click="ToggleLoopButton_Click" />
+                  <Button Content="Ativar / Desativar" Click="ToggleEnabledButton_Click" />
                   <Button Content="Excluir" Click="RemoveButton_Click" />
                   <Button Content="Salvar" Click="SaveButton_Click" />
                 </StackPanel>
@@ -181,10 +182,20 @@
                         PreviewMouseLeftButtonDown="QueueGrid_PreviewMouseLeftButtonDown"
                         PreviewMouseMove="QueueGrid_PreviewMouseMove"
                         Drop="QueueGrid_Drop" DragOver="QueueGrid_DragOver">
+                <DataGrid.RowStyle>
+                  <Style TargetType="DataGridRow">
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding Enabled}" Value="False">
+                        <Setter Property="Opacity" Value="0.48" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </DataGrid.RowStyle>
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="CÓD." Binding="{Binding Code}" Width="65" />
                   <DataGridTextColumn Header="ÁUDIO" Binding="{Binding Title}" Width="2*" />
                   <DataGridTextColumn Header="TIPO" Binding="{Binding Kind}" Width="90" />
+                  <DataGridTextColumn Header="STATUS" Binding="{Binding EnabledLabel}" Width="105" />
                   <DataGridTextColumn Header="REPETIR" Binding="{Binding LoopLabel}" Width="82" />
                   <DataGridTextColumn Header="BLOCO" Binding="{Binding BlockLabel}" Width="110" />
                   <DataGridTextColumn Header="CAMINHO DO ARQUIVO" Binding="{Binding Path}" Width="*" />

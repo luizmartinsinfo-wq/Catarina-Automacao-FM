@@ -9,6 +9,8 @@ public sealed class QueueEntry
     public string Kind { get; set; } = "Música";
     public string Path { get; set; } = "";
     public bool Loop { get; set; }
+    public bool Enabled { get; set; } = true;
+    public string EnabledLabel => Enabled ? "ATIVO" : "DESATIVADO";
     public string LoopLabel => Loop ? "↻ LOOP" : "";
     public string BlockKey { get; set; } = "";
     public string BlockLabel { get; set; } = "";

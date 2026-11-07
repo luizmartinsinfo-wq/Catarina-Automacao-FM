@@ -300,7 +300,9 @@ public sealed class StudioPlaybackEngine : IDisposable
         lock (_sync)
         {
             ThrowIfDisposed();
-            if ((_playing && !allowWhilePlaying) || _queue.Any(x => x.BlockKey == blockKey)) return false;
+            if ((_playing && !allowWhilePlaying) ||
+                (_playing && _current?.BlockKey == blockKey) ||
+                _queue.Any(x => x.BlockKey == blockKey)) return false;
             _queue.AddRange(entries.Select(Copy));
         }
         QueueChanged?.Invoke();
@@ -367,6 +369,17 @@ public sealed class StudioPlaybackEngine : IDisposable
             var entry = _queue.Find(x => x.Id == id);
             if (entry is null) return;
             entry.Loop = !entry.Loop;
+        }
+        QueueChanged?.Invoke();
+    }
+
+    public void ToggleEnabled(string id)
+    {
+        lock (_sync)
+        {
+            var entry = _queue.Find(x => x.Id == id);
+            if (entry is null) return;
+            entry.Enabled = !entry.Enabled;
         }
         QueueChanged?.Invoke();
     }
@@ -525,11 +538,11 @@ public sealed class StudioPlaybackEngine : IDisposable
                 }
             }
             else if (_current is { Loop: false } &&
-                     _queue.Count > 0 && _currentDeck.IsActive &&
+                     _queue.Any(x => x.Enabled) && _currentDeck.IsActive &&
                      _currentDeck.RemainingSeconds <= VinhetaTransitionPolicy.TriggerSeconds(
-                         VinhetaTransitionPolicy.Style(_current, _queue[0]), _crossfadeSeconds) &&
+                         VinhetaTransitionPolicy.Style(_current, _queue.First(x => x.Enabled)), _crossfadeSeconds) &&
                      VinhetaTransitionPolicy.TriggerSeconds(
-                         VinhetaTransitionPolicy.Style(_current, _queue[0]), _crossfadeSeconds) > 0)
+                         VinhetaTransitionPolicy.Style(_current, _queue.First(x => x.Enabled)), _crossfadeSeconds) > 0)
             {
                 var idle = ReferenceEquals(_currentDeck, _airA) ? _airB : _airA;
                 while (_queue.Count > 0)
@@ -537,6 +550,7 @@ public sealed class StudioPlaybackEngine : IDisposable
                     var candidate = _queue[0];
                     _queue.RemoveAt(0);
                     queueChanged = true;
+                    if (!candidate.Enabled) continue;
                     try
                     {
                         var style = VinhetaTransitionPolicy.Style(_current, candidate);
@@ -615,6 +629,7 @@ public sealed class StudioPlaybackEngine : IDisposable
                 var next = _queue[0];
                 _queue.RemoveAt(0);
                 queueChanged = true;
+                if (!next.Enabled) continue;
                 _current = next;
                 try
                 {
@@ -650,7 +665,7 @@ public sealed class StudioPlaybackEngine : IDisposable
     private static QueueEntry Copy(QueueEntry item) => new()
     {
         Id = item.Id, Code = item.Code, Title = item.Title,
-        Kind = item.Kind, Path = item.Path, Loop = item.Loop,
+        Kind = item.Kind, Path = item.Path, Loop = item.Loop, Enabled = item.Enabled,
         BlockKey = item.BlockKey, BlockLabel = item.BlockLabel,
         ClockFolder = item.ClockFolder
     };
