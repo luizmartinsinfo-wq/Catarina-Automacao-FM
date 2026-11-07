@@ -2,8 +2,8 @@ namespace Catarina.Native.Services;
 
 public static class TransitionFadePolicy
 {
-    // Short IDs/vinhetas must become audible before they finish. A full
-    // two-second fade would otherwise leave most of a one-second clip muted.
+    // The musical crossfade must not swallow short audio clips.
+    // Vinhetas have their own dry transition policy with constant gain.
     public static double Duration(double requestedSeconds, double incomingRemainingSeconds)
     {
         if (!double.IsFinite(requestedSeconds) || !double.IsFinite(incomingRemainingSeconds))

@@ -57,6 +57,29 @@ Check(TransitionFadePolicy.Duration(2, 4) == 2, "crossfade normal de dois segund
 Check(TransitionFadePolicy.Duration(2, 1) == 0.5, "vinheta curta utiliza fade reduzido");
 Check(TransitionFadePolicy.Duration(2, 0.1) == 0.05, "vinheta muito curta audivel");
 Check(TransitionFadePolicy.Duration(0, 3) == 0, "fade desativado");
+var vinheta = new QueueEntry { Title = "Identidade da emissora", Kind = "vinheta",
+    Path = @"C:\Catarina\Vinhetas\CATARINA_FM.mp3" };
+var vignetteByFolder = new QueueEntry { Title = "Estação", Kind = "Música",
+    Path = @"C:\Catarina\Vinhetas Cantadas\ABERTURA.mp3" };
+var standardMusic = new QueueEntry { Title = "Canção", Kind = "Música",
+    Path = @"C:\Catarina\Musicas\ARTISTA - MUSICA.mp3" };
+Check(VinhetaTransitionPolicy.IsVinheta(vinheta) &&
+    VinhetaTransitionPolicy.IsVinheta(vignetteByFolder) &&
+    !VinhetaTransitionPolicy.IsVinheta(standardMusic), "vinheta identificada por cadastro e pasta");
+Check(VinhetaTransitionPolicy.Style(standardMusic, vinheta) == TransitionStyle.VinhetaEntering &&
+    VinhetaTransitionPolicy.Style(vinheta, standardMusic) == TransitionStyle.VinhetaLeaving,
+    "transicoes com vinhetas classificadas nos dois sentidos");
+var entering = VinhetaTransitionPolicy.Gains(TransitionStyle.VinhetaEntering, 0.5f);
+var leaving = VinhetaTransitionPolicy.Gains(TransitionStyle.VinhetaLeaving, 0.5f);
+var normal = VinhetaTransitionPolicy.Gains(TransitionStyle.Crossfade, 0.5f);
+Check(entering.Incoming == 1 && entering.Outgoing == 0.5f &&
+    leaving.Outgoing == 1 && leaving.Incoming == 0.5f,
+    "vinheta mantem volume integral na entrada e na saida");
+Check(normal.Incoming == 0.5f && normal.Outgoing == 0.5f,
+    "crossfade musical permanece igual");
+Check(VinhetaTransitionPolicy.TriggerSeconds(TransitionStyle.VinhetaEntering, 2) == 0.4 &&
+    VinhetaTransitionPolicy.TriggerSeconds(TransitionStyle.Crossfade, 2) == 2,
+    "transicao seca curta nao altera dois segundos musicais");
 Check(TtsRetryPolicy.IsTransient(HttpStatusCode.TooManyRequests) &&
     TtsRetryPolicy.IsTransient(HttpStatusCode.ServiceUnavailable), "TTS falha temporaria aceita 1 retry");
 Check(!TtsRetryPolicy.IsTransient(HttpStatusCode.Unauthorized) &&

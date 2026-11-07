@@ -208,6 +208,7 @@ public sealed class StudioPlaybackEngine : IDisposable
     private double _fadeElapsed;
     private double _fadeDuration = 2;
     private double _crossfadeSeconds = 2;
+    private TransitionStyle _transitionStyle = TransitionStyle.Crossfade;
     private bool _playing;
     private bool _paused;
     private bool _disposed;
@@ -509,19 +510,26 @@ public sealed class StudioPlaybackEngine : IDisposable
                 _fadeElapsed += System.Diagnostics.Stopwatch.GetElapsedTime(_lastFadeTick, now).TotalSeconds;
                 _lastFadeTick = now;
                 var fraction = (float)Math.Clamp(_fadeElapsed / _fadeDuration, 0, 1);
-                // Curva linear: mantém os dois players independentes.
-                _currentDeck.Envelope = fraction;
-                _outgoingDeck?.Envelope = 1 - fraction;
+                // Vinheta never fades: only the other audio may be ramped.
+                var gains = VinhetaTransitionPolicy.Gains(_transitionStyle, fraction);
+                _currentDeck.Envelope = gains.Incoming;
+                if (_outgoingDeck is not null) _outgoingDeck.Envelope = gains.Outgoing;
                 if (fraction >= 1)
                 {
-                    _outgoingDeck?.Stop();
+                    // Let the old vinheta finish naturally at its full level.
+                    // Other transitions can release the outgoing deck now.
+                    if (_transitionStyle is not (TransitionStyle.VinhetaLeaving or
+                        TransitionStyle.VinhetaToVinheta)) _outgoingDeck?.Stop();
                     _outgoingDeck = null;
                     _transitioning = false;
                 }
             }
-            else if (_crossfadeSeconds > 0 && _current is { Loop: false } &&
+            else if (_current is { Loop: false } &&
                      _queue.Count > 0 && _currentDeck.IsActive &&
-                     _currentDeck.RemainingSeconds <= _crossfadeSeconds)
+                     _currentDeck.RemainingSeconds <= VinhetaTransitionPolicy.TriggerSeconds(
+                         VinhetaTransitionPolicy.Style(_current, _queue[0]), _crossfadeSeconds) &&
+                     VinhetaTransitionPolicy.TriggerSeconds(
+                         VinhetaTransitionPolicy.Style(_current, _queue[0]), _crossfadeSeconds) > 0)
             {
                 var idle = ReferenceEquals(_currentDeck, _airA) ? _airB : _airA;
                 while (_queue.Count > 0)
@@ -531,7 +539,8 @@ public sealed class StudioPlaybackEngine : IDisposable
                     queueChanged = true;
                     try
                     {
-                        idle.Envelope = 0;
+                        var style = VinhetaTransitionPolicy.Style(_current, candidate);
+                        idle.Envelope = VinhetaTransitionPolicy.Gains(style, 0).Incoming;
                         if (!string.IsNullOrWhiteSpace(candidate.ClockFolder))
                             candidate.Path = HourClockBank.Resolve(candidate.ClockFolder, DateTime.Now)
                                 ?? throw new FileNotFoundException("Hora certa HHmm não encontrada no banco de MP3.");
@@ -540,8 +549,11 @@ public sealed class StudioPlaybackEngine : IDisposable
                         _currentDeck = idle;
                         _current = candidate;
                         _fadeElapsed = 0;
-                        _fadeDuration = TransitionFadePolicy.Duration(
-                            _crossfadeSeconds, idle.RemainingSeconds);
+                        _transitionStyle = style;
+                        _fadeDuration = style == TransitionStyle.Crossfade
+                            ? TransitionFadePolicy.Duration(_crossfadeSeconds, idle.RemainingSeconds)
+                            : Math.Min(VinhetaTransitionPolicy.TriggerSeconds(style, _crossfadeSeconds),
+                                Math.Max(0.05, idle.RemainingSeconds / 2));
                         if (_fadeDuration <= 0) _fadeDuration = 0.05;
                         _lastFadeTick = System.Diagnostics.Stopwatch.GetTimestamp();
                         _transitioning = true;

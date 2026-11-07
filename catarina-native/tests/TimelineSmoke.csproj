@@ -10,6 +10,7 @@
     <Compile Include="../Services/HardClockQueuePolicy.cs" Link="HardClockQueuePolicy.cs" />
     <Compile Include="../Services/StartupQueueRecovery.cs" Link="StartupQueueRecovery.cs" />
     <Compile Include="../Services/TransitionFadePolicy.cs" Link="TransitionFadePolicy.cs" />
+    <Compile Include="../Services/VinhetaTransitionPolicy.cs" Link="VinhetaTransitionPolicy.cs" />
     <Compile Include="../Services/TtsGateway.cs" Link="TtsGateway.cs" />
     <Compile Include="../Services/TtsPreparedAudioIndex.cs" Link="TtsPreparedAudioIndex.cs" />
     <Compile Include="../Services/TtsRetryPolicy.cs" Link="TtsRetryPolicy.cs" />
