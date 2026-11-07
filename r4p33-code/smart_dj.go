@@ -122,8 +122,16 @@ func validateSmartScript(st *State, s SmartScript) error {
 				break
 			}
 		}
+		if !found && strings.HasPrefix(s.BedID, folderPrefix) {
+			for _, folder := range st.AudioFolders {
+				if folder.ID == strings.TrimPrefix(s.BedID, folderPrefix) && folder.Kind == "bed" {
+					found = true
+					break
+				}
+			}
+		}
 		if !found {
-			return errors.New("trilha de fundo não encontrada no acervo; cadastre-a como Trilha")
+			return errors.New("trilha ou pasta de fundo não encontrada no acervo; cadastre-a como Trilha")
 		}
 	}
 	return nil
