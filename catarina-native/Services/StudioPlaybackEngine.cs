@@ -221,6 +221,17 @@ public sealed class StudioPlaybackEngine : IDisposable
         QueueChanged?.Invoke();
     }
 
+    public void ToggleLoop(string id)
+    {
+        lock (_sync)
+        {
+            var entry = _queue.Find(x => x.Id == id);
+            if (entry is null) return;
+            entry.Loop = !entry.Loop;
+        }
+        QueueChanged?.Invoke();
+    }
+
     public void SetOutput(StudioRoute route, string? deviceId)
     {
         GetDeck(route).OutputDeviceId = deviceId;
@@ -289,7 +300,15 @@ public sealed class StudioPlaybackEngine : IDisposable
     private void OnAirFinished(Exception? error)
     {
         if (error is not null) Warning?.Invoke("Saída AR: " + error.Message);
-        lock (_sync) { if (!_playing || _paused || _disposed) return; }
+        lock (_sync)
+        {
+            if (!_playing || _paused || _disposed) return;
+            if (error is null && _current?.Loop == true)
+            {
+                // Repete apenas no término natural. Próximo ignora o LOOP.
+                _queue.Insert(0, Copy(_current));
+            }
+        }
         PlayNext();
     }
 
@@ -345,7 +364,7 @@ public sealed class StudioPlaybackEngine : IDisposable
     private static QueueEntry Copy(QueueEntry item) => new()
     {
         Id = item.Id, Code = item.Code, Title = item.Title,
-        Kind = item.Kind, Path = item.Path
+        Kind = item.Kind, Path = item.Path, Loop = item.Loop
     };
 
     private void ThrowIfDisposed()

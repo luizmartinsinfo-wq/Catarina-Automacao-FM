@@ -9,6 +9,7 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - Biblioteca local de MP3/WAV (pasta selecionada pelo operador).
 - Inserção na grade por dois cliques ou arrastar e soltar; mover e excluir.
 - Reprodução sequencial por WASAPI, Play, Pausa, Próximo e Stop.
+- Loop individual para itens da grade, com indicação visual e avanço manual por Próximo.
 - Pré-escuta separada, com dispositivo e volume próprios.
 - Saída auxiliar para disparo independente do arquivo selecionado no acervo.
 - Salvamento **somente** em `%LOCALAPPDATA%\CatarinaNative\prototipo.json`.
@@ -16,7 +17,7 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 ## Limites deliberados desta primeira etapa
 
 **Não utilizar para transmissão ao vivo.** A base ainda não recebeu testes de
-compilação no Windows, testes prolongados, crossfade contínuo, trilhas em loop,
+execução real no Windows, testes prolongados, crossfade contínuo, trilhas de fundo,
 painéis móveis, integração com TTS, grade TXT/MAPA e recuperação de falhas do
 motor. Essas são etapas seguintes, e não funcionalidades concluídas.
 

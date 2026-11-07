@@ -224,6 +224,13 @@ public partial class MainWindow : Window
         if (QueueGrid.SelectedItem is QueueEntry entry) _engine.Remove(entry.Id);
     }
 
+    private void ToggleLoopButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (QueueGrid.SelectedItem is not QueueEntry entry) return;
+        _engine.ToggleLoop(entry.Id);
+        SetStatus("Repetição do áudio atualizada. O botão Próximo sempre avança a grade.");
+    }
+
     private void PlayButton_Click(object sender, RoutedEventArgs e) => Execute(_engine.Play);
     private void PauseButton_Click(object sender, RoutedEventArgs e) => Execute(_engine.Pause);
     private void NextButton_Click(object sender, RoutedEventArgs e) => Execute(_engine.Next);

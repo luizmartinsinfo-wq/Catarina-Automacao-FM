@@ -8,6 +8,8 @@ public sealed class QueueEntry
     public string Title { get; set; } = "";
     public string Kind { get; set; } = "Música";
     public string Path { get; set; } = "";
+    public bool Loop { get; set; }
+    public string LoopLabel => Loop ? "↻ LOOP" : "";
 
     public static QueueEntry FromFile(string path) => new()
     {
