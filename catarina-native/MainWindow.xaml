@@ -372,6 +372,7 @@
                         <Button Content="↓ Descer" Click="DraftMoveDownButton_Click" />
                         <Button Content="Excluir código" Click="DraftRemoveButton_Click" />
                         <Button Content="↶ Desfazer" Click="DraftUndoButton_Click" />
+                        <Button Content="Salvar rascunhos" Click="DraftSaveButton_Click" />
                         <Button Content="Descartar este bloco" Click="DraftResetButton_Click" />
                         <Button Content="⧉ Copiar bloco revisado" Click="DraftCopyButton_Click"
                                 ToolTip="Copia uma linha TXT de revisão. Não grava nem publica a programação." />
@@ -393,7 +394,7 @@
                       </DataGrid>
                       <TextBlock Grid.Row="3" Margin="3,9,3,3" Foreground="#9CB7C7"
                                  FontSize="11" TextWrapping="Wrap">
-                        Arraste as linhas para mudar a ordem. Delete remove do rascunho. O AR, a fila e os arquivos TXT não são alterados.
+                        Arraste para mudar a ordem. Delete remove e Ctrl+Z desfaz. Rascunhos salvos automaticamente em pasta própria; AR, fila e TXT originais não são alterados.
                       </TextBlock>
                     </Grid>
                   </TabItem>

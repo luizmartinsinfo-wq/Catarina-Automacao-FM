@@ -60,6 +60,16 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - Testes de simulação verificam reordenação, exclusão, desfazer, alternância entre GRADE/MAPA, conservação de horário rígido e detecção de TXT alterado.
 - Pacote de Windows x64: `Catarina_Nativo_Estudio_24H_07_Windows_x64`.
 
+## Novas funções — pacote 08
+
+- **Rascunhos persistentes:** cada movimento, exclusão, desfazer ou descarte salva automaticamente os blocos alterados em `%LOCALAPPDATA%\CatarinaNative\rascunhos_24h.json`, separado dos TXT oficiais e da instalação R4P47.
+- Na abertura seguinte, os rascunhos são recuperados por chave estável de bloco (origem, data/hora e nome do TXT). Edições de outros blocos permanecem preservadas mesmo que o operador esteja vendo apenas a janela das próximas 24 horas.
+- Se um TXT mudou externamente desde a criação do rascunho, a interface avisa e impede copiar alterações baseadas em conteúdo antigo; o operador pode descartar somente aquele bloco.
+- O salvamento é atômico, com arquivo temporário, substituição segura e backup `.bak`. Um arquivo de rascunho corrompido tenta recuperar a versão anterior sem escrever nos TXT da GRADE/MAPA.
+- Há botão **Salvar rascunhos** e salvamento ao fechar. Se o salvamento falhar e houver alterações, o fechamento solicita confirmação antes de perder dados da sessão.
+- Testes simulados verificam o retorno do rascunho após reinício, conflitos e restauração por backup.
+- Pacote Windows x64: `Catarina_Nativo_Estudio_24H_08_Windows_x64`.
+
 ## O que esta base já implementa no código
 
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.

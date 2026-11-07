@@ -185,6 +185,25 @@ safeDraft.Reset(mapBlock);
 Check(!safeDraft.IsChanged(mapBlock) && safeDraft.EditedBlockCount == 1 &&
     safeDraft.Items(mapBlock).Select(x => x.Code).SequenceEqual(["C001", "C002"]),
     "descartar um bloco nao remove as edicoes independentes de outro bloco");
+var draftTestDir = Path.Combine(Path.GetTempPath(), "catarina-rascunho-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(draftTestDir);
+try
+{
+    var draftPath = Path.Combine(draftTestDir, "rascunhos_24h.json");
+    TimelineDraftStore.Save(safeDraft.Snapshot(), draftPath);
+    var loadedDrafts = TimelineDraftStore.Load(draftPath);
+    var recoveredDraft = new TimelineDraftWorkspace();
+    recoveredDraft.Restore(loadedDrafts);
+    Check(recoveredDraft.EditedBlockCount == 1 &&
+        recoveredDraft.Items(edited).Select(x => x.Code).SequenceEqual(["M001", "M003", "M002"]) &&
+        recoveredDraft.IsStale(edited with { Codes = "M001 M002" }),
+        "rascunho persiste entre sessoes e detecta TXT alterado depois de reiniciar");
+    TimelineDraftStore.Save(recoveredDraft.Snapshot(), draftPath);
+    File.WriteAllText(draftPath, "{ arquivo corrompido");
+    Check(TimelineDraftStore.Load(draftPath).Count == 1 && TimelineDraftStore.UsedBackup,
+        "rascunho danificado recupera copia de seguranca atomica");
+}
+finally { Directory.Delete(draftTestDir, recursive: true); }
 var exportedGrade = PlanDraftEditor.ExportDay(draft.Blocks, planDay, "GRADE");
 var exportedMap = PlanDraftEditor.ExportDay(draft.Blocks, planDay, "MAPA");
 Check(exportedGrade.Contains("08:00 M002 M001 M003") && !exportedGrade.Contains("C001"),

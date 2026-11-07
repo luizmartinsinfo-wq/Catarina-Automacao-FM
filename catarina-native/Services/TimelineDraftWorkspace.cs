@@ -1,6 +1,7 @@
 namespace Catarina.Native.Services;
 
 public sealed record TimelineDraftToken(int Position, string Code);
+public sealed record TimelineDraftSnapshot(string Key, string OriginalCodes, string[] Codes);
 
 // A separate in-memory draft: no TXT writes, no AR/queue references.
 // Each block has an independent undo stack, preserving edits while the
@@ -16,16 +17,52 @@ public sealed class TimelineDraftWorkspace
 
     private readonly Dictionary<string, State> _blocks =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, TimelineDraftSnapshot> _restored =
+        new(StringComparer.OrdinalIgnoreCase);
 
-    public int EditedBlockCount => _blocks.Values.Count(Changed);
+    public int EditedBlockCount => _blocks.Values.Count(Changed) + _restored.Count;
+
+    public void Restore(IEnumerable<TimelineDraftSnapshot> snapshots)
+    {
+        _blocks.Clear();
+        _restored.Clear();
+        foreach (var item in snapshots)
+        {
+            if (_restored.Count >= 2000) break;
+            if (string.IsNullOrWhiteSpace(item.Key) || item.Key.Length > 512 ||
+                item.OriginalCodes is null || item.OriginalCodes.Length > 32768 ||
+                item.Codes is null ||
+                item.Codes.Length > 500 || item.Codes.Any(code =>
+                    string.IsNullOrWhiteSpace(code) || code.Length > 256)) continue;
+            if (!item.Codes.SequenceEqual(PlanDraftEditor.Tokens(
+                    new PlannedTxtBlock(DateTime.MinValue, "00:00", item.OriginalCodes,
+                        "", "", false))))
+                _restored[item.Key] = item;
+        }
+    }
+
+    public IReadOnlyList<TimelineDraftSnapshot> Snapshot()
+    {
+        var result = new Dictionary<string, TimelineDraftSnapshot>(_restored,
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, state) in _blocks)
+        {
+            if (Changed(state)) result[key] = new TimelineDraftSnapshot(key,
+                state.Original.Codes, state.Codes.ToArray());
+            else result.Remove(key);
+        }
+        return result.Values.OrderBy(item => item.Key, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
 
     public bool IsStale(PlannedTxtBlock block) =>
-        _blocks.TryGetValue(ManualBatchPreparationPlanner.Key(block), out var state) &&
-        !string.Equals(state.Original.Codes, block.Codes, StringComparison.Ordinal);
+        _blocks.TryGetValue(ManualBatchPreparationPlanner.Key(block), out var state)
+            ? !string.Equals(state.Original.Codes, block.Codes, StringComparison.Ordinal)
+            : _restored.TryGetValue(ManualBatchPreparationPlanner.Key(block), out var pending) &&
+              !string.Equals(pending.OriginalCodes, block.Codes, StringComparison.Ordinal);
 
     public bool IsChanged(PlannedTxtBlock block) =>
-        _blocks.TryGetValue(ManualBatchPreparationPlanner.Key(block), out var state) &&
-        Changed(state);
+        _blocks.TryGetValue(ManualBatchPreparationPlanner.Key(block), out var state)
+            ? Changed(state) : _restored.ContainsKey(ManualBatchPreparationPlanner.Key(block));
 
     public IReadOnlyList<TimelineDraftToken> Items(PlannedTxtBlock block)
     {
@@ -62,8 +99,12 @@ public sealed class TimelineDraftWorkspace
         return true;
     }
 
-    public void Reset(PlannedTxtBlock block) =>
-        _blocks.Remove(ManualBatchPreparationPlanner.Key(block));
+    public void Reset(PlannedTxtBlock block)
+    {
+        var key = ManualBatchPreparationPlanner.Key(block);
+        _blocks.Remove(key);
+        _restored.Remove(key);
+    }
 
     public string CopyBlockLine(PlannedTxtBlock block)
     {
@@ -79,7 +120,12 @@ public sealed class TimelineDraftWorkspace
     {
         var key = ManualBatchPreparationPlanner.Key(block);
         if (_blocks.TryGetValue(key, out var state)) return state;
-        state = new State(block);
+        if (_restored.Remove(key, out var saved))
+            state = new State(block with { Codes = saved.OriginalCodes })
+            {
+                Codes = saved.Codes.ToList()
+            };
+        else state = new State(block);
         _blocks.Add(key, state);
         return state;
     }

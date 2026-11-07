@@ -130,6 +130,11 @@ public partial class MainWindow : Window
             AuxDeviceCombo.ItemsSource = _devices;
 
             var state = PrototypeStateStore.Load();
+            _timelineDraft.Restore(TimelineDraftStore.Load());
+            if (_timelineDraft.EditedBlockCount > 0)
+                DraftBlockStatus.Text = $"{_timelineDraft.EditedBlockCount} bloco(s) de rascunho recuperado(s) " +
+                    (TimelineDraftStore.UsedBackup ? "do backup." : "da sessão anterior.") +
+                    " Selecione um bloco e clique em Editar bloco no rascunho.";
             foreach (var key in state.PreparedBlockKeys ?? []) _preparedKeys.Add(key);
             AutoTxtCheckbox.IsChecked = state.AutoTxtEnabled;
             AutoContinueCheckbox.IsChecked = state.AutoContinueEnabled;
@@ -773,8 +778,26 @@ public partial class MainWindow : Window
         DraftBlockStatus.Text = $"{_draftBlock.Source} · {_draftBlock.ScheduledAt:dd/MM HH:mm} · " +
             $"{items.Count} código(s) · {_timelineDraft.EditedBlockCount} bloco(s) alterado(s) neste rascunho. " +
             (stale ? "⚠ O TXT original mudou: descarte este bloco para atualizar." :
-                "Somente rascunho na memória: não modifica a execução nem o TXT.");
+                "Salvo automaticamente em CatarinaNative; não modifica a execução nem o TXT.");
     }
+
+    private bool SaveDrafts(bool silent = true)
+    {
+        try
+        {
+            TimelineDraftStore.Save(_timelineDraft.Snapshot());
+            if (!silent) SetStatus($"{_timelineDraft.EditedBlockCount} rascunho(s) salvo(s) " +
+                "separadamente dos TXT e do AR.");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            SetStatus("Falha ao salvar os rascunhos: " + ex.Message, true);
+            return false;
+        }
+    }
+
+    private void DraftSaveButton_Click(object sender, RoutedEventArgs e) => SaveDrafts(false);
 
     private bool TryEditDraft(out PlannedTxtBlock block, out int index)
     {
@@ -799,19 +822,19 @@ public partial class MainWindow : Window
     private void DraftMoveUpButton_Click(object sender, RoutedEventArgs e)
     {
         if (!TryEditDraft(out var block, out var i)) return;
-        if (_timelineDraft.Move(block, i, i - 1)) RefreshDraftView(i - 1);
+        if (_timelineDraft.Move(block, i, i - 1)) { RefreshDraftView(i - 1); SaveDrafts(); }
     }
 
     private void DraftMoveDownButton_Click(object sender, RoutedEventArgs e)
     {
         if (!TryEditDraft(out var block, out var i)) return;
-        if (_timelineDraft.Move(block, i, i + 1)) RefreshDraftView(i + 1);
+        if (_timelineDraft.Move(block, i, i + 1)) { RefreshDraftView(i + 1); SaveDrafts(); }
     }
 
     private void DraftRemoveButton_Click(object sender, RoutedEventArgs e)
     {
         if (!TryEditDraft(out var block, out var i)) return;
-        if (_timelineDraft.Remove(block, i)) RefreshDraftView(i);
+        if (_timelineDraft.Remove(block, i)) { RefreshDraftView(i); SaveDrafts(); }
     }
 
     private void DraftUndoButton_Click(object sender, RoutedEventArgs e)
@@ -822,6 +845,7 @@ public partial class MainWindow : Window
             return;
         }
         RefreshDraftView();
+        SaveDrafts();
     }
 
     private void DraftResetButton_Click(object sender, RoutedEventArgs e)
@@ -836,6 +860,7 @@ public partial class MainWindow : Window
         _timelineDraft.Reset(_draftBlock);
         _draftBlock = latest ?? _draftBlock;
         RefreshDraftView();
+        SaveDrafts();
     }
 
     private void DraftCopyButton_Click(object sender, RoutedEventArgs e)
@@ -886,7 +911,10 @@ public partial class MainWindow : Window
         DraftCodesGrid.SelectedItem = dest;
         if (!TryEditDraft(out var block, out _)) return;
         if (_timelineDraft.Move(block, moved.Position - 1, dest.Position - 1))
+        {
             RefreshDraftView(dest.Position - 1);
+            SaveDrafts();
+        }
     }
 
     private void DraftCodesGrid_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -1809,10 +1837,9 @@ public partial class MainWindow : Window
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
-        if (_timelineDraft.EditedBlockCount > 0 && MessageBox.Show(this,
-                $"Há {_timelineDraft.EditedBlockCount} bloco(s) alterado(s) apenas na memória. " +
-                "Eles serão perdidos ao fechar. Deseja encerrar mesmo assim?",
-                "Rascunho não salvo", MessageBoxButton.YesNo,
+        if (!SaveDrafts() && _timelineDraft.EditedBlockCount > 0 && MessageBox.Show(this,
+                "Não foi possível salvar os rascunhos. Encerrar e perder as alterações desta sessão?",
+                "Falha no salvamento", MessageBoxButton.YesNo,
                 MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
         {
             e.Cancel = true;
