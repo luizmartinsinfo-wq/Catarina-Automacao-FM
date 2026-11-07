@@ -544,7 +544,7 @@ public partial class MainWindow : Window
         MainAudioTimelineGrid.ItemsSource = audio;
         MainBlocksGrid.ItemsSource = blocks;
         MainTimelineFilterStatus.Text = search.Length == 0 && !onlyIssues ? "" :
-            $"{audio.Count} áudio(s) · {blocks.Count} bloco(s)";
+            $"{audio.Length} áudio(s) · {blocks.Length} bloco(s)";
     }
 
     private async void PrepareNextBlocksButton_Click(object sender, RoutedEventArgs e) =>
