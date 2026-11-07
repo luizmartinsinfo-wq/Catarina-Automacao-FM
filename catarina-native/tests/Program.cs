@@ -191,6 +191,16 @@ Check(invalidDraftCode && safeDraft.Items(edited).Count == 3,
     "rascunho rejeita codigo invalido sem alterar a lista");
 Check(safeDraft.IsStale(edited with { Codes = "M009" }),
     "rascunho detecta que o TXT foi alterado externamente");
+var review = TimelineDraftReview.Build(safeDraft.Snapshot(), [edited, mapBlock], planDay);
+Check(review.Contains("SOMENTE REVISÃO") && review.Contains("Blocos alterados: 2") &&
+    review.Contains("Original: M002 M001 M003") &&
+    review.Contains("Rascunho: M001 M003 M002") &&
+    review.Contains("SEM CONFLITO COM TXT"),
+    "relatorio distingue sequencia original e editada sem criar grade executavel");
+var conflictReview = TimelineDraftReview.Build(safeDraft.Snapshot(),
+    [edited with { Codes = "M009" }, mapBlock], planDay);
+Check(conflictReview.Contains("TXT ORIGINAL ALTERADO"),
+    "relatorio destaca conflito externo antes de copiar ou exportar");
 safeDraft.Reset(mapBlock);
 Check(!safeDraft.IsChanged(mapBlock) && safeDraft.EditedBlockCount == 1 &&
     safeDraft.Items(mapBlock).Select(x => x.Code).SequenceEqual(["C001", "C002"]),
@@ -199,6 +209,15 @@ var draftTestDir = Path.Combine(Path.GetTempPath(), "catarina-rascunho-" + Guid.
 Directory.CreateDirectory(draftTestDir);
 try
 {
+    var protectedGradeDir = Path.Combine(draftTestDir, "GRADE");
+    Directory.CreateDirectory(protectedGradeDir);
+    Check(!TimelineDraftReview.IsSafeReviewPath(Path.Combine(protectedGradeDir, "rascunho.txt"),
+        protectedGradeDir) &&
+        TimelineDraftReview.IsSafeReviewPath(Path.Combine(draftTestDir, "revisao.txt"),
+            protectedGradeDir) &&
+        !TimelineDraftReview.IsSafeReviewPath(Path.Combine(draftTestDir, "teste.mp3"),
+            protectedGradeDir),
+        "exportacao de revisao nunca grava dentro da pasta GRADE/MAPA");
     var draftPath = Path.Combine(draftTestDir, "rascunhos_24h.json");
     TimelineDraftStore.Save(safeDraft.Snapshot(), draftPath);
     var loadedDrafts = TimelineDraftStore.Load(draftPath);

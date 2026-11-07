@@ -436,6 +436,9 @@ public partial class MainWindow : Window
     private void OnlyTimelineIssuesCheckbox_Click(object sender, RoutedEventArgs e) =>
         ApplyMainTimelineSearch();
 
+    private void OnlyEditedBlocksCheckbox_Click(object sender, RoutedEventArgs e) =>
+        ApplyMainTimelineSearch();
+
     private void GoToCurrentHourButton_Click(object sender, RoutedEventArgs e)
     {
         var now = DateTime.Now;
@@ -471,6 +474,7 @@ public partial class MainWindow : Window
     {
         MainTimelineSearchText.Clear();
         OnlyTimelineIssuesCheckbox.IsChecked = false;
+        OnlyEditedBlocksCheckbox.IsChecked = false;
         ApplyMainTimelineSearch();
         MainTimelineTabs.SelectedIndex = 1;
         MainAudioTimelineGrid.SelectedItem = row;
@@ -536,6 +540,7 @@ public partial class MainWindow : Window
         }
         MainTimelineSearchText.Clear();
         OnlyTimelineIssuesCheckbox.IsChecked = true;
+        OnlyEditedBlocksCheckbox.IsChecked = false;
         ApplyMainTimelineSearch();
         MainTimelineTabs.SelectedIndex = 1;
         MainAudioTimelineGrid.SelectedItem = issue;
@@ -579,12 +584,16 @@ public partial class MainWindow : Window
             MainBlocksGrid is null || MainTimelineFilterStatus is null) return;
         var search = MainTimelineSearchText.Text.Trim();
         var onlyIssues = OnlyTimelineIssuesCheckbox?.IsChecked == true;
+        var onlyEdited = OnlyEditedBlocksCheckbox?.IsChecked == true;
+        var editedKeys = onlyEdited ? _timelineDraft.Snapshot().Select(x => x.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
         var issueKeys = onlyIssues ? _mainAllRows.Where(row =>
             row.Status is "PENDENTE" or "SEM CADASTRO" or "DINÂMICO")
             .Select(row => ManualBatchPreparationPlanner.Key(row.Block))
             .ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
         var audio = _mainAllRows.Where(row =>
             (!onlyIssues || row.Status is "PENDENTE" or "SEM CADASTRO" or "DINÂMICO") &&
+            (!onlyEdited || editedKeys!.Contains(ManualBatchPreparationPlanner.Key(row.Block))) &&
             (search.Length == 0 ||
                 row.Code.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                 row.Description.Contains(search, StringComparison.OrdinalIgnoreCase) ||
@@ -593,6 +602,7 @@ public partial class MainWindow : Window
                 row.Block.Program.Contains(search, StringComparison.OrdinalIgnoreCase))).ToArray();
         var blocks = _mainAllBlocks.Where(block =>
             (!onlyIssues || issueKeys!.Contains(ManualBatchPreparationPlanner.Key(block))) &&
+            (!onlyEdited || editedKeys!.Contains(ManualBatchPreparationPlanner.Key(block))) &&
             (search.Length == 0 ||
                 block.Source.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                 block.Start.Contains(search, StringComparison.OrdinalIgnoreCase) ||
@@ -601,7 +611,7 @@ public partial class MainWindow : Window
                 block.SourceFile.Contains(search, StringComparison.OrdinalIgnoreCase))).ToArray();
         MainAudioTimelineGrid.ItemsSource = audio;
         MainBlocksGrid.ItemsSource = blocks;
-        MainTimelineFilterStatus.Text = search.Length == 0 && !onlyIssues ? "" :
+        MainTimelineFilterStatus.Text = search.Length == 0 && !onlyIssues && !onlyEdited ? "" :
             $"{audio.Length} áudio(s) · {blocks.Length} bloco(s)";
     }
 
@@ -734,6 +744,7 @@ public partial class MainWindow : Window
         }
         MainTimelineSearchText.Clear();
         OnlyTimelineIssuesCheckbox.IsChecked = false;
+        OnlyEditedBlocksCheckbox.IsChecked = false;
         ApplyMainTimelineSearch();
         MainTimelineTabs.SelectedIndex = 1;
         MainAudioTimelineGrid.SelectedItem = first;
@@ -786,6 +797,8 @@ public partial class MainWindow : Window
         try
         {
             TimelineDraftStore.Save(_timelineDraft.Snapshot());
+            UpdateDraftMarkers();
+            if (OnlyEditedBlocksCheckbox?.IsChecked == true) ApplyMainTimelineSearch();
             if (!silent) SetStatus($"{_timelineDraft.EditedBlockCount} rascunho(s) salvo(s) " +
                 "separadamente dos TXT e do AR.");
             return true;
@@ -798,6 +811,55 @@ public partial class MainWindow : Window
     }
 
     private void DraftSaveButton_Click(object sender, RoutedEventArgs e) => SaveDrafts(false);
+
+    private void UpdateDraftMarkers()
+    {
+        var edited = _timelineDraft.Snapshot().Select(item => item.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in _mainAllRows)
+            row.DraftState = edited.Contains(ManualBatchPreparationPlanner.Key(row.Block))
+                ? "✎ RASCUNHO" : "";
+    }
+
+    private void DraftReportCopyButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var drafts = _timelineDraft.Snapshot();
+            if (drafts.Count == 0) { SetStatus("Não há blocos alterados para conferir."); return; }
+            Clipboard.SetText(TimelineDraftReview.Build(drafts, _mainAllBlocks, DateTime.Now));
+            SetStatus($"Relatório de {drafts.Count} bloco(s) copiado. AR e TXT originais intactos.");
+        }
+        catch (Exception ex) { SetStatus("Não foi possível copiar o relatório: " + ex.Message, true); }
+    }
+
+    private void DraftReportExportButton_Click(object sender, RoutedEventArgs e)
+    {
+        var drafts = _timelineDraft.Snapshot();
+        if (drafts.Count == 0) { SetStatus("Não há rascunhos alterados para exportar."); return; }
+        var dialog = new SaveFileDialog
+        {
+            Title = "Exportar relatório para revisão — não é arquivo de programação",
+            Filter = "Relatório TXT|*.txt",
+            FileName = $"CATARINA_REVISAO_RASCUNHOS_{DateTime.Now:yyyyMMdd_HHmm}.txt",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            OverwritePrompt = true,
+            AddExtension = true
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        if (!TimelineDraftReview.IsSafeReviewPath(dialog.FileName, _txtGradeFolder, _txtMapFolder))
+        {
+            SetStatus("Exportação bloqueada: escolha uma pasta fora da GRADE/MAPA oficial.", true);
+            return;
+        }
+        try
+        {
+            File.WriteAllText(dialog.FileName,
+                TimelineDraftReview.Build(drafts, _mainAllBlocks, DateTime.Now));
+            SetStatus($"Relatório de {drafts.Count} bloco(s) exportado para conferência. TXT oficiais não alterados.");
+        }
+        catch (Exception ex) { SetStatus("Não foi possível exportar o relatório: " + ex.Message, true); }
+    }
 
     private bool TryEditDraft(out PlannedTxtBlock block, out int index)
     {
@@ -1068,6 +1130,7 @@ public partial class MainWindow : Window
                     ? $"{selectedBlock.ScheduledAt:O}|{selectedBlock.Source}" : null;
                 _mainAllBlocks = result.Blocks;
                 _mainAllRows = result.Rows;
+                UpdateDraftMarkers();
                 RefreshDraftView();
                 _airedTimelineRows.IntersectWith(result.Rows.Select(TimelineExecutionProjection.RowKey));
                 if (_currentTimelineRowKey is not null &&

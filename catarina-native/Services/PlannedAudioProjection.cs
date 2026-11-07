@@ -9,6 +9,17 @@ public sealed record PlannedAudioRow(DateTime ScheduledAt, string Time, string O
 {
     public event PropertyChangedEventHandler? PropertyChanged;
     private string _executionState = "PROGRAMADO";
+    private string _draftState = "";
+    public string DraftState
+    {
+        get => _draftState;
+        set
+        {
+            if (_draftState == value) return;
+            _draftState = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DraftState)));
+        }
+    }
     // Updated on the UI dispatcher without replacing the row or its scroll position.
     public string ExecutionState
     {

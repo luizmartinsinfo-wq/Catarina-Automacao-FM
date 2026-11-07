@@ -78,6 +78,15 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - TXT e áudio no AR continuam intocados: inserção e duplicação atuam apenas na revisão separada.
 - Pacote Windows x64: `Catarina_Nativo_Estudio_24H_09_Windows_x64`.
 
+## Atualização do Estúdio 24H — revisão consolidada (pacote 10)
+
+- A programação detalhada identifica na coluna **EDIÇÃO** quando um bloco tem modificações em rascunho, sem mudar seu estado real de execução no AR.
+- **Só editados** filtra as abas de ÁUDIOS e BLOCOS pelos rascunhos existentes, inclusive recuperados de sessões anteriores. Não altera o resumo das 24 horas nem a fila no AR.
+- **Relatório de alterações:** compara TXT original e códigos editados de todos os blocos com modificações, sinalizando alterações externas do TXT e blocos fora da janela de 24 horas. Pode ser copiado para a área de transferência.
+- **Exportar relatório TXT:** salva um documento explicitamente marcado como NÃO EXECUTAR, em pasta escolhida pelo usuário. A exportação é bloqueada se o caminho estiver dentro das pastas oficiais GRADE ou MAPA, inclusive subpastas. Não existe publicação direta do rascunho no AR.
+- Testes cobrem comparação, conflito de origem, proteção das pastas de programação e preservação do TXT.
+- Pacote Windows x64: `Catarina_Nativo_Estudio_24H_10_Windows_x64`.
+
 ## O que esta base já implementa no código
 
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.

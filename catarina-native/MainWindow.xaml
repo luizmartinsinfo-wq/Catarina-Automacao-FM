@@ -225,6 +225,9 @@
                     <CheckBox x:Name="OnlyTimelineIssuesCheckbox" Content="Só pendências"
                               VerticalAlignment="Center" Margin="8,0,6,0"
                               Click="OnlyTimelineIssuesCheckbox_Click" />
+                    <CheckBox x:Name="OnlyEditedBlocksCheckbox" Content="Só editados"
+                              VerticalAlignment="Center" Margin="4,0,6,0"
+                              Click="OnlyEditedBlocksCheckbox_Click" />
                   </StackPanel>
                   <TextBlock x:Name="MainAudioDetailText" DockPanel.Dock="Right"
                              VerticalAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis"
@@ -328,6 +331,7 @@
                         <DataGridTextColumn Header="ARQUIVO / REFERÊNCIA" Binding="{Binding Description}" Width="3*" />
                         <DataGridTextColumn Header="MP3/WAV" Binding="{Binding AudioFileName}" Width="130" />
                         <DataGridTextColumn Header="EXECUÇÃO / AR" Binding="{Binding ExecutionState}" Width="135" />
+                        <DataGridTextColumn Header="EDIÇÃO" Binding="{Binding DraftState}" Width="92" />
                         <DataGridTextColumn Header="CADASTRO" Binding="{Binding Status}" Width="100" />
                       </DataGrid.Columns>
                     </DataGrid>
@@ -381,6 +385,9 @@
                         <Button Content="Descartar este bloco" Click="DraftResetButton_Click" />
                         <Button Content="⧉ Copiar bloco revisado" Click="DraftCopyButton_Click"
                                 ToolTip="Copia uma linha TXT de revisão. Não grava nem publica a programação." />
+                        <Button Content="⧉ Relatório de alterações" Click="DraftReportCopyButton_Click" />
+                        <Button Content="Exportar relatório TXT" Click="DraftReportExportButton_Click"
+                                ToolTip="Exporta só uma conferência; nunca grava nas pastas GRADE/MAPA." />
                       </WrapPanel>
                       <DataGrid x:Name="DraftCodesGrid" Grid.Row="2"
                                 AutoGenerateColumns="False" IsReadOnly="True"
