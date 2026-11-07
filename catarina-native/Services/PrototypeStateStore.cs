@@ -19,6 +19,8 @@ public sealed class PrototypeState
     public float AuxiliaryVolume { get; set; } = 1f;
     public double CrossfadeSeconds { get; set; } = 2;
     public bool SkipSilence { get; set; }
+    public bool AutoTxtEnabled { get; set; } // Always opt-in on first launch.
+    public List<string> PreparedBlockKeys { get; set; } = [];
     public List<QueueEntry> Queue { get; set; } = [];
 }
 

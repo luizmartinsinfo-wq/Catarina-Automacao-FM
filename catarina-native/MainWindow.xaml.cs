@@ -4,6 +4,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using Catarina.Native.Models;
 using Catarina.Native.Services;
 using Microsoft.Win32;
@@ -26,6 +27,9 @@ public partial class MainWindow : Window
     private string _txtGradeFolder = "";
     private string _txtMapFolder = "";
     private string _catalogFile = "";
+    private readonly DispatcherTimer _autoTxtTimer = new() { Interval = TimeSpan.FromSeconds(12) };
+    private readonly HashSet<string> _preparedKeys = new(StringComparer.OrdinalIgnoreCase);
+    private bool _autoScanBusy;
 
     public MainWindow()
     {
@@ -39,6 +43,7 @@ public partial class MainWindow : Window
             UpdateTransport();
         });
         _engine.Warning += message => OnUi(() => SetStatus(message, true));
+        _autoTxtTimer.Tick += async (_, _) => await ScanTxtAsync();
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -57,6 +62,8 @@ public partial class MainWindow : Window
             AuxDeviceCombo.ItemsSource = _devices;
 
             var state = PrototypeStateStore.Load();
+            foreach (var key in state.PreparedBlockKeys ?? []) _preparedKeys.Add(key);
+            AutoTxtCheckbox.IsChecked = state.AutoTxtEnabled;
             _engine.RestoreQueue(state.Queue);
             AirDeviceCombo.SelectedValue = PickExistingDevice(state.AirDeviceId);
             CueDeviceCombo.SelectedValue = PickExistingDevice(state.CueDeviceId);
@@ -88,10 +95,14 @@ public partial class MainWindow : Window
             CatalogFileText.Text = File.Exists(_catalogFile)
                 ? _catalogFile : "Cadastro não encontrado. Clique em Vincular cadastro.";
             _loading = false;
+            _autoTxtTimer.Start();
+            AutoTxtStatus.Text = AutoTxtCheckbox.IsChecked == true
+                ? "Ativado · monitorando blocos de testes." : "Desligado · não inicia o PLAY.";
             RefreshQueue();
             UpdateTransport();
             if (Directory.Exists(_libraryFolder)) await LoadLibraryAsync(_libraryFolder);
             SetStatus("Estúdio nativo pronto para testes locais. Nenhuma configuração da R4P47 foi alterada.");
+            if (AutoTxtCheckbox.IsChecked == true) await ScanTxtAsync();
         }
         catch (Exception ex)
         {
@@ -289,6 +300,7 @@ public partial class MainWindow : Window
                     "Catarina Nativo", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
+            _preparedKeys.Add(key);
             SaveSession();
             SetStatus($"Bloco {block.Source} {block.Start}: {prepared.Items.Count} itens inseridos na fila de testes.");
         }
@@ -446,6 +458,103 @@ public partial class MainWindow : Window
 
     private void SaveButton_Click(object sender, RoutedEventArgs e) => SaveSession();
 
+    private async void AutoTxtCheckbox_Click(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        AutoTxtStatus.Text = AutoTxtCheckbox.IsChecked == true
+            ? "Ativado · verificando blocos…" : "Desligado · fila atual preservada.";
+        SaveSession();
+        if (AutoTxtCheckbox.IsChecked == true) await ScanTxtAsync();
+    }
+
+    private async void ScanTxtButton_Click(object sender, RoutedEventArgs e) => await ScanTxtAsync(true);
+
+    // Conservative experimental feeder: no playback triggers, hard-time scheduler,
+    // dynamic codes, random groups or partially resolved commercial blocks.
+    private async Task ScanTxtAsync(bool manual = false)
+    {
+        if (_loading || _autoScanBusy || (!manual && AutoTxtCheckbox.IsChecked != true)) return;
+        if (!File.Exists(_catalogFile) ||
+            (!Directory.Exists(_txtGradeFolder) && !Directory.Exists(_txtMapFolder)))
+        {
+            AutoTxtStatus.Text = "Vincule cadastro.json e pelo menos uma pasta TXT.";
+            return;
+        }
+        _autoScanBusy = true;
+        try
+        {
+            var queue = _engine.QueueSnapshot();
+            if (queue.Count >= 12)
+            {
+                AutoTxtStatus.Text = $"Fila com {queue.Count} itens · aguarda espaço (limite de 12).";
+                return;
+            }
+            var from = DateTime.Now.AddMinutes(-5);
+            var gradeFolder = _txtGradeFolder;
+            var mapFolder = _txtMapFolder;
+            var catalogFile = _catalogFile;
+            var rows = await Task.Run(() =>
+            {
+                var blocks = new List<PlannedTxtBlock>();
+                if (Directory.Exists(gradeFolder))
+                    blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(gradeFolder, from, "GRADE"));
+                if (Directory.Exists(mapFolder))
+                    blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(mapFolder, from, "MAPA"));
+                var catalog = LegacyCatalogReader.Load(catalogFile);
+                return blocks.OrderBy(x => x.ScheduledAt)
+                    .ThenBy(x => x.Source == "MAPA" ? 0 : 1)
+                    .Select(x => (Block: x, Preparation: x.HardStart ? null : catalog.PrepareTestBlock(x)))
+                    .ToArray();
+            });
+            var inserted = 0;
+            var total = queue.Count;
+            var barrier = "Sem blocos novos nas próximas 4 horas.";
+            foreach (var row in rows)
+            {
+                if (!manual && AutoTxtCheckbox.IsChecked != true)
+                {
+                    barrier = "Alimentador desligado durante a leitura.";
+                    break;
+                }
+                var block = row.Block;
+                if (block.ScheduledAt > from.AddHours(4)) break;
+                var key = $"{block.Source}|{block.ScheduledAt:yyyy-MM-ddTHH:mm}|{block.SourceFile}";
+                if (_preparedKeys.Contains(key) || queue.Any(q => q.BlockKey == key)) continue;
+                if (block.HardStart)
+                {
+                    barrier = $"Parado em {block.Source} {block.Start}: horário rígido requer agendador.";
+                    break;
+                }
+                var prepared = row.Preparation!;
+                if (!prepared.IsReady)
+                {
+                    barrier = $"Parado em {block.Source} {block.Start}: {prepared.Error}";
+                    break;
+                }
+                if (inserted >= 2 || total + prepared.Items.Count > 12)
+                {
+                    barrier = "Limite de preparação atingido: 2 blocos ou 12 itens.";
+                    break;
+                }
+                if (!_engine.TryAppendTestBlock(prepared.Items, key, allowWhilePlaying: true))
+                {
+                    barrier = $"Bloco {block.Start} já presente ou não disponível.";
+                    break;
+                }
+                inserted++;
+                total += prepared.Items.Count;
+                _preparedKeys.Add(key);
+                SaveSession();
+            }
+            AutoTxtStatus.Text = $"{inserted} bloco(s) preparado(s). {barrier} Não inicia o PLAY.";
+        }
+        catch (Exception ex)
+        {
+            AutoTxtStatus.Text = "Leitura TXT interrompida: " + ex.Message;
+        }
+        finally { _autoScanBusy = false; }
+    }
+
     private void SaveSession()
     {
         try
@@ -464,6 +573,8 @@ public partial class MainWindow : Window
                 AuxiliaryVolume = _engine.GetVolume(StudioRoute.Auxiliary),
                 CrossfadeSeconds = _engine.CrossfadeSeconds,
                 SkipSilence = _engine.SkipSilence,
+                AutoTxtEnabled = AutoTxtCheckbox.IsChecked == true,
+                PreparedBlockKeys = _preparedKeys.TakeLast(5000).ToList(),
                 Queue = _engine.QueueSnapshot().ToList()
             });
             SetStatus("Grade do protótipo salva separadamente, sem alterar a automação atual.");
@@ -473,6 +584,7 @@ public partial class MainWindow : Window
 
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
+        _autoTxtTimer.Stop();
         SaveSession();
         _engine.Dispose();
     }

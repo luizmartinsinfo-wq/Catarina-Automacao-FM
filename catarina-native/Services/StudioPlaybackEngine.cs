@@ -287,13 +287,14 @@ public sealed class StudioPlaybackEngine : IDisposable
 
     // A block is inserted atomically; no half-commercial block appears in the
     // queue if one of its codes cannot be resolved.
-    public bool TryAppendTestBlock(IReadOnlyList<QueueEntry> entries, string blockKey)
+    public bool TryAppendTestBlock(IReadOnlyList<QueueEntry> entries, string blockKey,
+        bool allowWhilePlaying = false)
     {
         if (entries.Count == 0 || string.IsNullOrWhiteSpace(blockKey)) return false;
         lock (_sync)
         {
             ThrowIfDisposed();
-            if (_playing || _queue.Any(x => x.BlockKey == blockKey)) return false;
+            if ((_playing && !allowWhilePlaying) || _queue.Any(x => x.BlockKey == blockKey)) return false;
             _queue.AddRange(entries.Select(Copy));
         }
         QueueChanged?.Invoke();
