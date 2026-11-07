@@ -274,6 +274,36 @@ try
     ]}
     """);
     var catalog = LegacyCatalogReader.Load(codeFile, mapDir, musicDir);
+
+    // The Studio displays GRADE and MAPA together, even with incomplete
+    // registration. No audio is enqueued by this read-only projection.
+    var studioGrade = Path.Combine(testRoot, "ESTUDIO_24_GRADE");
+    var studioMapa = Path.Combine(testRoot, "ESTUDIO_24_MAPA");
+    Directory.CreateDirectory(studioGrade);
+    Directory.CreateDirectory(studioMapa);
+    File.WriteAllText(Path.Combine(studioGrade, "DOMINGO.txt"),
+        "08:00 VHT MUSIC\n10:00 MUSIC\n");
+    File.WriteAllText(Path.Combine(studioMapa, "DOMINGO.txt"), "08:15 C000\n");
+    var studioFrom = new DateTime(2026, 11, 8, 7, 0, 0);
+    var studioSnapshot = Studio24HourSchedule.Build(studioGrade, studioMapa,
+        catalog, studioFrom);
+    Check(studioSnapshot.Blocks.Count == 3 &&
+        studioSnapshot.Audio.Count == 4 &&
+        studioSnapshot.Blocks.Select(x => x.Source).SequenceEqual(["GRADE", "MAPA", "GRADE"]) &&
+        studioSnapshot.Ready == 4 && studioSnapshot.Pending == 0 &&
+        studioSnapshot.CommercialBlocks == 1 && studioSnapshot.MusicBlocks == 2,
+        "Estudio integra GRADE e MAPA em ordem cronologica com audios identificados");
+    File.WriteAllText(Path.Combine(studioGrade, "DOMINGO.txt"),
+        "08:00 VHT CODIGO_INEXISTENTE MUSIC\n10:00 MUSIC\n");
+    var studioPartial = Studio24HourSchedule.Build(studioGrade, studioMapa,
+        catalog, studioFrom);
+    Check(studioPartial.Blocks.Count == 3 && studioPartial.Audio.Count == 5 &&
+        studioPartial.Pending == 1 && studioPartial.Ready == 4 &&
+        studioPartial.Audio[1].Status == "PENDENTE" &&
+        studioPartial.Audio[0].Status == "RESOLVIDO" &&
+        studioPartial.Audio[2].Status == "RESOLVIDO",
+        "Estudio mostra audios validos em bloco incompleto sem liberar sua execucao");
+
     var catalogCache = new CatalogSnapshotCache();
     var cachedCatalog = catalogCache.Get(codeFile, mapDir, musicDir, tuesday);
     Check(ReferenceEquals(cachedCatalog, catalogCache.Get(codeFile, mapDir, musicDir,
