@@ -59,6 +59,7 @@ public partial class MainWindow : Window
     private bool _autoScanBusy;
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly List<PlannedTxtBlock> _clockBlocks = [];
+    private readonly HashSet<string> _hardStartInProgress = new(StringComparer.OrdinalIgnoreCase);
     private bool _clockRefreshing;
     private bool _autoContinueArmed;
     private readonly TtsPrewarmTracker _ttsPrewarmAttempts = new();
@@ -1980,9 +1981,11 @@ public partial class MainWindow : Window
         foreach (var block in _clockBlocks)
         {
             var key = $"{block.Source}|{block.ScheduledAt:yyyy-MM-ddTHH:mm}|{block.SourceFile}";
-            if (_preparedKeys.Contains(key)) continue;
-            var delta = now - block.ScheduledAt;
-            if (delta < TimeSpan.Zero) continue;
+            // A second clock tick can enter while the first is awaiting a
+            // cached TTS lookup. Never execute or mark this block twice.
+            if (_preparedKeys.Contains(key) || _hardStartInProgress.Contains(key)) continue;
+            var deadline = HardDeadlinePolicy.Check(block.ScheduledAt, now);
+            if (deadline == HardDeadlineState.Early) continue;
             if (_clockBlocks.Count(x => x.ScheduledAt == block.ScheduledAt) > 1)
             {
                 _preparedKeys.Add(key);
@@ -1990,7 +1993,7 @@ public partial class MainWindow : Window
                 SaveSession();
                 continue;
             }
-            if (delta > TimeSpan.FromSeconds(8))
+            if (deadline == HardDeadlineState.Missed)
             {
                 _preparedKeys.Add(key);
                 HardScheduleStatus.Text = $"{block.Source} {block.Start}: horário perdido; não executado fora da hora.";
@@ -2002,11 +2005,32 @@ public partial class MainWindow : Window
                 HardScheduleStatus.Text = "Cadastro ausente: horário rígido bloqueado.";
                 return;
             }
+            if (!_hardStartInProgress.Add(key)) continue;
             try
             {
                 // At the exact clock boundary only cached TTS is accepted.
                 // Network generation on a hard deadline could delay commercials.
                 var generated = await TtsCommandStore.PrepareCodesAsync(block.Codes, false, block);
+                // An asynchronous cache lookup may finish after the eight-
+                // second tolerance. Never interrupt the AR with a late spot.
+                // Also honour a manual switch-off while the lookup was pending.
+                if (HardScheduleCheckbox.IsChecked != true)
+                {
+                    HardScheduleStatus.Text = "Relógio rígido desligado durante a preparação; sem disparo.";
+                    return;
+                }
+                var afterPreparation = HardDeadlinePolicy.Check(block.ScheduledAt, DateTime.Now);
+                if (afterPreparation != HardDeadlineState.OnTime)
+                {
+                    if (afterPreparation == HardDeadlineState.Missed)
+                    {
+                        _preparedKeys.Add(key);
+                        HardScheduleStatus.Text = $"{block.Source} {block.Start}: horário expirou durante a preparação; não executado atrasado.";
+                        StudioEventLog.Write("HORARIO_RIGIDO_PERDIDO", key);
+                        SaveSession();
+                    }
+                    continue;
+                }
                 var prepared = _catalogCache.Get(_catalogFile, _txtMapFolder, _libraryFolder)
                     .PrepareTestBlock(block, allowHardStart: true, clockFolder: _hourBankFolder,
                         generatedTts: generated);
@@ -2015,6 +2039,21 @@ public partial class MainWindow : Window
                     _preparedKeys.Add(key);
                     HardScheduleStatus.Text = $"BLOQUEADO {block.Source} {block.Start}: {prepared.Error}";
                     SaveSession();
+                    continue;
+                }
+                // The catalog can also take time to resolve a large block.
+                // Validate the deadline again immediately before starting AR.
+                if (HardScheduleCheckbox.IsChecked != true) return;
+                var beforeStart = HardDeadlinePolicy.Check(block.ScheduledAt, DateTime.Now);
+                if (beforeStart != HardDeadlineState.OnTime)
+                {
+                    if (beforeStart == HardDeadlineState.Missed)
+                    {
+                        _preparedKeys.Add(key);
+                        HardScheduleStatus.Text = $"{block.Source} {block.Start}: preparação ultrapassou o horário; bloco não disparado.";
+                        StudioEventLog.Write("HORARIO_RIGIDO_PERDIDO", key);
+                        SaveSession();
+                    }
                     continue;
                 }
                 if (!_engine.TryStartHardBlock(prepared.Items, key))
@@ -2027,6 +2066,7 @@ public partial class MainWindow : Window
                 SaveSession();
             }
             catch (Exception ex) { HardScheduleStatus.Text = "Agendador bloqueado: " + ex.Message; }
+            finally { _hardStartInProgress.Remove(key); }
         }
         var next = _clockBlocks.FirstOrDefault(x => x.ScheduledAt > now &&
             !_preparedKeys.Contains($"{x.Source}|{x.ScheduledAt:yyyy-MM-ddTHH:mm}|{x.SourceFile}"));

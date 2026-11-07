@@ -455,6 +455,17 @@ Check(AutomaticFeederCapacityPolicy.Check("C000, C001 @TTS_CHAMADA", 9) ==
     AutomaticFeederCapacityPolicy.Check("C000 C001", 8) ==
         AutomaticFeederCapacityStatus.Ready,
     "alimentador espera vagas sem gastar TTS nem passar bloco posterior na frente");
+var deadlineAt = new DateTime(2026, 11, 7, 14, 0, 0);
+Check(HardDeadlinePolicy.Check(deadlineAt, deadlineAt.AddMilliseconds(-1)) ==
+        HardDeadlineState.Early &&
+    HardDeadlinePolicy.Check(deadlineAt, deadlineAt) == HardDeadlineState.OnTime &&
+    HardDeadlinePolicy.Check(deadlineAt, deadlineAt.AddSeconds(8)) ==
+        HardDeadlineState.OnTime &&
+    HardDeadlinePolicy.Check(deadlineAt, deadlineAt.AddMilliseconds(8001)) ==
+        HardDeadlineState.Missed &&
+    HardDeadlinePolicy.Check(deadlineAt, deadlineAt.AddSeconds(1),
+        TimeSpan.Zero) == HardDeadlineState.Missed,
+    "relogio rigido nunca dispara antes da hora nem apos a janela de tolerancia");
 var commercialGroup = new CommercialGroup("C123", "Loja exemplo", true,
     "2026-11-01", "2026-11-30", [
         new CommercialGroupItem("track1", "", true, "", ""),

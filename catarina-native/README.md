@@ -126,6 +126,15 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - A prévia visual extra foi adiada. A programação de 24 horas, a edição em rascunho e as transições existentes permanecem sem alteração neste pacote. A aprovação da compilação não equivale a teste no AR da emissora.
 - Pacote de Windows x64: `Catarina_Nativo_Estudio_24H_14_Windows_x64`.
 
+## Proteção do relógio rígido — pacote 15
+
+- O agendador de horários rígidos impede **duas tentativas simultâneas** para o mesmo bloco quando o relógio de 1 segundo dispara durante uma preparação assíncrona.
+- A tolerância de 8 segundos é conferida antes e depois da preparação TTS e novamente imediatamente antes de acionar o motor. Comerciais prontos tarde demais não entram no AR fora da hora prevista.
+- Se o operador desligar o agendador durante a preparação, o bloco não será disparado ao concluir.
+- Um bloco ainda em preparação não é falsamente marcado como horário perdido por outra passagem do relógio. Falhas de prazo são registradas e exibidas.
+- O comportamento foi coberto por testes de limite de horário. A validação com relógio real e a mesa de som continua necessária antes de uso ao vivo.
+- Pacote Windows x64: `Catarina_Nativo_Estudio_24H_15_Windows_x64`.
+
 ## O que esta base já implementa no código
 
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.
