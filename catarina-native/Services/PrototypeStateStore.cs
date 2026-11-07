@@ -8,6 +8,7 @@ namespace Catarina.Native.Services;
 public sealed class PrototypeState
 {
     public string LibraryFolder { get; set; } = "";
+    public string TxtGradeFolder { get; set; } = "";
     public string? AirDeviceId { get; set; }
     public string? CueDeviceId { get; set; }
     public string? AuxiliaryDeviceId { get; set; }
@@ -15,6 +16,7 @@ public sealed class PrototypeState
     public float CueVolume { get; set; } = 1f;
     public float AuxiliaryVolume { get; set; } = 1f;
     public double CrossfadeSeconds { get; set; } = 2;
+    public bool SkipSilence { get; set; }
     public List<QueueEntry> Queue { get; set; } = [];
 }
 

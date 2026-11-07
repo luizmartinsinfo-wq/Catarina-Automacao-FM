@@ -90,7 +90,10 @@
           </Border>
           <Button Content="◉  Estúdio" Style="{StaticResource AccentButton}" HorizontalContentAlignment="Left" />
           <Button Content="♫  Acervo de áudios" IsEnabled="False" HorizontalContentAlignment="Left" />
-          <Button Content="▦  Roteiros e grade" IsEnabled="False" HorizontalContentAlignment="Left" />
+          <Button Content="▦  Escolher GRADE TXT" Click="ChooseTxtFolderButton_Click" HorizontalContentAlignment="Left" />
+          <Button Content="◷  Prévia TXT · 24h" Click="PreviewTxtButton_Click" HorizontalContentAlignment="Left" />
+          <TextBlock x:Name="TxtGradeFolderText" Foreground="{StaticResource MutedBrush}"
+                     Margin="8,2,0,8" FontSize="10" TextWrapping="Wrap">Nenhuma pasta GRADE selecionada</TextBlock>
           <Button Content="≋  Locutores TTS" IsEnabled="False" HorizontalContentAlignment="Left" />
           <Button Content="✦  Locutor Inteligente" IsEnabled="False" HorizontalContentAlignment="Left" />
           <Button Content="↺  Histórico" IsEnabled="False" HorizontalContentAlignment="Left" />
@@ -218,6 +221,11 @@
                       ValueChanged="CrossfadeSlider_ValueChanged" />
               <TextBlock FontSize="11" Foreground="{StaticResource MutedBrush}"
                          TextWrapping="Wrap">0 s: transição direta. Acima de 0: sobreposição e fades automáticos.</TextBlock>
+              <CheckBox x:Name="SkipSilenceCheckbox" Margin="5,11,0,4"
+                        Content="Ignorar silêncios (experimental)"
+                        Click="SkipSilenceCheckbox_Click" />
+              <TextBlock FontSize="11" Foreground="{StaticResource MutedBrush}"
+                         TextWrapping="Wrap">Analisa até 5 s da entrada e 6 s da saída, sem modificar o MP3. Desligado por padrão.</TextBlock>
               <TextBlock Margin="0,9,0,0" FontWeight="Bold" Foreground="#9FD5FF">PRÉ-ESCUTA</TextBlock>
               <ComboBox x:Name="CueDeviceCombo" DisplayMemberPath="Name" SelectedValuePath="Id"
                         SelectionChanged="DeviceCombo_SelectionChanged" Tag="Cue" />

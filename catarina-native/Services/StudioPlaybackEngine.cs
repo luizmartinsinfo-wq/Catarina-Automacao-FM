@@ -20,6 +20,7 @@ internal sealed class AudioDeck : IDisposable
     private string? _outputDeviceId;
     private float _volume = 1f;
     private float _envelope = 1f;
+    private double _tailSilenceSeconds;
     private bool _disposed;
 
     public event Action<Exception?>? Finished;
@@ -71,7 +72,8 @@ internal sealed class AudioDeck : IDisposable
             lock (_sync)
             {
                 if (_reader is null) return double.PositiveInfinity;
-                return Math.Max(0, (_reader.TotalTime - _reader.CurrentTime).TotalSeconds);
+                return Math.Max(0, (_reader.TotalTime - _reader.CurrentTime).TotalSeconds
+                    - _tailSilenceSeconds);
             }
         }
     }
@@ -86,7 +88,7 @@ internal sealed class AudioDeck : IDisposable
         get { lock (_sync) return _player is not null; }
     }
 
-    public void Play(string file)
+    public void Play(string file, bool skipSilence = false)
     {
         if (!File.Exists(file)) throw new FileNotFoundException("Áudio não encontrado", file);
         lock (_sync)
@@ -96,6 +98,10 @@ internal sealed class AudioDeck : IDisposable
             try
             {
                 _reader = new AudioFileReader(file);
+                var silence = skipSilence ? SilenceBoundaryAnalyzer.Get(file) : default;
+                _tailSilenceSeconds = silence.TailSeconds;
+                if (silence.HeadSeconds > 0)
+                    _reader.CurrentTime = TimeSpan.FromSeconds(silence.HeadSeconds);
                 _volumeProvider = new VolumeSampleProvider(_reader) { Volume = _volume * _envelope };
                 var builder = new WasapiPlayerBuilder()
                     .WithSharedMode()
@@ -163,6 +169,7 @@ internal sealed class AudioDeck : IDisposable
         _volumeProvider = null;
         _reader?.Dispose();
         _reader = null;
+        _tailSilenceSeconds = 0;
         _device?.Dispose();
         _device = null;
     }
@@ -205,6 +212,7 @@ public sealed class StudioPlaybackEngine : IDisposable
     private bool _paused;
     private bool _disposed;
     private bool _pendingAdvance;
+    private bool _skipSilence;
     private QueueEntry? _current;
 
     public event Action? QueueChanged;
@@ -225,6 +233,21 @@ public sealed class StudioPlaybackEngine : IDisposable
         set { lock (_sync) _crossfadeSeconds = Math.Clamp(value, 0, 6); }
     }
 
+    public bool SkipSilence
+    {
+        get { lock (_sync) return _skipSilence; }
+        set
+        {
+            string[] paths;
+            lock (_sync)
+            {
+                _skipSilence = value;
+                paths = value ? _queue.Select(x => x.Path).Distinct().ToArray() : [];
+            }
+            foreach (var path in paths) SilenceBoundaryAnalyzer.WarmUp(path);
+        }
+    }
+
     public bool IsPlaying { get { lock (_sync) return _playing; } }
     public bool IsPaused { get { lock (_sync) return _paused; } }
 
@@ -235,24 +258,30 @@ public sealed class StudioPlaybackEngine : IDisposable
 
     public void RestoreQueue(IEnumerable<QueueEntry> items)
     {
+        string[] paths;
         lock (_sync)
         {
             if (_playing) throw new InvalidOperationException("Pare a grade antes de restaurá-la.");
             _queue.Clear();
             _queue.AddRange(items.Where(i => !string.IsNullOrWhiteSpace(i.Path)).Select(Copy));
+            paths = _skipSilence ? _queue.Select(x => x.Path).Distinct().ToArray() : [];
         }
+        foreach (var path in paths) SilenceBoundaryAnalyzer.WarmUp(path);
         QueueChanged?.Invoke();
     }
 
     public void Insert(QueueEntry entry, string? afterId = null)
     {
+        bool warm;
         lock (_sync)
         {
             ThrowIfDisposed();
             var i = afterId is null ? -1 : _queue.FindIndex(x => x.Id == afterId);
             if (i < 0) _queue.Add(Copy(entry));
             else _queue.Insert(i + 1, Copy(entry));
+            warm = _skipSilence;
         }
+        if (warm) SilenceBoundaryAnalyzer.WarmUp(entry.Path);
         QueueChanged?.Invoke();
     }
 
@@ -412,6 +441,7 @@ public sealed class StudioPlaybackEngine : IDisposable
     {
         QueueEntry? newCurrent = null;
         bool queueChanged = false;
+        bool advanceAfterSilence = false;
         List<string> warnings = [];
         lock (_sync)
         {
@@ -445,7 +475,7 @@ public sealed class StudioPlaybackEngine : IDisposable
                     try
                     {
                         idle.Envelope = 0;
-                        idle.Play(candidate.Path); // Abre o próximo arquivo antes do fim do atual.
+                        idle.Play(candidate.Path, _skipSilence);
                         _outgoingDeck = _currentDeck;
                         _currentDeck = idle;
                         _current = candidate;
@@ -462,10 +492,18 @@ public sealed class StudioPlaybackEngine : IDisposable
                     }
                 }
             }
+            else if (_skipSilence && _crossfadeSeconds == 0 &&
+                     _current is { Loop: false } && _queue.Count > 0 &&
+                     _currentDeck.IsActive && _currentDeck.RemainingSeconds <= 0.12)
+            {
+                _currentDeck.Stop();
+                advanceAfterSilence = true;
+            }
         }
         if (queueChanged) QueueChanged?.Invoke();
         foreach (var warning in warnings) Warning?.Invoke(warning);
         if (newCurrent is not null) NowPlayingChanged?.Invoke(newCurrent);
+        if (advanceAfterSilence) PlayNext();
     }
 
     private void ResetAirDecks()
@@ -510,7 +548,7 @@ public sealed class StudioPlaybackEngine : IDisposable
             try
             {
                 _currentDeck.Envelope = 1;
-                _currentDeck.Play(next.Path);
+                _currentDeck.Play(next.Path, SkipSilence);
                 NowPlayingChanged?.Invoke(Copy(next));
                 return;
             }

@@ -23,6 +23,7 @@ public partial class MainWindow : Window
     private Point _dragStart;
     private bool _loading = true;
     private string _libraryFolder = "";
+    private string _txtGradeFolder = "";
 
     public MainWindow()
     {
@@ -70,8 +71,13 @@ public partial class MainWindow : Window
             CrossfadeSlider.Value = Math.Clamp(state.CrossfadeSeconds, 0, 6);
             _engine.CrossfadeSeconds = CrossfadeSlider.Value;
             CrossfadeText.Text = $"CROSSFADE · {CrossfadeSlider.Value:0.0} s";
+            SkipSilenceCheckbox.IsChecked = state.SkipSilence;
+            _engine.SkipSilence = state.SkipSilence;
 
             _libraryFolder = state.LibraryFolder;
+            _txtGradeFolder = state.TxtGradeFolder;
+            TxtGradeFolderText.Text = string.IsNullOrWhiteSpace(_txtGradeFolder)
+                ? "Nenhuma pasta GRADE selecionada" : _txtGradeFolder;
             _loading = false;
             RefreshQueue();
             UpdateTransport();
@@ -151,6 +157,39 @@ public partial class MainWindow : Window
         };
         if (dialog.ShowDialog(this) == true)
             _ = LoadLibraryAsync(dialog.FolderName);
+    }
+
+    private void ChooseTxtFolderButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Selecionar pasta GRADE TXT (somente leitura)",
+            InitialDirectory = Directory.Exists(_txtGradeFolder) ? _txtGradeFolder : "",
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        _txtGradeFolder = dialog.FolderName;
+        TxtGradeFolderText.Text = _txtGradeFolder;
+        SetStatus("Pasta GRADE TXT selecionada para consulta. Nenhum arquivo foi alterado.");
+    }
+
+    private async void PreviewTxtButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!Directory.Exists(_txtGradeFolder))
+        {
+            SetStatus("Escolha primeiro a pasta GRADE TXT na barra lateral.", true);
+            return;
+        }
+        try
+        {
+            SetStatus("Lendo os próximos blocos TXT em segundo plano…");
+            var folder = _txtGradeFolder;
+            var now = DateTime.Now;
+            var blocks = await Task.Run(() => ReadOnlyTxtPlanReader.Read24Hours(folder, now));
+            new TxtPreviewWindow(folder, blocks) { Owner = this }.Show();
+            SetStatus($"Prévia de 24 horas aberta com {blocks.Count} blocos. Grade AR intacta.");
+        }
+        catch (Exception ex) { SetStatus("Não foi possível ler GRADE TXT: " + ex.Message, true); }
     }
 
     private void AddFilesButton_Click(object sender, RoutedEventArgs e)
@@ -289,6 +328,15 @@ public partial class MainWindow : Window
         CrossfadeText.Text = $"CROSSFADE · {CrossfadeSlider.Value:0.0} s";
     }
 
+    private void SkipSilenceCheckbox_Click(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _engine.SkipSilence = SkipSilenceCheckbox.IsChecked == true;
+        SetStatus(_engine.SkipSilence
+            ? "Analisando inícios e finais em segundo plano. A análise vale para os próximos áudios."
+            : "Análise de silêncio desativada.");
+    }
+
     private void SaveButton_Click(object sender, RoutedEventArgs e) => SaveSession();
 
     private void SaveSession()
@@ -298,6 +346,7 @@ public partial class MainWindow : Window
             PrototypeStateStore.Save(new PrototypeState
             {
                 LibraryFolder = _libraryFolder,
+                TxtGradeFolder = _txtGradeFolder,
                 AirDeviceId = _engine.GetOutput(StudioRoute.Air),
                 CueDeviceId = _engine.GetOutput(StudioRoute.Cue),
                 AuxiliaryDeviceId = _engine.GetOutput(StudioRoute.Auxiliary),
@@ -305,6 +354,7 @@ public partial class MainWindow : Window
                 CueVolume = _engine.GetVolume(StudioRoute.Cue),
                 AuxiliaryVolume = _engine.GetVolume(StudioRoute.Auxiliary),
                 CrossfadeSeconds = _engine.CrossfadeSeconds,
+                SkipSilence = _engine.SkipSilence,
                 Queue = _engine.QueueSnapshot().ToList()
             });
             SetStatus("Grade do protótipo salva separadamente, sem alterar a automação atual.");
