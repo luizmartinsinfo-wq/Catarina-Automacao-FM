@@ -45,6 +45,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _studio24Timer = new() { Interval = TimeSpan.FromMinutes(3) };
     private bool _studio24Busy;
+    private bool _studio24RefreshQueued;
     private readonly List<PlannedTxtBlock> _clockBlocks = [];
     private bool _clockRefreshing;
     private bool _autoContinueArmed;
@@ -391,7 +392,12 @@ public partial class MainWindow : Window
     // Refreshing it cannot launch PLAY or generate an AI voice.
     private async Task RefreshStudio24Async()
     {
-        if (_loading || _studio24Busy) return;
+        if (_loading) return;
+        if (_studio24Busy)
+        {
+            _studio24RefreshQueued = true;
+            return;
+        }
         if (!Directory.Exists(_txtGradeFolder) && !Directory.Exists(_txtMapFolder))
         {
             StudioTimelineGrid.ItemsSource = null;
@@ -416,6 +422,9 @@ public partial class MainWindow : Window
                 return Studio24HourSchedule.Build(grade, mapa, catalog, from, clock);
             });
 
+            // If an operator switched folders while loading, discard the
+            // old result; the queued refresh will use the newest paths.
+            if (_studio24RefreshQueued) return;
             var selected = StudioTimelineGrid.SelectedItem as PlannedAudioRow;
             StudioTimelineGrid.ItemsSource = preview.Audio;
             if (selected is not null)
@@ -435,7 +444,15 @@ public partial class MainWindow : Window
             Studio24Sources.Text = "Corrija a origem TXT indicada e atualize novamente.";
             StudioEventLog.Write("ESTUDIO_24H_PENDENTE", ex.Message);
         }
-        finally { _studio24Busy = false; }
+        finally
+        {
+            _studio24Busy = false;
+            if (_studio24RefreshQueued)
+            {
+                _studio24RefreshQueued = false;
+                _ = RefreshStudio24Async();
+            }
+        }
     }
 
     private async void ReloadStudio24Button_Click(object sender, RoutedEventArgs e)
