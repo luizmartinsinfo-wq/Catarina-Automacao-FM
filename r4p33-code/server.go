@@ -334,6 +334,7 @@ func (a *App) handler() http.Handler {
 	mux.HandleFunc("GET /api/credentials", a.credentials)
 	mux.HandleFunc("POST /api/credentials", a.credentials)
 	mux.HandleFunc("POST /api/tts", a.tts)
+	mux.HandleFunc("GET /api/elevenlabs-voices", a.elevenLabsVoices)
 	mux.HandleFunc("POST /api/tts-preset", a.ttsPreset)
 	mux.HandleFunc("POST /api/shutdown", func(w http.ResponseWriter, r *http.Request) {
 		if a.nativeShell && officialAudioRunning() {
