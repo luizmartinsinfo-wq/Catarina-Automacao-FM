@@ -10,13 +10,15 @@ public partial class TxtPreviewWindow : Window
 {
     private readonly Action<PlannedTxtBlock> _prepareBlock;
     private readonly PlanDraftEditor _draft;
+    private readonly LegacyCatalogReader? _catalog;
 
     public TxtPreviewWindow(string folder, IReadOnlyList<PlannedTxtBlock> blocks,
-        Action<PlannedTxtBlock> prepareBlock)
+        Action<PlannedTxtBlock> prepareBlock, LegacyCatalogReader? catalog = null)
     {
         InitializeComponent();
         _prepareBlock = prepareBlock;
         _draft = new PlanDraftEditor(blocks);
+        _catalog = catalog;
         SourceText.Text = folder;
         RefreshDraft();
     }
@@ -25,8 +27,18 @@ public partial class TxtPreviewWindow : Window
     {
         PreviewGrid.ItemsSource = null;
         PreviewGrid.ItemsSource = _draft.Blocks;
-        CountText.Text = $"{_draft.Blocks.Count} blocos nas próximas 24h · GRADE e MAPA independentes.";
+        var items = PlannedAudioProjection.Create(_draft.Blocks, _catalog?.Resolve);
+        AudioTimelineGrid.ItemsSource = items;
+        CountText.Text = $"{_draft.Blocks.Count} blocos / {items.Count} referências nas próximas 24h.";
         if (selected is not null) PreviewGrid.SelectedItem = selected;
+    }
+
+    private void AudioTimelineGrid_SelectionChanged(object sender,
+        System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (AudioTimelineGrid.SelectedItem is not PlannedAudioRow row) return;
+        PreviewGrid.SelectedItem = row.Block;
+        DraftCodesText.Text = row.Block.Codes;
     }
 
     private void PreviewGrid_SelectionChanged(object sender,
@@ -101,7 +113,9 @@ public partial class TxtPreviewWindow : Window
 
     private void PrepareBlockButton_Click(object sender, RoutedEventArgs e)
     {
-        if (PreviewGrid.SelectedItem is PlannedTxtBlock block) _prepareBlock(block);
+        var block = (AudioTimelineGrid.SelectedItem as PlannedAudioRow)?.Block ??
+            PreviewGrid.SelectedItem as PlannedTxtBlock;
+        if (block is not null) _prepareBlock(block);
         else MessageBox.Show(this, "Selecione um bloco na lista primeiro.",
             "Catarina Nativo", MessageBoxButton.OK, MessageBoxImage.Information);
     }

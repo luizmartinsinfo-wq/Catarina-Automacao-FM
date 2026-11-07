@@ -17,8 +17,9 @@
       <TextBlock x:Name="SourceText" TextWrapping="Wrap" Foreground="#B0C3D3" Margin="0,5" />
       <TextBlock Foreground="#FFBC76" TextWrapping="Wrap">Rascunho independente: edições não modificam a programação no AR nem os arquivos TXT originais.</TextBlock>
     </StackPanel>
-    <Border Grid.Row="1" BorderBrush="#374B58" BorderThickness="1" CornerRadius="8">
-      <DataGrid x:Name="PreviewGrid" IsReadOnly="True" AutoGenerateColumns="False" SelectionChanged="PreviewGrid_SelectionChanged"
+    <TabControl Grid.Row="1" Background="#151D26" BorderBrush="#374B58">
+      <TabItem Header="BLOCOS · GRADE/MAPA">
+       <DataGrid x:Name="PreviewGrid" IsReadOnly="True" AutoGenerateColumns="False" SelectionChanged="PreviewGrid_SelectionChanged"
                 GridLinesVisibility="None" AlternatingRowBackground="#263342"
                 Background="#1B2733" Foreground="#EAF2F8" HeadersVisibility="Column"
                 RowDetailsVisibilityMode="VisibleWhenSelected">
@@ -38,8 +39,26 @@
           <DataGridTextColumn Header="CADASTRO" Binding="{Binding Resolution}" Width="2*" />
           <DataGridTextColumn Header="PROGRAMA" Binding="{Binding Program}" Width="*" />
         </DataGrid.Columns>
-      </DataGrid>
-    </Border>
+       </DataGrid>
+      </TabItem>
+      <TabItem Header="ÁUDIOS · 24 HORAS">
+        <DataGrid x:Name="AudioTimelineGrid" IsReadOnly="True" AutoGenerateColumns="False"
+                  GridLinesVisibility="None" AlternatingRowBackground="#263342"
+                  Background="#1B2733" Foreground="#EAF2F8" HeadersVisibility="Column"
+                  SelectionChanged="AudioTimelineGrid_SelectionChanged">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="DATA" Binding="{Binding ScheduledAt, StringFormat=dd/MM}" Width="65" />
+            <DataGridTextColumn Header="HORA" Binding="{Binding Time}" Width="65" />
+            <DataGridTextColumn Header="MAPA/GRADE" Binding="{Binding Origin}" Width="95" />
+            <DataGridTextColumn Header="BLOCO" Binding="{Binding BlockLabel}" Width="85" />
+            <DataGridTextColumn Header="#" Binding="{Binding Position}" Width="35" />
+            <DataGridTextColumn Header="CÓDIGO" Binding="{Binding Code}" Width="110" />
+            <DataGridTextColumn Header="ÁUDIO / REFERÊNCIA" Binding="{Binding Description}" Width="3*" />
+            <DataGridTextColumn Header="ESTADO" Binding="{Binding Status}" Width="115" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </TabItem>
+    </TabControl>
     <Grid Grid.Row="2" Margin="0,11,0,8">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <StackPanel>

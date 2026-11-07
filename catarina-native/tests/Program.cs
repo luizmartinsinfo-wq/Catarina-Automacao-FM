@@ -132,6 +132,12 @@ Check(exportedGrade.Contains("08:00 M002 M001 M003") && !exportedGrade.Contains(
     "arquivo de grade separado do mapa");
 Check(exportedMap.Contains("!08:15 C001 C002") && !exportedMap.Contains("M001"),
     "horario rigido do mapa preservado na exportacao");
+var projected = PlannedAudioProjection.Create(draft.Blocks);
+Check(projected.Count == 5 && projected[0].Code == "M002" &&
+    projected[1].Code == "M001" && projected[3].Origin == "MAPA" &&
+    projected[3].BlockLabel == "RÍGIDO", "previsao de 24 horas mostra cada audio na ordem");
+Check(projected.All(x => x.Status == "SEM CADASTRO"),
+    "referencias continuam visiveis se cadastro nao estiver vinculado");
 var commercialGroup = new CommercialGroup("C123", "Loja exemplo", true,
     "2026-11-01", "2026-11-30", [
         new CommercialGroupItem("track1", "", true, "", ""),

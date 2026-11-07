@@ -359,10 +359,11 @@ public partial class MainWindow : Window
                     };
                 }).OrderBy(x => x.ScheduledAt)
                   .ThenBy(x => x.Source == "MAPA" ? 0 : 1).ToArray();
-                return (Blocks: resolved, CatalogCount: catalog?.RegisteredCodes ?? 0);
+                return (Blocks: resolved, CatalogCount: catalog?.RegisteredCodes ?? 0, Catalog: catalog);
             });
             var paths = $"GRADE: {gradeFolder}\nMAPA: {mapFolder}\nCadastro: {catalogFile}";
-            new TxtPreviewWindow(paths, preview.Blocks, PreparePlannedTestBlock) { Owner = this }.Show();
+            new TxtPreviewWindow(paths, preview.Blocks, PreparePlannedTestBlock, preview.Catalog)
+                { Owner = this }.Show();
             SetStatus($"Prévia: {preview.Blocks.Length} blocos e {preview.CatalogCount} códigos cadastrados. AR intacto.");
         }
         catch (Exception ex) { SetStatus("Não foi possível ler GRADE TXT: " + ex.Message, true); }
