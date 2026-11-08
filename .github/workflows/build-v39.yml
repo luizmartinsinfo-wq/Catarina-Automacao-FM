@@ -128,7 +128,9 @@ jobs:
           if (Test-Path -LiteralPath $main) {
             $text = Get-Content -LiteralPath $main -Raw
             $text = $text.Replace('var audio = QueueEntry.FromFile(localAudio);', 'var droppedAudio = QueueEntry.FromFile(localAudio);')
-            $text = $text.Replace('CanDropAcrossOperationalCategories(null, target, audio)) AddLibraryAudio(audio, target?.QueuedItem?.Id);', 'CanDropAcrossOperationalCategories(null, target, droppedAudio)) AddLibraryAudio(droppedAudio, target?.QueuedItem?.Id);')
+            $pattern = 'var droppedAudio = QueueEntry\.FromFile\(localAudio\);\s*if \(CanDropAcrossOperationalCategories\(null, target, audio\)\) AddLibraryAudio\(audio, target\?\.QueuedItem\?\.Id\);'
+            $replacement = "var droppedAudio = QueueEntry.FromFile(localAudio);`r`n            if (CanDropAcrossOperationalCategories(null, target, droppedAudio)) AddLibraryAudio(droppedAudio, target?.QueuedItem?.Id);"
+            $text = [regex]::Replace($text, $pattern, $replacement, 1)
             Set-Content -LiteralPath $main -Value $text -Encoding UTF8
           }
 
