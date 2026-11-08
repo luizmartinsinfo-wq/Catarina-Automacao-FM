@@ -96,6 +96,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        InitializeNativeQuickPads();
         RehostLegacyStudioGrids();
         QueueGrid.ItemsSource = _queue;
         LibraryGrid.ItemsSource = _library;
@@ -151,7 +152,11 @@ public partial class MainWindow : Window
         _mainTimelineTimer.Tick += async (_, _) => await RefreshMainTimelineAsync();
         _clockTimer.Tick += async (_, _) => await ClockTickAsync();
         _clockTimer.Tick += (_, _) => UpdateLegacyTransport();
-        _checkpointTimer.Tick += (_, _) => SaveSession(silent: true);
+        _checkpointTimer.Tick += (_, _) =>
+        {
+            SaveSession(silent: true);
+            SaveNativeSurface();
+        };
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -169,6 +174,7 @@ public partial class MainWindow : Window
             AirDeviceCombo.ItemsSource = _devices;
             CueDeviceCombo.ItemsSource = _devices;
             AuxDeviceCombo.ItemsSource = _devices;
+            ButtonsDeviceCombo.ItemsSource = _devices;
 
             var state = PrototypeStateStore.Load();
             _timelineDraft.Restore(TimelineDraftStore.Load());
@@ -194,6 +200,8 @@ public partial class MainWindow : Window
             _engine.SetVolume(StudioRoute.Air, (float)AirVolumeSlider.Value / 100);
             _engine.SetVolume(StudioRoute.Cue, (float)CueVolumeSlider.Value / 100);
             _engine.SetVolume(StudioRoute.Auxiliary, (float)AuxVolumeSlider.Value / 100);
+            RestoreNativeQuickPads();
+            RestoreNativeMixer();
             CrossfadeSlider.Value = Math.Clamp(state.CrossfadeSeconds, 0, 6);
             _engine.CrossfadeSeconds = CrossfadeSlider.Value;
             CrossfadeText.Text = $"CROSSFADE · {CrossfadeSlider.Value:0.0} s";
@@ -360,6 +368,7 @@ public partial class MainWindow : Window
     private void UpdateLegacyTransport()
     {
         if (LegacyClockText is null) return;
+        UpdateNativeAirMeters();
         var now = DateTime.Now;
         LegacyClockText.Text = now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
         LegacyDateText.Text = now.ToString("dddd, dd 'de' MMM", new CultureInfo("pt-BR"));
@@ -2327,6 +2336,7 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (TryHandleQuickPadHotkey(e)) { e.Handled = true; return; }
         if (e.Key != Key.P || Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)) return;
         // P alone should not interrupt text entry; Ctrl+P always operates the
         // transport, as requested by the studio keyboard layout.
@@ -2389,13 +2399,16 @@ public partial class MainWindow : Window
     }
     private void StopButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_engine.IsPlaying && MessageBox.Show(this,
-                "Parar imediatamente a reprodução da saída AR? Esta ação interrompe o áudio atual.",
+        if ((_engine.IsPlaying || _quickPads.Any(p => p.IsPlaying)) && MessageBox.Show(this,
+                "Parar imediatamente a reprodução do AR, botões e pré-escuta?",
                 "Confirmar STOP geral", MessageBoxButton.YesNo,
                 MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
             return;
         _autoContinueArmed = false;
         Execute(_engine.Stop);
+        _quickPadPlayer.StopAll();
+        Execute(_engine.StopPreview);
+        Execute(_engine.StopAuxiliary);
         StudioEventLog.Write("OPERADOR_STOP");
     }
 
@@ -2455,7 +2468,9 @@ public partial class MainWindow : Window
     {
         if (_loading || sender is not Slider slider ||
             !Enum.TryParse<StudioRoute>(slider.Tag as string, out var route)) return;
-        _engine.SetVolume(route, (float)(slider.Value / 100));
+        // The master controls store their non-muted levels. A mute only
+        // affects the matching channel and never the independent CUE route.
+        ApplyNativeMixerVolumes();
     }
 
     private void CrossfadeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -2971,9 +2986,9 @@ public partial class MainWindow : Window
                 AirDeviceId = _engine.GetOutput(StudioRoute.Air),
                 CueDeviceId = _engine.GetOutput(StudioRoute.Cue),
                 AuxiliaryDeviceId = _engine.GetOutput(StudioRoute.Auxiliary),
-                AirVolume = _engine.GetVolume(StudioRoute.Air),
-                CueVolume = _engine.GetVolume(StudioRoute.Cue),
-                AuxiliaryVolume = _engine.GetVolume(StudioRoute.Auxiliary),
+                AirVolume = (float)AirVolumeSlider.Value / 100,
+                CueVolume = (float)CueVolumeSlider.Value / 100,
+                AuxiliaryVolume = (float)AuxVolumeSlider.Value / 100,
                 CrossfadeSeconds = _engine.CrossfadeSeconds,
                 SkipSilence = _engine.SkipSilence,
                 AutoTxtEnabled = AutoTxtCheckbox.IsChecked == true,
@@ -3002,7 +3017,10 @@ public partial class MainWindow : Window
         _mainTimelineTimer.Stop();
         _clockTimer.Stop();
         _checkpointTimer.Stop();
+        _gradeFadeTimer.Stop();
         SaveSession();
+        SaveNativeSurface();
+        _quickPadPlayer.Dispose();
         _engine.Dispose();
     }
 }
