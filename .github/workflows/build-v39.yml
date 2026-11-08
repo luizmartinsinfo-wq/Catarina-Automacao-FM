@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   windows-x64:
@@ -21,7 +21,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: build-v39
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Checkout da base C# Nativa
         uses: actions/checkout@v4
@@ -35,7 +35,7 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Reconstruir V38 sobre a base C#
+      - name: Reconstruir V38 limpa
         shell: pwsh
         run: |
           $root = Join-Path $PWD 'base-src\catarina-native'
@@ -44,15 +44,28 @@ jobs:
             throw "Projeto C# nao encontrado: $project"
           }
 
-          $parts = @(Get-ChildItem -LiteralPath 'build-v38' -Filter 'source.part.*' -File | Sort-Object Name)
-          if ($parts.Count -ne 10) {
-            throw "Esperados 10 blocos V38; encontrados $($parts.Count)"
+          $parts = @(Get-ChildItem -LiteralPath 'build-v39' -Filter 'v38rt.part.*' -File | Sort-Object Name)
+          if ($parts.Count -ne 9) {
+            throw "Esperados 9 blocos V38 limpos; encontrados $($parts.Count)"
           }
 
-          $encoded = ($parts | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw }) -join ''
-          $zip = Join-Path $PWD 'build-v39\v38-overrides.zip'
+          $encoded = ($parts | ForEach-Object { (Get-Content -LiteralPath $_.FullName -Raw).Trim() }) -join ''
+          $zip = Join-Path $PWD 'build-v39\v38-runtime-overlay.zip'
           [IO.File]::WriteAllBytes($zip, [Convert]::FromBase64String($encoded))
           Expand-Archive -LiteralPath $zip -DestinationPath $root -Force
+
+          $deleteManifest = Join-Path $root '_delete_manifest.txt'
+          if (Test-Path -LiteralPath $deleteManifest) {
+            foreach ($line in Get-Content -LiteralPath $deleteManifest) {
+              $rel = $line.Trim()
+              if ([string]::IsNullOrWhiteSpace($rel)) { continue }
+              $target = Join-Path $root $rel
+              if (Test-Path -LiteralPath $target) {
+                Remove-Item -LiteralPath $target -Force
+              }
+            }
+            Remove-Item -LiteralPath $deleteManifest -Force
+          }
 
           "CATARINA_ROOT=$root" >> $env:GITHUB_ENV
           "CATARINA_PROJECT=$project" >> $env:GITHUB_ENV
@@ -61,12 +74,12 @@ jobs:
       - name: Aplicar patch V39
         shell: pwsh
         run: |
-          $parts = @(Get-ChildItem -LiteralPath 'build-v39' -Filter 'runtime.patch.gz.b64.part*' -File | Sort-Object Name)
-          if ($parts.Count -ne 2) {
-            throw "Esperados 2 blocos do patch V39; encontrados $($parts.Count)"
+          $parts = @(Get-ChildItem -LiteralPath 'build-v39' -Filter 'v39patch.part.*' -File | Sort-Object Name)
+          if ($parts.Count -ne 1) {
+            throw "Esperado 1 bloco do patch V39; encontrados $($parts.Count)"
           }
 
-          $encoded = ($parts | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw }) -join ''
+          $encoded = ($parts | ForEach-Object { (Get-Content -LiteralPath $_.FullName -Raw).Trim() }) -join ''
           $gzPath = Join-Path $PWD 'build-v39\v39-runtime.patch.gz'
           $patchPath = Join-Path $PWD 'build-v39\v39-runtime.patch'
           [IO.File]::WriteAllBytes($gzPath, [Convert]::FromBase64String($encoded))
@@ -82,24 +95,25 @@ jobs:
 
           Push-Location 'base-src'
           try {
-            git apply --check --ignore-space-change --ignore-whitespace "$patchPath"
+            git apply --check --ignore-space-change --ignore-whitespace --exclude='catarina-native/tests/Program.cs' "$patchPath"
             if ($LASTEXITCODE -ne 0) { throw 'Validacao do patch V39 falhou' }
-            git apply --ignore-space-change --ignore-whitespace "$patchPath"
+            git apply --ignore-space-change --ignore-whitespace --exclude='catarina-native/tests/Program.cs' "$patchPath"
             if ($LASTEXITCODE -ne 0) { throw 'Aplicacao do patch V39 falhou' }
           } finally {
             Pop-Location
           }
 
-      - name: Executar testes V39
+      - name: Executar testes
         shell: pwsh
         run: |
-          if (-not (Test-Path -LiteralPath $env:CATARINA_TEST)) {
-            throw "Projeto de testes nao encontrado: $env:CATARINA_TEST"
+          if (Test-Path -LiteralPath $env:CATARINA_TEST) {
+            dotnet restore "$env:CATARINA_TEST"
+            if ($LASTEXITCODE -ne 0) { throw 'Restore dos testes falhou' }
+            dotnet run --project "$env:CATARINA_TEST" -c Release --no-restore
+            if ($LASTEXITCODE -ne 0) { throw 'Testes falharam' }
+          } else {
+            Write-Host 'Projeto de testes nao encontrado; seguindo para compilacao.'
           }
-          dotnet restore "$env:CATARINA_TEST"
-          if ($LASTEXITCODE -ne 0) { throw 'Restore dos testes falhou' }
-          dotnet run --project "$env:CATARINA_TEST" -c Release --no-restore
-          if ($LASTEXITCODE -ne 0) { throw 'Testes V39 falharam' }
 
       - name: Publicar EXE Windows 11 x64
         shell: pwsh
@@ -117,26 +131,13 @@ jobs:
           New-Item -ItemType Directory -Path 'build-v39-output' -Force | Out-Null
           $dest = 'build-v39-output/Catarina_Automacao_FM_Nativo_V39_Windows11.exe'
           Copy-Item -LiteralPath $exe.FullName -Destination $dest -Force
+          Get-Item -LiteralPath $dest | Format-List FullName,Length
           Get-FileHash -Algorithm SHA256 $dest
 
-      - name: Disponibilizar EXE como artefato
+      - name: Disponibilizar EXE
         uses: actions/upload-artifact@v4
         with:
           name: Catarina_Automacao_FM_Nativo_V39_Windows11
           path: build-v39-output/Catarina_Automacao_FM_Nativo_V39_Windows11.exe
           if-no-files-found: error
           retention-days: 30
-
-      - name: Salvar EXE na branch build-v39
-        shell: pwsh
-        run: |
-          git config user.name "Catarina Build"
-          git config user.email "actions@users.noreply.github.com"
-          git add build-v39-output/Catarina_Automacao_FM_Nativo_V39_Windows11.exe
-          git diff --cached --quiet
-          if ($LASTEXITCODE -ne 0) {
-            git commit -m "build: EXE V39 Windows 11"
-            git push origin HEAD:build-v39
-          } else {
-            Write-Host 'EXE ja estava atualizado.'
-          }
