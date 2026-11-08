@@ -1,0 +1,46 @@
+using System.IO;
+using System.Text.Json;
+
+namespace Catarina.Native.Services;
+
+public sealed record NativeMixerSettings
+{
+    public double GradeVolume { get; init; } = 100;
+    public double ButtonsVolume { get; init; } = 100;
+    public bool MuteAir { get; init; }
+    public bool MuteGrade { get; init; }
+    public bool MuteButtons { get; init; }
+    public bool MuteCue { get; init; }
+    public bool MuteAux { get; init; }
+    public int ButtonColumns { get; init; } = 1;
+    public string ButtonsDeviceId { get; init; } = "";
+}
+
+public static class NativeMixerSettingsStore
+{
+    private static readonly string FileName = System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Catarina.Automacao.Nativo", "studio-mixer.json");
+
+    public static NativeMixerSettings Load()
+    {
+        try
+        {
+            if (!File.Exists(FileName)) return new NativeMixerSettings();
+            return JsonSerializer.Deserialize<NativeMixerSettings>(File.ReadAllText(FileName))
+                ?? new NativeMixerSettings();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return new NativeMixerSettings();
+        }
+    }
+
+    public static void Save(NativeMixerSettings settings)
+    {
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(FileName)!);
+        var temporary = FileName + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(settings));
+        File.Move(temporary, FileName, true);
+    }
+}
