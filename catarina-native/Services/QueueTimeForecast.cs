@@ -22,6 +22,20 @@ public static class QueueTimeForecast
                 result.Add(new ForecastItem(item.Id, "IGNORADO", "—"));
                 continue;
             }
+            // A scheduled block cannot run before its TXT timestamp; the
+            // previous version predicted early starts for future breaks.
+            if (!string.IsNullOrWhiteSpace(item.BlockKey) &&
+                HardClockQueuePolicy.TryReadTime(item.BlockKey, out var scheduled))
+            {
+                if (reliable && !waitingForPlay && start < scheduled)
+                    start = scheduled;
+                if (ChronologicalSchedulePolicy.Check(item, now) == ScheduledEntryState.Expired ||
+                    (reliable && !waitingForPlay && item.ValidUntil is { } deadline && start >= deadline))
+                {
+                    result.Add(new ForecastItem(item.Id, "VENCIDO", "—"));
+                    continue;
+                }
+            }
             if (item.IsPauseCommand)
             {
                 result.Add(new ForecastItem(item.Id,

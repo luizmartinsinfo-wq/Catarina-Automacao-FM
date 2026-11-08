@@ -168,6 +168,34 @@ Check(slotBlocks.Select(b => b.Source + b.Start).SequenceEqual([
 Check(ChronologicalSchedulePolicy.Expiration(slotBlocks[0], slotBlocks) == slotTime.AddMinutes(15) &&
     ChronologicalSchedulePolicy.Expiration(slotBlocks[1], slotBlocks) == slotTime.AddMinutes(15),
     "ambos os blocos 12:00 vencem ao chegar 12:15");
+Check(!ScheduledSlotAdmissionPolicy.CanPrepare(slotBlocks[1], slotTime.AddMinutes(2),
+        [], slotTime.AddMinutes(15)) &&
+    ScheduledSlotAdmissionPolicy.CanPrepare(slotBlocks[1], slotTime.AddMinutes(2),
+        [slotTime], slotTime.AddMinutes(15)) &&
+    !ScheduledSlotAdmissionPolicy.CanPrepare(slotBlocks[1], slotTime.AddMinutes(15),
+        [slotTime], slotTime.AddMinutes(15)) &&
+    ScheduledSlotAdmissionPolicy.CanPrepare(slotBlocks[2], slotTime.AddMinutes(14),
+        [], slotTime.AddMinutes(30)),
+    "GRADE do mesmo horario segue MAPA iniciado, mas reinicio nao ressuscita bloco atrasado");
+var futureTxt = slotBlocks[2];
+var futureKey = ManualBatchPreparationPlanner.Key(futureTxt);
+var queuedFuture = new QueueEntry { BlockKey = futureKey,
+    PlanFingerprint = FutureTxtRefreshPolicy.Fingerprint(futureTxt) };
+Check(FutureTxtRefreshPolicy.ObsoleteFutureBlocks([queuedFuture], slotBlocks, [],
+        slotTime.AddMinutes(1)).Count == 0 &&
+    FutureTxtRefreshPolicy.ObsoleteFutureBlocks([queuedFuture],
+        slotBlocks.Select(block => ReferenceEquals(block, futureTxt)
+            ? block with { Codes = "C777" } : block).ToArray(), [],
+        slotTime.AddMinutes(1)).SequenceEqual([futureKey]),
+    "alteracao em TXT MAPA futuro detectada sem mexer em blocos ja iniciados");
+Check(FutureTxtRefreshPolicy.ObsoleteFutureBlocks([queuedFuture], [], [],
+        slotTime.AddMinutes(1)).SequenceEqual([futureKey]) &&
+    FutureTxtRefreshPolicy.ObsoleteFutureBlocks([queuedFuture], [],
+        ["MAPA: pasta temporariamente indisponivel"],
+        slotTime.AddMinutes(1)).Count == 0 &&
+    FutureTxtRefreshPolicy.ObsoleteFutureBlocks([queuedFuture], [], [],
+        slotTime.AddMinutes(16)).Count == 0,
+    "excluir bloco TXT futuro retira da fila, mas leitura com erro e bloco iniciado ficam protegidos");
 var testSlot = new QueueEntry { BlockKey = "MAPA|2026-11-08T12:00|domingo.txt",
     ValidUntil = slotTime.AddMinutes(15) };
 Check(ChronologicalSchedulePolicy.Check(testSlot, slotTime.AddSeconds(-1)) == ScheduledEntryState.Early &&
@@ -351,6 +379,21 @@ var timing = QueueTimeForecast.Estimate(forecastQueue, forecastNow, TimeSpan.Fro
 Check(timing[0].EstimatedAt == "IGNORADO" && timing[1].EstimatedAt == "08:00:30" &&
     timing[2].EstimatedAt == "08:03:30" && timing[1].Duration == "03:00",
     "previsao de horario ignora desativados e soma tempo restante da musica atual");
+var scheduledForecast = QueueTimeForecast.Estimate([
+        new QueueEntry { Id = "mapa1230", BlockKey = "MAPA|2026-11-08T12:30|domingo.txt",
+            ValidUntil = new DateTime(2026, 11, 8, 12, 45, 0) },
+        new QueueEntry { Id = "grade1230", BlockKey = "GRADE|2026-11-08T12:30|domingo.txt",
+            ValidUntil = new DateTime(2026, 11, 8, 12, 45, 0) }
+    ], new DateTime(2026, 11, 8, 12, 15, 0), null, _ => TimeSpan.FromMinutes(2));
+Check(scheduledForecast[0].EstimatedAt == "12:30:00" &&
+    scheduledForecast[1].EstimatedAt == "12:32:00",
+    "estimativa respeita horario minimo e mostra MAPA antes da GRADE");
+var expiredForecast = QueueTimeForecast.Estimate([
+        new QueueEntry { Id = "old", BlockKey = "MAPA|2026-11-08T12:00|domingo.txt",
+            ValidUntil = new DateTime(2026, 11, 8, 12, 15, 0) }
+    ], new DateTime(2026, 11, 8, 12, 16, 0), null, _ => TimeSpan.FromMinutes(2));
+Check(expiredForecast[0].EstimatedAt == "VENCIDO",
+    "previsao nao apresenta horario falso para bloco TXT expirado");
 Check(QueueTimeForecast.Estimate(forecastQueue, forecastNow, null,
     _ => TimeSpan.FromMinutes(1), true)[1].EstimatedAt == "A CONFIRMAR",
     "loop da musica atual impede previsao de horario enganosa");

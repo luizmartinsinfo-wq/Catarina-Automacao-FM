@@ -1,0 +1,34 @@
+name: Catarina Nativo V33 - TXT dinamico e grade visivel
+
+on:
+  push:
+    branches: [catarina-native-r4p47-v33-live-txt-src]
+    paths:
+      - 'catarina-native/**'
+      - '.github/workflows/check-catarina-native-v33.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verificar-v33:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restaurar dependencias Windows
+        shell: pwsh
+        run: dotnet restore 'catarina-native/Catarina.Native.csproj' -r win-x64
+      - name: Compilar Estudio sem gerar EXE
+        shell: pwsh
+        run: |
+          dotnet build 'catarina-native/Catarina.Native.csproj' -c Release -r win-x64 --no-restore -p:UseAppHost=false -p:SelfContained=false
+          if ($LASTEXITCODE -ne 0) { throw 'Falha na compilacao V33' }
+      - name: Testar TXT dinamico, cronologia, selecao, MAPA e GRADE
+        shell: pwsh
+        run: |
+          dotnet run --project 'catarina-native/tests/TimelineSmoke.csproj' -c Release -p:UseAppHost=false
+          if ($LASTEXITCODE -ne 0) { throw 'Falha nos testes V33' }

@@ -88,6 +88,10 @@ public partial class MainWindow : Window
     private Point _inlineDraftDragStart;
     private sealed record InlineDraftMoveDrag(string BlockKey, int Position);
     private readonly HashSet<string> _preparedKeys = new(StringComparer.OrdinalIgnoreCase);
+    // Session-only: never resume yesterday's/earlier blocks after a restart.
+    // A started MAPA slot may still accept its GRADE partner until the next
+    // TXT timestamp, preserving MAPA -> GRADE at 12:00 / 12:15 / etc.
+    private readonly HashSet<DateTime> _startedTxtSlots = [];
     private bool _autoScanBusy;
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     // Replace the whole snapshot atomically. A clock tick may resume after
@@ -134,6 +138,8 @@ public partial class MainWindow : Window
                 if (_currentTimelineRowKey is not null)
                     _airedTimelineRows.Add(_currentTimelineRowKey);
             }
+            if (entry is not null && HardClockQueuePolicy.TryReadTime(entry.BlockKey,
+                    out var scheduledSlot)) _startedTxtSlots.Add(scheduledSlot);
             NowPlayingText.Text = entry?.Title ?? "Nenhum áudio em reprodução";
             if (entry is not null && _lastStarted is not null && IsMusic(_lastStarted) &&
                 entry.Id != _lastStarted.Id)
@@ -166,6 +172,7 @@ public partial class MainWindow : Window
         _clockTimer.Tick += (_, _) =>
         {
             _engine.DiscardExpiredWaiting(DateTime.Now);
+            TryContinueAir();
             UpdateLegacyTransport();
         };
         _checkpointTimer.Tick += (_, _) =>
@@ -349,14 +356,24 @@ public partial class MainWindow : Window
 
     private void UpdateTransport()
     {
+        var nextQueued = _engine.QueueSnapshot().FirstOrDefault(q => q.Enabled);
+        DateTime nextAt = default;
+        var clockWait = _autoContinueArmed && nextQueued is not null &&
+            ChronologicalSchedulePolicy.Check(nextQueued, DateTime.Now) == ScheduledEntryState.Early &&
+            HardClockQueuePolicy.TryReadTime(nextQueued.BlockKey, out nextAt);
         PlaybackStateText.Text = _engine.IsWaitingOnPauseCommand
             ? "Ⅱ PAUSA PROGRAMADA · PRESSIONE PLAY PARA CONTINUAR"
             : _engine.IsPaused ? "PAUSADO" :
             _engine.IsPlaying ? "Reprodução automática em andamento" :
+            clockWait ? $"PLAY ARMADO · aguardando {nextAt:HH:mm} (MAPA antes de GRADE)" :
+            _autoContinueArmed && AutoTxtCheckbox.IsChecked == true && nextQueued is null
+                ? "PLAY ARMADO · procurando próximo bloco no MAPA e na GRADE" :
             $"Aguardando reprodução · {_queue.Count} itens na fila";
-        PlayButton.Content = _engine.IsPaused ? "▶ RETOMAR" : "▶ PLAY";
+        PlayButton.Content = _engine.IsPaused ? "▶ RETOMAR" :
+            clockWait ? "⏱ AGUARDANDO" : "▶ PLAY";
         LegacyPlayPauseButton.Content = _engine.IsPaused ? "▶ CONTINUAR" :
-            _engine.IsPlaying ? "Ⅱ PAUSAR FILA" : "▶ PLAY";
+            _engine.IsPlaying ? "Ⅱ PAUSAR FILA" :
+            clockWait ? "⏱ PLAY ARMADO" : "▶ PLAY";
         UpdateLegacyTransport();
     }
 
@@ -409,7 +426,11 @@ public partial class MainWindow : Window
         var onAir = _engine.CurrentEntrySnapshot();
         var waiting = _engine.QueueSnapshot();
         var next = waiting.FirstOrDefault(item => item.Enabled);
-        LegacyNextAudioText.Text = next?.Title ?? "Sem próximo áudio";
+        LegacyNextAudioText.Text = next is null ? "Sem próximo áudio" :
+            next.IsPauseCommand ? "Ⅱ PAUSA PROGRAMADA" :
+            ChronologicalSchedulePolicy.Check(next, now) == ScheduledEntryState.Early &&
+            HardClockQueuePolicy.TryReadTime(next.BlockKey, out var nextAt)
+                ? $"{nextAt:HH:mm} · {next.Title}" : next.Title;
         var pause = waiting.FirstOrDefault(item => item.IsPauseCommand && item.Enabled);
         LegacyNextPauseText.Text = _engine.IsWaitingOnPauseCommand ? "AGUARDANDO PLAY" :
             pause is null ? "SEM PAUSA" :
@@ -427,8 +448,14 @@ public partial class MainWindow : Window
         CurrentAirProgress = duration is { TotalSeconds: > 0 }
             ? Math.Clamp(elapsed.TotalSeconds / duration.Value.TotalSeconds * 100d, 0d, 100d)
             : 0d;
-        LegacyGradeStatusText.Text = AutoTxtCheckbox.IsChecked == true
-            ? "GRADE + MAPA · ATIVO" : "GRADE + MAPA · MANUAL";
+        DateTime pendingAt = default;
+        var awaiting = onAir is null && next is not null &&
+            ChronologicalSchedulePolicy.Check(next, now) == ScheduledEntryState.Early &&
+            HardClockQueuePolicy.TryReadTime(next.BlockKey, out pendingAt);
+        LegacyGradeStatusText.Text = awaiting
+            ? $"AGUARDANDO {pendingAt:HH:mm}" :
+            AutoTxtCheckbox.IsChecked == true ? "GRADE + MAPA · ATIVO" :
+            "GRADE + MAPA · MANUAL";
         RefreshCuePreviewProgress();
     }
 
@@ -2615,7 +2642,12 @@ public partial class MainWindow : Window
                 return;
             }
             var validUntil = ChronologicalSchedulePolicy.Expiration(block, _mainAllBlocks);
-            foreach (var audio in prepared.Items) audio.ValidUntil = validUntil;
+            var fingerprint = FutureTxtRefreshPolicy.Fingerprint(block);
+            foreach (var audio in prepared.Items)
+            {
+                audio.ValidUntil = validUntil;
+                audio.PlanFingerprint = fingerprint;
+            }
             if (!_engine.TryAppendTestBlock(prepared.Items, key))
             {
                 MessageBox.Show(this, "O bloco já foi incluído ou a grade começou a tocar. Nada foi duplicado.",
@@ -2827,10 +2859,11 @@ public partial class MainWindow : Window
         Execute(_engine.Play);
         // PLAY arms the continuous station schedule even if the background
         // feeder is still loading its first block. Only STOP disarms it.
-        _autoContinueArmed = AutoTxtCheckbox.IsChecked == true || _engine.IsPlaying;
+        _autoContinueArmed = true;
         StudioEventLog.Write("OPERADOR_PLAY");
-        if (AutoTxtCheckbox.IsChecked == true && _engine.QueueSnapshot().Count == 0)
+        if (AutoTxtCheckbox.IsChecked == true)
             _ = ScanTxtAsync();
+        UpdateTransport();
     }
     private void PauseButton_Click(object sender, RoutedEventArgs e) => Execute(_engine.Pause);
     private void LegacyPausePlayButton_Click(object sender, RoutedEventArgs e)
@@ -2841,8 +2874,8 @@ public partial class MainWindow : Window
     private void NextButton_Click(object sender, RoutedEventArgs e)
     {
         Execute(_engine.Next);
-        if (AutoTxtCheckbox.IsChecked == true && _engine.IsPlaying)
-            _autoContinueArmed = true;
+        _autoContinueArmed = true;
+        UpdateTransport();
     }
     private void StopButton_Click(object sender, RoutedEventArgs e)
     {
@@ -2863,9 +2896,13 @@ public partial class MainWindow : Window
     {
         var waiting = _engine.QueueSnapshot();
         if (_loading || !_autoContinueArmed ||
-            AutoTxtCheckbox.IsChecked != true || _engine.IsPlaying || _engine.IsPaused ||
+            _engine.IsPlaying || _engine.IsPaused ||
             _engine.RequiresManualAudioRecovery ||
             waiting.Count == 0 || string.IsNullOrWhiteSpace(waiting[0].BlockKey)) return;
+        // Never call PlayNext every second before the scheduled timestamp:
+        // doing so flooded the UI with empty 'NowPlaying' notifications.
+        if (ChronologicalSchedulePolicy.Check(waiting[0], DateTime.Now) ==
+            ScheduledEntryState.Early) return;
         try
         {
             if (!_engine.TryPlayAutomatically()) return;
@@ -3229,12 +3266,10 @@ public partial class MainWindow : Window
         try
         {
             var queue = _engine.QueueSnapshot();
-            if (queue.Count >= 12)
-            {
-                AutoTxtStatus.Text = $"Fila com {queue.Count} itens · aguarda espaço (limite de 12).";
-                return;
-            }
-            var from = DateTime.Now.AddMinutes(-5);
+            // Include the running slot even after its minute has passed:
+            // MAPA can have started while its GRADE partner is still being
+            // generated or waiting for capacity. Old slots are still rejected.
+            var from = DateTime.Now.AddHours(-1);
             var gradeFolder = _txtGradeFolder;
             var mapFolder = _txtMapFolder;
             var catalogFile = _catalogFile;
@@ -3259,6 +3294,30 @@ public partial class MainWindow : Window
             if (SourcesChanged() || operatorRevision != _operatorPlanRevision)
             {
                 AutoTxtStatus.Text = "GRADE/MAPA alterados durante a leitura; aguardando programação atualizada.";
+                return;
+            }
+            // Reload TXT changes even with a full queue. Only blocks whose
+            // scheduled start is still in the future may be replaced.
+            // Never remove already-playing audio, manual items or a source
+            // that reported an unreadable/corrupted TXT.
+            var refreshed = 0;
+            var obsolete = FutureTxtRefreshPolicy.ObsoleteFutureBlocks(
+                queue, rows.Blocks, rows.Errors, DateTime.Now);
+            foreach (var key in obsolete)
+            {
+                var removed = _engine.RemoveFutureTxtBlock(key, DateTime.Now);
+                if (removed == 0) continue;
+                refreshed++;
+                _preparedKeys.Remove(key);
+                StudioEventLog.Write("TXT_FUTURO_ATUALIZADO",
+                    $"Bloco futuro {key} removido ({removed} itens); será relido do TXT.");
+            }
+            if (refreshed > 0) SaveSession(silent: true);
+            queue = _engine.QueueSnapshot();
+            if (queue.Count >= 12)
+            {
+                AutoTxtStatus.Text = $"Fila com {queue.Count} itens · aguarda espaço (limite de 12). " +
+                    (refreshed > 0 ? $"{refreshed} bloco(s) TXT atualizado(s)." : "");
                 return;
             }
             var inserted = 0;
@@ -3288,7 +3347,7 @@ public partial class MainWindow : Window
                     barrier = "Alimentador desligado durante a leitura.";
                     break;
                 }
-                if (block.ScheduledAt > from.AddHours(4)) break;
+                if (block.ScheduledAt > DateTime.Now.AddHours(4)) break;
                 // A manual insertion, removal or playback advance can occur
                 // while TTS was awaited for the preceding block. Use the
                 // current queue for every new admission decision.
@@ -3297,7 +3356,9 @@ public partial class MainWindow : Window
                 var key = $"{block.Source}|{block.ScheduledAt:yyyy-MM-ddTHH:mm}|{block.SourceFile}";
                 if (_preparedKeys.Contains(key) || queue.Any(q =>
                         string.Equals(q.BlockKey, key, StringComparison.OrdinalIgnoreCase))) continue;
-                if (block.ScheduledAt < DateTime.Now)
+                var validUntil = ChronologicalSchedulePolicy.Expiration(block, rows.Blocks);
+                if (!ScheduledSlotAdmissionPolicy.CanPrepare(block, DateTime.Now,
+                        _startedTxtSlots, validUntil))
                 {
                     // O leitor pode reiniciar depois de uma queda de energia
                     // ou de horas de fila cheia. Nunca resgatar um horario
@@ -3391,14 +3452,19 @@ public partial class MainWindow : Window
                     Skip($"{block.Source} {block.Start}: {prepared.Error}");
                     continue;
                 }
-                if (block.ScheduledAt < DateTime.Now)
+                if (!ScheduledSlotAdmissionPolicy.CanPrepare(block, DateTime.Now,
+                        _startedTxtSlots, validUntil))
                 {
                     _preparedKeys.Add(key);
                     Skip($"{block.Source} {block.Start}: preparacao terminou depois da hora; descartado.");
                     continue;
                 }
-                var validUntil = ChronologicalSchedulePolicy.Expiration(block, rows.Blocks);
-                foreach (var audio in prepared.Items) audio.ValidUntil = validUntil;
+                var fingerprint = FutureTxtRefreshPolicy.Fingerprint(block);
+                foreach (var audio in prepared.Items)
+                {
+                    audio.ValidUntil = validUntil;
+                    audio.PlanFingerprint = fingerprint;
+                }
                 // A manual edit or playback transition may change the queue
                 // while an asynchronous TTS request is in progress.
                 var liveQueue = _engine.QueueSnapshot();
@@ -3455,7 +3521,7 @@ public partial class MainWindow : Window
                 foreach (var old in _pendingWarningsLogged.OrderBy(x => x.Value)
                              .Take(_pendingWarningsLogged.Count - 400).Select(x => x.Key).ToArray())
                     _pendingWarningsLogged.Remove(old);
-            AutoTxtStatus.Text = $"{inserted} bloco(s) preparado(s) · {skipped} bloqueado(s) · " +
+            AutoTxtStatus.Text = $"{inserted} bloco(s) preparado(s) · {refreshed} atualizado(s) · {skipped} bloqueado(s) · " +
                 $"{ignoredFiles} áudio(s) ausente(s) ignorado(s). " +
                 (firstSkippedReason.Length > 0 ? firstSkippedReason : barrier) + " Não inicia o PLAY.";
         }

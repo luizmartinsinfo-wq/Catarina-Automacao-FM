@@ -55,6 +55,8 @@ public sealed class QueueEntry : INotifyPropertyChanged
     public string DurationLabel { get => _durationLabel; set => Set(ref _durationLabel, value); }
     public string LoopLabel => Loop ? "↻ LOOP" : "";
     public string BlockKey { get; set; } = "";
+    // Fingerprint of effective TXT content at preparation time.
+    public string PlanFingerprint { get; set; } = "";
     // Horario-limite da janela do TXT; nao alterar depois de colocar na fila.
     public DateTime? ValidUntil { get; set; }
     public string BlockLabel { get => _blockLabel; set => Set(ref _blockLabel, value); }

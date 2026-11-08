@@ -462,6 +462,24 @@ public sealed class StudioPlaybackEngine : IDisposable
         lock (_sync) return _queue.Select(Copy).ToArray();
     }
 
+    // Replace only future TXT material, never a current deck or a manually
+    // inserted entry. The feeder will prepare and insert the updated block.
+    public int RemoveFutureTxtBlock(string blockKey, DateTime now)
+    {
+        if (!HardClockQueuePolicy.TryReadTime(blockKey, out var scheduled) ||
+            scheduled <= now) return 0;
+        int removed;
+        lock (_sync)
+        {
+            if (string.Equals(_current?.BlockKey, blockKey,
+                    StringComparison.OrdinalIgnoreCase)) return 0;
+            removed = _queue.RemoveAll(item => !item.IsHardSchedule &&
+                string.Equals(item.BlockKey, blockKey, StringComparison.OrdinalIgnoreCase));
+        }
+        if (removed > 0) QueueChanged?.Invoke();
+        return removed;
+    }
+
     public int DiscardExpiredWaiting(DateTime now)
     {
         int removed;
@@ -1189,6 +1207,7 @@ public sealed class StudioPlaybackEngine : IDisposable
         Id = item.Id, Code = item.Code, Title = item.Title,
         Kind = item.Kind, Path = item.Path, Loop = item.Loop, Enabled = item.Enabled,
         BlockKey = item.BlockKey, BlockLabel = item.BlockLabel,
+        PlanFingerprint = item.PlanFingerprint,
         ValidUntil = item.ValidUntil,
         ClockFolder = item.ClockFolder, IsHardSchedule = item.IsHardSchedule,
         IsPauseCommand = item.IsPauseCommand

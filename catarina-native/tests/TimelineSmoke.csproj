@@ -10,6 +10,8 @@
     <Compile Include="../Services/HardClockQueuePolicy.cs" Link="HardClockQueuePolicy.cs" />
     <Compile Include="../Services/StartupQueueRecovery.cs" Link="StartupQueueRecovery.cs" />
     <Compile Include="../Services/ChronologicalSchedulePolicy.cs" Link="ChronologicalSchedulePolicy.cs" />
+    <Compile Include="../Services/FutureTxtRefreshPolicy.cs" Link="FutureTxtRefreshPolicy.cs" />
+    <Compile Include="../Services/ScheduledSlotAdmissionPolicy.cs" Link="ScheduledSlotAdmissionPolicy.cs" />
     <Compile Include="../Services/TransitionFadePolicy.cs" Link="TransitionFadePolicy.cs" />
     <Compile Include="../Services/VinhetaTransitionPolicy.cs" Link="VinhetaTransitionPolicy.cs" />
     <Compile Include="../Services/TtsGateway.cs" Link="TtsGateway.cs" />

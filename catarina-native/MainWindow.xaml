@@ -1307,12 +1307,29 @@
                         PreviewMouseLeftButtonDown="QueueGrid_PreviewMouseLeftButtonDown"
                         PreviewMouseMove="QueueGrid_PreviewMouseMove"
                         Drop="QueueGrid_Drop" DragOver="QueueGrid_DragOver">
+                <DataGrid.CellStyle>
+                  <Style TargetType="DataGridCell">
+                    <Style.Triggers>
+                      <Trigger Property="IsSelected" Value="True">
+                        <Setter Property="Background" Value="#2F6283" />
+                        <Setter Property="Foreground" Value="#FFFFFF" />
+                      </Trigger>
+                    </Style.Triggers>
+                  </Style>
+                </DataGrid.CellStyle>
                 <DataGrid.RowStyle>
                   <Style TargetType="DataGridRow">
                     <Style.Triggers>
                       <DataTrigger Binding="{Binding Enabled}" Value="False">
                         <Setter Property="Opacity" Value="0.48" />
                       </DataTrigger>
+                      <Trigger Property="IsSelected" Value="True">
+                        <Setter Property="Background" Value="#2F6283" />
+                        <Setter Property="Foreground" Value="#FFFFFF" />
+                        <Setter Property="BorderBrush" Value="#FFE47B" />
+                        <Setter Property="BorderThickness" Value="2" />
+                        <Setter Property="Opacity" Value="1" />
+                      </Trigger>
                     </Style.Triggers>
                   </Style>
                 </DataGrid.RowStyle>

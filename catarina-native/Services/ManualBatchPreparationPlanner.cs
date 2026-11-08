@@ -69,7 +69,12 @@ public static class ManualBatchPreparationPlanner
                 continue;
             }
             var validUntil = ChronologicalSchedulePolicy.Expiration(block, ordered);
-            foreach (var audio in prepared.Items) audio.ValidUntil = validUntil;
+            var fingerprint = FutureTxtRefreshPolicy.Fingerprint(block);
+            foreach (var audio in prepared.Items)
+            {
+                audio.ValidUntil = validUntil;
+                audio.PlanFingerprint = fingerprint;
+            }
             ready.Add(new ManualBatchItem(block, key, prepared.Items));
             count += prepared.Items.Count;
             known.Add(key);
