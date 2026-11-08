@@ -173,7 +173,34 @@ jobs:
           if (Test-Path -LiteralPath $settings) {
             $text = Get-Content -LiteralPath $settings -Raw
             $text = $text.Replace(', DockPanel.Dock = Dock.Right', '')
+            $text = $text.Replace('new Thickness(4,2)', 'new Thickness(4,2,4,2)')
+            $text = $text.Replace('new Thickness(4,3)', 'new Thickness(4,3,4,3)')
             Set-Content -LiteralPath $settings -Value $text -Encoding UTF8
+          }
+
+          $cue = Join-Path $env:CATARINA_ROOT 'AudioCueEditorWindow.cs'
+          if (Test-Path -LiteralPath $cue) {
+            $text = Get-Content -LiteralPath $cue -Raw
+            $text = $text.Replace('Path.GetFileNameWithoutExtension(path)', 'System.IO.Path.GetFileNameWithoutExtension(path)')
+            $text = $text.Replace('new Thickness(7,3)', 'new Thickness(7,3,7,3)')
+            $text = $text.Replace('new Thickness(3,2)', 'new Thickness(3,2,3,2)')
+            $text = $text.Replace('while((n=r.Read(b,0,b.Length))>0)', 'while((n=r.Read(b.AsSpan()))>0)')
+            Set-Content -LiteralPath $cue -Value $text -Encoding UTF8
+          }
+
+          $reading = Join-Path $env:CATARINA_ROOT 'ReadingWindow.cs'
+          if (Test-Path -LiteralPath $reading) {
+            $text = Get-Content -LiteralPath $reading -Raw
+            $text = $text.Replace('var stopTrack = NewButton("■ Trilha"); stopTrack.Click += (_, _) => _stopTrack();', 'var stopTrackButton = NewButton("■ Trilha"); stopTrackButton.Click += (_, _) => _stopTrack();')
+            $text = $text.Replace('font.Children.Add(chooseTrack); font.Children.Add(stopTrack);', 'font.Children.Add(chooseTrack); font.Children.Add(stopTrackButton);')
+            Set-Content -LiteralPath $reading -Value $text -Encoding UTF8
+          }
+
+          $engine = Join-Path $env:CATARINA_ROOT 'Services\StudioPlaybackEngine.cs'
+          if (Test-Path -LiteralPath $engine) {
+            $text = Get-Content -LiteralPath $engine -Raw
+            $text = $text.Replace('var read = _reader.Read(buffer, offset + total, count - total);', 'var read = _reader.Read(buffer.AsSpan(offset + total, count - total));')
+            Set-Content -LiteralPath $engine -Value $text -Encoding UTF8
           }
 
       - name: Executar testes V39 quando o harness estiver completo
