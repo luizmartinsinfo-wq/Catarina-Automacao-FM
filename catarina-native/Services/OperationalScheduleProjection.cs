@@ -53,6 +53,36 @@ public sealed record OperationalScheduleRow(string Key, string Order, string Tim
     public string Subtitle => $"{Source}  ·  {Code}  ·  {Block}";
 }
 
+public static class OperationalSelectionPolicy
+{
+    // A projecao da grade gera novos objetos a cada leitura do GRADE/MAPA.
+    // Selecao por referencia perde o item; a chave permanece estavel.
+    public static OperationalScheduleRow? FindByKey(
+        IEnumerable<OperationalScheduleRow>? rows, string? selectedKey)
+    {
+        if (string.IsNullOrWhiteSpace(selectedKey) || rows is null) return null;
+        var snapshot = rows as IReadOnlyList<OperationalScheduleRow> ?? rows.ToArray();
+        var exact = snapshot.FirstOrDefault(row => string.Equals(row.Key, selectedKey,
+            StringComparison.OrdinalIgnoreCase));
+        if (exact is not null) return exact;
+        // FILA -> AR altera o prefixo quando o mesmo audio inicia no ar.
+        if (selectedKey.StartsWith("FILA|", StringComparison.OrdinalIgnoreCase) ||
+            selectedKey.StartsWith("AR|", StringComparison.OrdinalIgnoreCase))
+        {
+            var id = selectedKey[(selectedKey.IndexOf('|') + 1)..];
+            return snapshot.FirstOrDefault(row => row.QueuedItem is not null &&
+                string.Equals(row.QueuedItem.Id, id, StringComparison.OrdinalIgnoreCase));
+        }
+        // O bloco futuro pode ser carregado na fila sem deixar de ser o
+        // item escolhido anteriormente pelo operador.
+        if (selectedKey.StartsWith("TXT|", StringComparison.OrdinalIgnoreCase))
+            return snapshot.FirstOrDefault(row => row.PlannedItem is { } planned &&
+                string.Equals("TXT|" + TimelineExecutionProjection.RowKey(planned),
+                    selectedKey, StringComparison.OrdinalIgnoreCase));
+        return null;
+    }
+}
+
 public static class OperationalScheduleProjection
 {
     public static IReadOnlyList<OperationalScheduleRow> Create(QueueEntry? onAir,

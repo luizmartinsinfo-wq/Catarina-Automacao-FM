@@ -49,6 +49,8 @@ public partial class MainWindow : Window
     private bool _pauseMarkerDragArmed;
     private bool _pauseMarkerDragged;
     private string? _operationalDragEntryId;
+    private string? _selectedOperationalKey;
+    private bool _restoringOperationalSelection;
     private FuturePlanMoveDrag? _operationalDragFuture;
     private DataGridRow? _operationalDropHighlightRow;
     private sealed record QueueMoveDrag(string Id);
@@ -568,14 +570,41 @@ public partial class MainWindow : Window
             $"{row.Key}|{row.Order}|{row.Time}|{row.State}|{row.Title}|{row.FileName}"));
         if (signature == _operationalScheduleSignature) return;
 
-        var selectedKey = (OperationalScheduleGrid.SelectedItem as OperationalScheduleRow)?.Key;
+        var selectedKey = _selectedOperationalKey ??
+            (OperationalScheduleGrid.SelectedItem as OperationalScheduleRow)?.Key;
         var viewer = FindTimelineScrollViewer(OperationalScheduleGrid);
         var offset = viewer?.VerticalOffset ?? 0;
-        OperationalScheduleGrid.ItemsSource = rows;
-        if (selectedKey is not null)
-            OperationalScheduleGrid.SelectedItem = rows.FirstOrDefault(row => row.Key == selectedKey);
+        string? restoredKey = selectedKey;
+        _restoringOperationalSelection = true;
+        try
+        {
+            OperationalScheduleGrid.ItemsSource = rows;
+            var restored = OperationalSelectionPolicy.FindByKey(rows, selectedKey);
+            if (restored is not null)
+            {
+                OperationalScheduleGrid.SelectedItem = restored;
+                _selectedOperationalKey = restored.Key;
+                restoredKey = restored.Key;
+            }
+            else if (selectedKey is not null)
+                _selectedOperationalKey = null;
+        }
+        finally { _restoringOperationalSelection = false; }
         Dispatcher.BeginInvoke(new Action(() =>
-            FindTimelineScrollViewer(OperationalScheduleGrid)?.ScrollToVerticalOffset(offset)),
+        {
+            // O DataGrid virtualiza/reconstroi linhas apos ItemsSource. Se
+            // isso removeu o realce, reanexar a selecao ao mesmo identificador.
+            if (_selectedOperationalKey == restoredKey &&
+                OperationalScheduleGrid.SelectedItem is not OperationalScheduleRow)
+            {
+                var found = OperationalSelectionPolicy.FindByKey(
+                    OperationalScheduleGrid.ItemsSource as IEnumerable<OperationalScheduleRow>,
+                    restoredKey);
+                if (found is not null)
+                    OperationalScheduleGrid.SelectedItem = found;
+            }
+            FindTimelineScrollViewer(OperationalScheduleGrid)?.ScrollToVerticalOffset(offset);
+        }),
             DispatcherPriority.Loaded);
         _operationalScheduleSignature = signature;
     }
@@ -903,7 +932,19 @@ public partial class MainWindow : Window
     }
 
     private OperationalScheduleRow? SelectedOperationalRow() =>
-        OperationalScheduleGrid.SelectedItem as OperationalScheduleRow;
+        OperationalScheduleGrid.SelectedItem as OperationalScheduleRow ??
+        OperationalSelectionPolicy.FindByKey(
+            OperationalScheduleGrid.ItemsSource as IEnumerable<OperationalScheduleRow>,
+            _selectedOperationalKey);
+
+    private void OperationalScheduleGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_restoringOperationalSelection) return;
+        if (OperationalScheduleGrid.SelectedItem is OperationalScheduleRow selected)
+            _selectedOperationalKey = selected.Key;
+        // SelectedItem pode ficar temporariamente null durante a renovacao
+        // da grade. Nesse caso manter a escolha do operador.
+    }
 
     private void OperationalGoToAirButton_Click(object sender, RoutedEventArgs e)
     {
@@ -912,6 +953,7 @@ public partial class MainWindow : Window
             (OperationalScheduleGrid.ItemsSource as IEnumerable<OperationalScheduleRow>)?.FirstOrDefault();
         if (first is null) { SetStatus("Ainda não há áudio no AR ou na programação."); return; }
         OperationalScheduleGrid.SelectedItem = first;
+        _selectedOperationalKey = first.Key;
         OperationalScheduleGrid.ScrollIntoView(first);
     }
 
@@ -924,6 +966,7 @@ public partial class MainWindow : Window
         // The cards are rows of the SAME operational projection used by AR.
         // Reuse the existing selected-row handlers, including CUE isolation.
         OperationalScheduleGrid.SelectedItem = row;
+        _selectedOperationalKey = row.Key;
         return true;
     }
 
@@ -966,7 +1009,10 @@ public partial class MainWindow : Window
         var row = ItemsControl.ContainerFromElement(OperationalScheduleGrid,
             e.OriginalSource as DependencyObject) as DataGridRow;
         if (row?.Item is OperationalScheduleRow selected)
+        {
             OperationalScheduleGrid.SelectedItem = selected;
+            _selectedOperationalKey = selected.Key;
+        }
         if (IsMouseInsideButton(e.OriginalSource as DependencyObject, OperationalScheduleGrid)) return;
         if (row?.Item is OperationalScheduleRow { CanEditQueue: true, QueuedItem: { } queued })
         {

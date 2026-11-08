@@ -29,6 +29,18 @@ Check(layoutV29.Grade == 42 && layoutV29.Acervo == 40 &&
     "migrar layout V29 sem perder largura da GRADE e do ACERVO");
 Check(!StudioPanelLayoutPolicy.IsValid(new StudioPanelShares(40, 30, 0, 30, 10)),
     "layout invalido nao pode quebrar a geometria do Estudio");
+var selectionAudio = new QueueEntry { Id = "selecao-estavel", Code = "M101", Title = "Faixa escolhida" };
+var selectionBefore = OperationalScheduleProjection.Create(null, [selectionAudio], []);
+var selectionAfter = OperationalScheduleProjection.Create(null, [selectionAudio], []);
+Check(!ReferenceEquals(selectionBefore[0], selectionAfter[0]) &&
+    ReferenceEquals(OperationalSelectionPolicy.FindByKey(selectionAfter, selectionBefore[0].Key),
+        selectionAfter[0]),
+    "selecao permanece na mesma faixa mesmo apos recriar todas as linhas");
+var selectionBecameOnAir = OperationalScheduleProjection.Create(selectionAudio, [], []);
+Check(OperationalSelectionPolicy.FindByKey(selectionBecameOnAir, selectionBefore[0].Key)?.State == "NO AR",
+    "selecao acompanha transicao FILA para AR sem desaparecer");
+Check(OperationalSelectionPolicy.FindByKey(selectionAfter, "FILA|nao-existe") is null,
+    "nao selecionar acidentalmente um item diferente quando o escolhido saiu da grade");
 var chorusDefault = ChorusPreviewPolicy.Calculate(TimeSpan.FromSeconds(100));
 Check(chorusDefault.Start == TimeSpan.FromSeconds(44) &&
     chorusDefault.Duration == TimeSpan.FromSeconds(20),

@@ -838,6 +838,8 @@
                       <DataGrid x:Name="OperationalScheduleGrid" Grid.Row="1"
                                 IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False"
                                 CanUserSortColumns="False" EnableRowVirtualization="True" AllowDrop="True"
+                                SelectionMode="Single" SelectionUnit="FullRow"
+                                SelectionChanged="OperationalScheduleGrid_SelectionChanged"
                                 HeadersVisibility="None" RowHeaderWidth="0"
                                 HorizontalGridLinesBrush="Transparent" VerticalGridLinesBrush="Transparent"
                                 HorizontalScrollBarVisibility="Disabled"
