@@ -59,7 +59,9 @@ public partial class MainWindow : Window
     private readonly HashSet<string> _preparedKeys = new(StringComparer.OrdinalIgnoreCase);
     private bool _autoScanBusy;
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
-    private readonly List<PlannedTxtBlock> _clockBlocks = [];
+    // Replace the whole snapshot atomically. A clock tick may resume after
+    // awaiting TTS while a newer TXT read is completing on the dispatcher.
+    private PlannedTxtBlock[] _clockBlocks = [];
     private readonly HashSet<string> _hardStartInProgress = new(StringComparer.OrdinalIgnoreCase);
     private bool _clockRefreshing;
     private bool _autoContinueArmed;
@@ -1936,8 +1938,79 @@ public partial class MainWindow : Window
         HardScheduleStatus.Text = HardScheduleCheckbox.IsChecked == true
             ? "Relógio rígido ativado · aguardando leitura TXT." : "Relógio rígido desligado.";
         _lastClockRefresh = DateTime.MinValue;
+        if (HardScheduleCheckbox.IsChecked != true) _clockBlocks = [];
         SaveSession();
         if (HardScheduleCheckbox.IsChecked == true) await ClockTickAsync();
+    }
+
+    // Never await a folder scan on the one-second deadline path. A slow MAPA,
+    // GRADE or catalogue read must not postpone a hard-timed commercial.
+    private async Task RefreshClockBlocksAsync()
+    {
+        if (_clockRefreshing || HardScheduleCheckbox.IsChecked != true) return;
+        _clockRefreshing = true;
+        _lastClockRefresh = DateTime.Now;
+        try
+        {
+            var grade = _txtGradeFolder;
+            var map = _txtMapFolder;
+            var catalog = _catalogFile;
+            var musicLibrary = _libraryFolder;
+            var snapshot = await Task.Run(() =>
+            {
+                var result = ReadOnlyTxtPlanReader.ReadStationSources(
+                    grade, map, DateTime.Now.AddMinutes(-1));
+                // Preload catalogue off the WPF thread, ahead of a hard
+                // deadline: file/folder enumeration never belongs in PLAY.
+                if (File.Exists(catalog))
+                {
+                    try { _catalogCache.Get(catalog, map, musicLibrary); }
+                    catch (Exception ex) { StudioEventLog.Write("CATALOGO_NAO_CARREGADO", ex.Message); }
+                }
+                return (Blocks: result.Blocks.Where(x => x.HardStart).ToArray(),
+                    Errors: result.Errors);
+            });
+            if (HardScheduleCheckbox.IsChecked != true) return;
+            if (grade != _txtGradeFolder || map != _txtMapFolder ||
+                catalog != _catalogFile || musicLibrary != _libraryFolder)
+            {
+                // A path changed while reading. Keep the current schedule
+                // until the next tick loads the newly configured paths.
+                _lastClockRefresh = DateTime.MinValue;
+                return;
+            }
+            _clockBlocks = snapshot.Blocks;
+            if (snapshot.Errors.Count > 0)
+            {
+                foreach (var error in snapshot.Errors)
+                    StudioEventLog.Write("HORARIO_RIGIDO_TXT_INVALIDO", error);
+                HardScheduleStatus.Text = "⚠ Falha em uma fonte TXT: " +
+                    string.Join(" · ", snapshot.Errors.Take(2)) +
+                    ". Horários válidos da outra fonte preservados.";
+            }
+        }
+        catch (Exception ex) { HardScheduleStatus.Text = "Erro na leitura de horário: " + ex.Message; }
+        finally { _clockRefreshing = false; }
+    }
+
+    private async Task PrewarmClockTtsAsync(PlannedTxtBlock upcoming, string keyToWarm)
+    {
+        _ttsPrewarming = true;
+        _ttsPrewarmAttempts.Started(keyToWarm, DateTime.Now);
+        try
+        {
+            await TtsCommandStore.PrepareCodesAsync(upcoming.Codes, true, upcoming);
+            _ttsPrewarmAttempts.Completed(keyToWarm, true);
+            if (HardScheduleCheckbox.IsChecked == true)
+                HardScheduleStatus.Text = $"TTS do bloco {upcoming.Start} preparado antecipadamente.";
+        }
+        catch (Exception ex)
+        {
+            _ttsPrewarmAttempts.Completed(keyToWarm, false);
+            if (HardScheduleCheckbox.IsChecked == true)
+                HardScheduleStatus.Text = "TTS antecipado indisponível: " + ex.Message;
+        }
+        finally { _ttsPrewarming = false; }
     }
 
     // One-second UI clock, with a periodically refreshed 24h snapshot. Missed
@@ -1947,81 +2020,19 @@ public partial class MainWindow : Window
         if (_loading || HardScheduleCheckbox.IsChecked != true) return;
         var now = DateTime.Now;
         if (!_clockRefreshing && now - _lastClockRefresh > TimeSpan.FromSeconds(20))
-        {
-            _clockRefreshing = true;
-            _lastClockRefresh = now;
-            try
-            {
-                var grade = _txtGradeFolder;
-                var map = _txtMapFolder;
-                var catalog = _catalogFile;
-                var musicLibrary = _libraryFolder;
-                var snapshot = await Task.Run(() =>
-                {
-                    var result = ReadOnlyTxtPlanReader.ReadStationSources(
-                        grade, map, DateTime.Now.AddMinutes(-1));
-                    // Preload catalogue off the WPF thread, ahead of a hard
-                    // deadline: file/folder enumeration never belongs in PLAY.
-                    if (File.Exists(catalog))
-                    {
-                        try { _catalogCache.Get(catalog, map, musicLibrary); }
-                        catch (Exception ex) { StudioEventLog.Write("CATALOGO_NAO_CARREGADO", ex.Message); }
-                    }
-                    return (Blocks: result.Blocks.Where(x => x.HardStart).ToArray(),
-                        Errors: result.Errors);
-                });
-                _clockBlocks.Clear();
-                _clockBlocks.AddRange(snapshot.Blocks);
-                if (snapshot.Errors.Count > 0)
-                {
-                    foreach (var error in snapshot.Errors)
-                        StudioEventLog.Write("HORARIO_RIGIDO_TXT_INVALIDO", error);
-                    HardScheduleStatus.Text = "⚠ Falha em uma fonte TXT: " +
-                        string.Join(" · ", snapshot.Errors.Take(2)) +
-                        ". Horários válidos da outra fonte preservados.";
-                }
-            }
-            catch (Exception ex) { HardScheduleStatus.Text = "Erro na leitura de horário: " + ex.Message; }
-            finally { _clockRefreshing = false; }
-        }
-        if (HardScheduleCheckbox.IsChecked != true) return;
-        now = DateTime.Now;
-        if (AutomaticTtsCheckbox.IsChecked == true && !_ttsPrewarming)
-        {
-            _ttsPrewarmAttempts.Prune(now);
-            var upcoming = _clockBlocks.FirstOrDefault(x =>
-                x.ScheduledAt > now && x.ScheduledAt - now <= TimeSpan.FromMinutes(3) &&
-                x.Codes.Contains("@TTS_", StringComparison.OrdinalIgnoreCase) &&
-                _ttsPrewarmAttempts.CanStart(
-                    $"{x.Source}|{x.ScheduledAt:yyyy-MM-ddTHH:mm}|{x.SourceFile}", now));
-            if (upcoming is not null)
-            {
-                _ttsPrewarming = true;
-                var keyToWarm = $"{upcoming.Source}|{upcoming.ScheduledAt:yyyy-MM-ddTHH:mm}|{upcoming.SourceFile}";
-                _ttsPrewarmAttempts.Started(keyToWarm, now);
-                try
-                {
-                    await TtsCommandStore.PrepareCodesAsync(upcoming.Codes, true, upcoming);
-                    _ttsPrewarmAttempts.Completed(keyToWarm, true);
-                    HardScheduleStatus.Text = $"TTS do bloco {upcoming.Start} preparado antecipadamente.";
-                }
-                catch (Exception ex)
-                {
-                    _ttsPrewarmAttempts.Completed(keyToWarm, false);
-                    HardScheduleStatus.Text = "TTS antecipado indisponível: " + ex.Message;
-                }
-                finally { _ttsPrewarming = false; }
-            }
-        }
-        foreach (var block in _clockBlocks)
+            _ = RefreshClockBlocksAsync();
+        // Each asynchronous tick retains the same immutable array even if a
+        // newer GRADE/MAPA snapshot arrives before its TTS await completes.
+        var clockBlocks = _clockBlocks;
+        foreach (var block in clockBlocks)
         {
             var key = $"{block.Source}|{block.ScheduledAt:yyyy-MM-ddTHH:mm}|{block.SourceFile}";
             // A second clock tick can enter while the first is awaiting a
             // cached TTS lookup. Never execute or mark this block twice.
             if (_preparedKeys.Contains(key) || _hardStartInProgress.Contains(key)) continue;
-            var deadline = HardDeadlinePolicy.Check(block.ScheduledAt, now);
+            var deadline = HardDeadlinePolicy.Check(block.ScheduledAt, DateTime.Now);
             if (deadline == HardDeadlineState.Early) continue;
-            if (_clockBlocks.Count(x => x.ScheduledAt == block.ScheduledAt) > 1)
+            if (clockBlocks.Count(x => x.ScheduledAt == block.ScheduledAt) > 1)
             {
                 _preparedKeys.Add(key);
                 HardScheduleStatus.Text = $"CONFLITO {block.Start}: dois blocos rígidos no mesmo horário; execução bloqueada.";
@@ -2115,7 +2126,25 @@ public partial class MainWindow : Window
             catch (Exception ex) { HardScheduleStatus.Text = "Agendador bloqueado: " + ex.Message; }
             finally { _hardStartInProgress.Remove(key); }
         }
-        var next = _clockBlocks.FirstOrDefault(x => x.ScheduledAt > now &&
+        if (HardScheduleCheckbox.IsChecked != true) return;
+        now = DateTime.Now;
+        // TTS generation is deliberately detached from the hard-clock tick:
+        // API latency cannot delay checking another exact-time deadline.
+        if (AutomaticTtsCheckbox.IsChecked == true && !_ttsPrewarming)
+        {
+            _ttsPrewarmAttempts.Prune(now);
+            var upcoming = clockBlocks.FirstOrDefault(x =>
+                x.ScheduledAt > now && x.ScheduledAt - now <= TimeSpan.FromMinutes(3) &&
+                x.Codes.Contains("@TTS_", StringComparison.OrdinalIgnoreCase) &&
+                _ttsPrewarmAttempts.CanStart(
+                    $"{x.Source}|{x.ScheduledAt:yyyy-MM-ddTHH:mm}|{x.SourceFile}", now));
+            if (upcoming is not null)
+            {
+                var keyToWarm = $"{upcoming.Source}|{upcoming.ScheduledAt:yyyy-MM-ddTHH:mm}|{upcoming.SourceFile}";
+                _ = PrewarmClockTtsAsync(upcoming, keyToWarm);
+            }
+        }
+        var next = clockBlocks.FirstOrDefault(x => x.ScheduledAt > now &&
             !_preparedKeys.Contains($"{x.Source}|{x.ScheduledAt:yyyy-MM-ddTHH:mm}|{x.SourceFile}"));
         if (next is not null && !HardScheduleStatus.Text.StartsWith("BLOQUEADO") &&
             !HardScheduleStatus.Text.StartsWith("EXECUTADO"))
