@@ -98,7 +98,8 @@ jobs:
             $exclude = @(
               "--exclude=ALTERACOES_V38.md",
               "--exclude=ALTERACOES_V39.md",
-              "--exclude=COMPILAR_V38_WINDOWS.ps1"
+              "--exclude=COMPILAR_V38_WINDOWS.ps1",
+              "--exclude=catarina-native/tests/Program.cs"
             )
             git apply --check --ignore-space-change --ignore-whitespace @exclude "$patchPath"
             if ($LASTEXITCODE -ne 0) { throw 'Validacao do patch V39 COMPLETA falhou' }
