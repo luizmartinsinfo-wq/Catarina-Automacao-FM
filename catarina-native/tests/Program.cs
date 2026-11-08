@@ -382,6 +382,19 @@ Check(operationalRows.Count == 3 &&
     operationalRows[1].QueuedItem?.Id == "queued" &&
     operationalRows[2].QueuedItem is null,
     "grade unica mostra primeiro AR, depois fila real e em seguida TXT ainda pendente");
+Check(operationalRows[0].DisplayState == "● TOCANDO AGORA" &&
+    operationalRows[0].DisplayTime == "AGORA" &&
+    !operationalRows[0].CanEditQueue &&
+    operationalRows[1].CanEditQueue &&
+    operationalRows[1].DisplayState == "▶ NA FILA" &&
+    !operationalRows[2].CanEditQueue &&
+    operationalRows[2].DisplayState.Contains("NÃO ENCONTRADO"),
+    "cartoes da grade preservam estado do AR e bloqueiam edicao de previsao TXT");
+var afterMidnightCard = new OperationalScheduleRow("after", "07", "08/11 00:05",
+    "GRADE", "NORMAL", "M007", "Música após meia-noite", "PROGRAMADO", "", null, null);
+Check(afterMidnightCard.DisplayTime == "00:05" &&
+    afterMidnightCard.DisplayTimeDetail == "08/11" && !afterMidnightCard.CanEditQueue,
+    "cartao preserva data e hora do dia seguinte sem criar fila separada");
 var startedKey = TimelineExecutionProjection.RowKey(liveRows[0]);
 TimelineExecutionProjection.Apply(liveRows, null, [queuedEntry],
     new HashSet<string>(StringComparer.OrdinalIgnoreCase) { startedKey });
