@@ -14,6 +14,9 @@ public sealed record NativeMixerSettings
     public bool MuteAux { get; init; }
     public int ButtonColumns { get; init; } = 1;
     public string ButtonsDeviceId { get; init; } = "";
+    public double GradePanelShare { get; init; } = 42;
+    public double AcervoPanelShare { get; init; } = 40;
+    public double MixerPanelShare { get; init; } = 18;
 }
 
 public static class NativeMixerSettingsStore
