@@ -190,9 +190,12 @@ public partial class MainWindow : Window
                     (TimelineDraftStore.UsedBackup ? "do backup." : "da sessão anterior.") +
                     " Selecione um bloco e clique em Editar bloco no rascunho.";
             foreach (var key in state.PreparedBlockKeys ?? []) _preparedKeys.Add(key);
-            AutoTxtCheckbox.IsChecked = state.AutoTxtEnabled;
+            // An unreadable journal could contain edits expected to go on air.
+            // Fail closed until the operator restores it; do not silently
+            // continue with an unknown old/new sequence.
+            AutoTxtCheckbox.IsChecked = state.AutoTxtEnabled && !_operatorJournal.IsReadOnly;
             AutomaticTtsCheckbox.IsChecked = state.AutomaticTtsEnabled;
-            HardScheduleCheckbox.IsChecked = state.HardScheduleEnabled;
+            HardScheduleCheckbox.IsChecked = state.HardScheduleEnabled && !_operatorJournal.IsReadOnly;
             var recoveredQueue = StartupQueueRecovery.Filter(state.Queue ?? [], DateTime.Now);
             _engine.RestoreQueue(recoveredQueue.Items);
             AirDeviceCombo.SelectedValue = PickExistingDevice(state.AirDeviceId);
@@ -2698,6 +2701,12 @@ public partial class MainWindow : Window
     private async void AutoTxtCheckbox_Click(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
+        if (_operatorJournal.IsReadOnly && AutoTxtCheckbox.IsChecked == true)
+        {
+            AutoTxtCheckbox.IsChecked = false;
+            SetStatus("Alimentador automático bloqueado: " + _operatorJournal.LoadError, true);
+            return;
+        }
         AutoTxtStatus.Text = AutoTxtCheckbox.IsChecked == true
             ? "Ativado · verificando blocos…" : "Desligado · fila atual preservada.";
         if (AutoTxtCheckbox.IsChecked == true && _engine.IsPlaying)
@@ -2721,6 +2730,12 @@ public partial class MainWindow : Window
     private async void HardScheduleCheckbox_Click(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
+        if (_operatorJournal.IsReadOnly && HardScheduleCheckbox.IsChecked == true)
+        {
+            HardScheduleCheckbox.IsChecked = false;
+            SetStatus("Relógio rígido bloqueado: " + _operatorJournal.LoadError, true);
+            return;
+        }
         HardScheduleStatus.Text = HardScheduleCheckbox.IsChecked == true
             ? "Relógio rígido ativado · aguardando leitura TXT." : "Relógio rígido desligado.";
         _lastClockRefresh = DateTime.MinValue;
@@ -2808,7 +2823,8 @@ public partial class MainWindow : Window
     {
         // STOP must disarm the entire station schedule, including the
         // exact-time commercial clock. A saved checkbox alone cannot start AR.
-        if (_loading || !_autoContinueArmed || HardScheduleCheckbox.IsChecked != true) return;
+        if (_loading || _operatorJournal.IsReadOnly || !_autoContinueArmed ||
+            HardScheduleCheckbox.IsChecked != true) return;
         var now = DateTime.Now;
         if (!_clockRefreshing && now - _lastClockRefresh > TimeSpan.FromSeconds(20))
             _ = RefreshClockBlocksAsync();
@@ -2957,6 +2973,11 @@ public partial class MainWindow : Window
     // Commercial Cxxx rotations remain frozen per time slot.
     private async Task ScanTxtAsync(bool manual = false)
     {
+        if (_operatorJournal.IsReadOnly)
+        {
+            AutoTxtStatus.Text = "BLOQUEADO · " + _operatorJournal.LoadError;
+            return;
+        }
         if (_loading || _autoScanBusy || (!manual && AutoTxtCheckbox.IsChecked != true)) return;
         if (!File.Exists(_catalogFile) ||
             (!Directory.Exists(_txtGradeFolder) && !Directory.Exists(_txtMapFolder)))

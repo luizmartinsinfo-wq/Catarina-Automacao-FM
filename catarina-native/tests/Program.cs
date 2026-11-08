@@ -1102,6 +1102,10 @@ try
     Check(v28Conflict.OperatorConflict && !v28Conflict.IsOperatorEdited &&
         v28Conflict.Codes == "M001 M002 M004",
         "conflito de alteracao do Maker suspende substituicao do operador");
+    var v28HardChanged = v28Journal.Apply(v28Original with { HardStart = true },
+        v28Grade, v28Map);
+    Check(v28HardChanged.OperatorConflict && !v28HardChanged.IsOperatorEdited,
+        "alteracao de horario rigido no TXT nao pode herdar edicao antiga");
     var v28WrongFolder = v28Journal.Apply(v28Original,
         Path.Combine(testRoot, "outra-grade"), v28Map);
     Check(v28WrongFolder.OperatorConflict,

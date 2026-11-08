@@ -8,7 +8,7 @@ namespace Catarina.Native.Services;
 // Each civil-day block is pinned to its original line and folder: a change in
 // Maker/Mapa is a visible conflict, never a silent overwrite or a guessed merge.
 public sealed record OperatorPlanChange(string Key, string SourcePath,
-    string OriginalCodes, string[] Codes, DateTime SavedUtc);
+    string OriginalCodes, bool OriginalHardStart, string[] Codes, DateTime SavedUtc);
 
 public sealed record OperatorPlanJournalFile(int Version, OperatorPlanChange[] Changes);
 
@@ -52,8 +52,8 @@ public sealed class OperatorPlanJournal
         try { sameSource = string.Equals(change.SourcePath,
             SourcePath(original, gradeFolder, mapFolder), StringComparison.OrdinalIgnoreCase); }
         catch (InvalidOperationException) { /* Preserve as an explicit conflict. */ }
-        if (!sameSource || !string.Equals(change.OriginalCodes, original.Codes,
-                StringComparison.Ordinal))
+        if (!sameSource || change.OriginalHardStart != original.HardStart ||
+            !string.Equals(change.OriginalCodes, original.Codes, StringComparison.Ordinal))
             return original with { OperatorConflict = true, OriginalCodes = original.Codes };
         return original with
         {
@@ -82,6 +82,7 @@ public sealed class OperatorPlanJournal
         var baseCodes = visibleBlock.IsOperatorEdited
             ? visibleBlock.OriginalCodes : visibleBlock.Codes;
         if (visibleBlock.OperatorConflict ||
+            latestOriginal.HardStart != visibleBlock.HardStart ||
             !string.Equals(latestOriginal.Codes, baseCodes, StringComparison.Ordinal))
             throw new InvalidOperationException("O Catarina Grade/Mapa alterou este bloco. " +
                 "Descarte a alteração local ou confira o TXT antes de prosseguir.");
@@ -92,6 +93,7 @@ public sealed class OperatorPlanJournal
             if (_edits.TryGetValue(key, out var earlier) &&
                 (!string.Equals(earlier.SourcePath, source,
                     StringComparison.OrdinalIgnoreCase) ||
+                 earlier.OriginalHardStart != visibleBlock.HardStart ||
                  !string.Equals(earlier.OriginalCodes, baseCodes, StringComparison.Ordinal)))
                 throw new InvalidOperationException("Conflito com uma alteração local anterior.");
             var previous = new Dictionary<string, OperatorPlanChange>(_edits,
@@ -99,7 +101,7 @@ public sealed class OperatorPlanJournal
             if (string.Equals(baseCodes.Trim(), string.Join(" ", codes),
                     StringComparison.Ordinal)) _edits.Remove(key);
             else _edits[key] = new OperatorPlanChange(key, source, baseCodes,
-                codes.ToArray(), DateTime.UtcNow);
+                visibleBlock.HardStart, codes.ToArray(), DateTime.UtcNow);
             try { SaveLocked(); }
             catch { Restore(previous); throw; }
         }
