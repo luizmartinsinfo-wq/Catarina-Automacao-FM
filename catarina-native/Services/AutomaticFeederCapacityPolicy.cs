@@ -13,6 +13,18 @@ public enum AutomaticFeederCapacityStatus
 // shorter block just because it would fit the remaining space.
 public static class AutomaticFeederCapacityPolicy
 {
+    // Wake the reader as soon as playback leaves little audio ahead. This
+    // complements the 12-second polling timer: a short vinheta or an edited
+    // queue should not wait a full cycle before the next TXT read begins.
+    public static bool ShouldRefill(int queued, int watermark = 3, int maxQueue = 12)
+    {
+        if (queued < 0) throw new ArgumentOutOfRangeException(nameof(queued));
+        if (maxQueue < 1) throw new ArgumentOutOfRangeException(nameof(maxQueue));
+        if (watermark < 0 || watermark >= maxQueue)
+            throw new ArgumentOutOfRangeException(nameof(watermark));
+        return queued <= watermark;
+    }
+
     public static AutomaticFeederCapacityStatus Check(string codes, int queued,
         int maxQueue = 12) => Check(BlockPreparationCapacity.ExpectedItems(codes), queued, maxQueue);
 

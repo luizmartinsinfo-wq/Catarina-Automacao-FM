@@ -521,6 +521,11 @@ Check(AutomaticFeederCapacityPolicy.Check(1, 11) ==
     AutomaticFeederCapacityPolicy.Check(0, 0) ==
         AutomaticFeederCapacityStatus.Empty,
     "reserva da fila aceita quantidade de audios reais apos preflight, nao placeholders ausentes");
+Check(AutomaticFeederCapacityPolicy.ShouldRefill(0) &&
+    AutomaticFeederCapacityPolicy.ShouldRefill(3) &&
+    !AutomaticFeederCapacityPolicy.ShouldRefill(4) &&
+    !AutomaticFeederCapacityPolicy.ShouldRefill(12),
+    "proxima leitura da GRADE e MAPA inicia com tres ou menos audios pendentes");
 var deadlineAt = new DateTime(2026, 11, 7, 14, 0, 0);
 Check(HardDeadlinePolicy.Check(deadlineAt, deadlineAt.AddMilliseconds(-1)) ==
         HardDeadlineState.Early &&
@@ -598,6 +603,13 @@ try
         independentOk.Blocks[0].Source == "GRADE" &&
         independentOk.Blocks[1].Source == "MAPA",
         "leitura conjunta une GRADE e MAPA na ordem real sem falhas");
+    var missingMap = Path.Combine(testRoot, "MAPA_DESCONECTADO");
+    var missingMapPlan = ReadOnlyTxtPlanReader.ReadStationSources(gradeDir, missingMap, tuesday);
+    var optionalMapPlan = ReadOnlyTxtPlanReader.ReadStationSources(gradeDir, "", tuesday);
+    Check(missingMapPlan.Blocks.Count == 1 && missingMapPlan.Blocks[0].Source == "GRADE" &&
+        missingMapPlan.Errors.Count == 1 && missingMapPlan.Errors[0].StartsWith("MAPA:") &&
+        optionalMapPlan.Blocks.Count == 1 && optionalMapPlan.Errors.Count == 0,
+        "pasta MAPA configurada e desconectada gera alerta; fonte nao cadastrada e opcional");
     var invalidGradeDir = Path.Combine(testRoot, "GRADE_ERRO");
     Directory.CreateDirectory(invalidGradeDir);
     File.WriteAllText(Path.Combine(invalidGradeDir, "TERÇA-FEIRA.txt"), "99:00 M001\n");

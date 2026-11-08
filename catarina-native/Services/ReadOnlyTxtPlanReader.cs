@@ -42,7 +42,15 @@ public static class ReadOnlyTxtPlanReader
         foreach (var (folder, source) in new[]
                  { (gradeFolder, "GRADE"), (mapFolder, "MAPA") })
         {
-            if (!Directory.Exists(folder)) continue;
+            // An intentionally unconfigured source is optional, but a source
+            // that was configured and then disappeared must be reported. A
+            // lost MAPA network folder cannot silently become "no commercials".
+            if (string.IsNullOrWhiteSpace(folder)) continue;
+            if (!Directory.Exists(folder))
+            {
+                errors.Add($"{source}: pasta configurada indisponível: {folder}");
+                continue;
+            }
             for (var day = from.Date; day < end; day = day.AddDays(1))
             {
                 try

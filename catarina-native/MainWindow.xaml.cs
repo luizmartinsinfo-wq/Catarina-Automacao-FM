@@ -110,6 +110,12 @@ public partial class MainWindow : Window
             var nextMusic = _engine.QueueSnapshot().FirstOrDefault(IsMusic)?.Title;
             TtsTemplateResolver.SetPlaybackContext(_recentMusic, nextMusic);
             UpdateTransport();
+            // Read ahead immediately when the on-air queue becomes short.
+            // The regular 12-second timer remains a safety net, and the
+            // feeder's busy guard prevents overlapping reads/TTS requests.
+            if (AutoTxtCheckbox.IsChecked == true &&
+                AutomaticFeederCapacityPolicy.ShouldRefill(_engine.QueueSnapshot().Count))
+                _ = ScanTxtAsync();
         });
         _engine.Warning += message => OnUi(() =>
         {
@@ -177,9 +183,14 @@ public partial class MainWindow : Window
                 Path.GetDirectoryName(_txtGradeFolder),
                 Path.GetDirectoryName(_txtMapFolder)
             ]);
-            if (!Directory.Exists(_txtGradeFolder) && !string.IsNullOrWhiteSpace(discovered.Grade))
+            // Auto-discovery is only for a first-time setup. A saved network
+            // path that disappeared must stay selected and show a source
+            // error; silently switching to another GRADE/MAPA is unsafe.
+            if (string.IsNullOrWhiteSpace(_txtGradeFolder) &&
+                !string.IsNullOrWhiteSpace(discovered.Grade))
                 _txtGradeFolder = discovered.Grade;
-            if (!Directory.Exists(_txtMapFolder) && !string.IsNullOrWhiteSpace(discovered.Mapa))
+            if (string.IsNullOrWhiteSpace(_txtMapFolder) &&
+                !string.IsNullOrWhiteSpace(discovered.Mapa))
                 _txtMapFolder = discovered.Mapa;
             TxtGradeFolderText.Text = string.IsNullOrWhiteSpace(_txtGradeFolder)
                 ? "Nenhuma pasta GRADE selecionada" : _txtGradeFolder;
@@ -203,6 +214,12 @@ public partial class MainWindow : Window
                 ? "Relógio rígido ativado · somente ambiente de teste." : "Relógio rígido desligado.";
             RefreshQueue();
             UpdateTransport();
+            // Start filling the next GRADE/MAPA blocks immediately on launch.
+            // The feeder only prepares the queue; the operator still decides
+            // when PLAY starts the broadcast route.
+            if (AutoTxtCheckbox.IsChecked == true &&
+                AutomaticFeederCapacityPolicy.ShouldRefill(_engine.QueueSnapshot().Count))
+                _ = ScanTxtAsync();
             if (Directory.Exists(_libraryFolder)) await LoadLibraryAsync(_libraryFolder);
             await RefreshMainTimelineAsync();
             SetStatus(PrototypeStateStore.LastLoadUnrecoverable
