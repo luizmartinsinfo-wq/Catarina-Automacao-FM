@@ -585,7 +585,8 @@ public partial class MainWindow : Window
                     .Concat(top).ToArray();
             LegacySubfolderList.ItemsSource = Directory.EnumerateDirectories(_legacyAcervoCurrent)
                 .OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase)
-                .Select(path => new LegacyFolderShortcut(Path.GetFileName(path), path, "▱"))
+                .Select(path => new LegacyFolderShortcut(Path.GetFileName(path), path,
+                    LegacyFolderGlyph(Path.GetFileName(path))))
                 .ToArray();
             LegacyFolderBreadcrumb.Text = _legacyAcervoCurrent;
         }
@@ -917,7 +918,8 @@ public partial class MainWindow : Window
         var valid = target is null || target.CanEditQueue;
         e.Effects = !valid ? DragDropEffects.None :
             e.Data.GetDataPresent(typeof(QueueMoveDrag)) ? DragDropEffects.Move :
-            e.Data.GetDataPresent(typeof(QueueEntry)) ? DragDropEffects.Copy : DragDropEffects.None;
+            AudioPathFromDrop(e.Data) is { } audioPath && File.Exists(audioPath)
+                ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
@@ -939,6 +941,8 @@ public partial class MainWindow : Window
         }
         else if (e.Data.GetData(typeof(QueueEntry)) is QueueEntry audio)
             AddLibraryAudio(audio, target?.QueuedItem?.Id);
+        else if (AudioPathFromDrop(e.Data) is { } localAudio && File.Exists(localAudio))
+            AddLibraryAudio(QueueEntry.FromFile(localAudio), target?.QueuedItem?.Id);
         e.Handled = true;
     }
 
