@@ -390,6 +390,10 @@ Check(operationalRows[0].DisplayState == "● TOCANDO AGORA" &&
     !operationalRows[2].CanEditQueue &&
     operationalRows[2].DisplayState.Contains("NÃO ENCONTRADO"),
     "cartoes da grade preservam estado do AR e bloqueiam edicao de previsao TXT");
+Check(operationalRows[0].StartsNewBlock &&
+    operationalRows[0].BlockHeader.Length > 0 &&
+    operationalRows.All(row => row.BlockType is "MUSICAL" or "COMERCIAL" or "AVULSO"),
+    "faixas de bloco da V26 são apenas visuais e mantêm a mesma grade unica");
 var afterMidnightCard = new OperationalScheduleRow("after", "07", "08/11 00:05",
     "GRADE", "NORMAL", "M007", "Música após meia-noite", "PROGRAMADO", "", null, null);
 Check(afterMidnightCard.DisplayTime == "00:05" &&
