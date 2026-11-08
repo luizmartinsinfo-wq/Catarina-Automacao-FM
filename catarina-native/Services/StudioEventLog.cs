@@ -11,19 +11,27 @@ public static class StudioEventLog
 
     public static void Write(string eventName, string? details = null)
     {
-        _ = Task.Run(() =>
+        _ = Task.Run(() => Append(eventName, details));
+    }
+
+    // Em uma falha fatal a tarefa assíncrona pode não conseguir gravar antes
+    // do fechamento. Esse caminho grava de forma síncrona e sem lançar erro.
+    public static void WriteCrash(string eventName, Exception error) =>
+        Append(eventName, error.ToString());
+
+    private static void Append(string eventName, string? details)
+    {
+        try
         {
-            try
+            lock (Sync)
             {
-                lock (Sync)
-                {
-                    Directory.CreateDirectory(LogFolder);
-                    var path = Path.Combine(LogFolder, DateTime.Now.ToString("yyyy-MM-dd") + ".log");
-                    var value = details is null ? eventName : eventName + " | " + details.Replace('\n', ' ');
-                    File.AppendAllText(path, $"{DateTime.Now:HH:mm:ss.fff} | {value}{Environment.NewLine}");
-                }
+                Directory.CreateDirectory(LogFolder);
+                var path = Path.Combine(LogFolder, DateTime.Now.ToString("yyyy-MM-dd") + ".log");
+                var value = details is null ? eventName : eventName + " | " +
+                    details.Replace('\r', ' ').Replace('\n', ' ');
+                File.AppendAllText(path, $"{DateTime.Now:HH:mm:ss.fff} | {value}{Environment.NewLine}");
             }
-            catch { /* logging is never allowed to stop audio */ }
-        });
+        }
+        catch { /* log nunca pode impedir a reprodução */ }
     }
 }

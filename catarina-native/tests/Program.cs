@@ -10,16 +10,24 @@ static void Check(bool condition, string message)
 }
 
 var zero = new DateTime(2026, 11, 7, 23, 58, 0);
-var layoutV30 = StudioPanelLayoutPolicy.Preset("buttons");
-Check(layoutV30.Buttons == 27 && layoutV30.Mixer == 12 &&
+var layoutV31 = StudioPanelLayoutPolicy.Preset("buttons");
+Check(layoutV31.Buttons == 25 && layoutV31.Mixer == 11 && layoutV31.Commands == 10 &&
+    StudioPanelLayoutPolicy.IsValid(layoutV31),
+    "cinco paineis independentes possuem preset para ampliar botoes");
+var commandsV31 = StudioPanelLayoutPolicy.Preset("commands");
+Check(commandsV31.Commands == 24 && StudioPanelLayoutPolicy.IsValid(commandsV31),
+    "COMANDOS possui painel redimensionavel independente");
+var layoutV30 = StudioPanelLayoutPolicy.MigrateFourPanels(40, 32, 13, 15);
+Check(layoutV30.Grade == 40 && layoutV30.Acervo == 32 &&
+    layoutV30.Buttons >= 8 && layoutV30.Commands >= 9 &&
     StudioPanelLayoutPolicy.IsValid(layoutV30),
-    "quatro paineis independentes possuem preset para ampliar botoes");
+    "migrar disposicao da V30 mantendo dimensoes da GRADE e do ACERVO");
 var layoutV29 = StudioPanelLayoutPolicy.MigrateThreePanels(42, 40, 18);
 Check(layoutV29.Grade == 42 && layoutV29.Acervo == 40 &&
-    layoutV29.Mixer >= 10 && layoutV29.Buttons >= 12 &&
+    layoutV29.Mixer >= 10 && layoutV29.Buttons >= 8 && layoutV29.Commands >= 8 &&
     StudioPanelLayoutPolicy.IsValid(layoutV29),
     "migrar layout V29 sem perder largura da GRADE e do ACERVO");
-Check(!StudioPanelLayoutPolicy.IsValid(new StudioPanelShares(40, 30, 0, 30)),
+Check(!StudioPanelLayoutPolicy.IsValid(new StudioPanelShares(40, 30, 0, 30, 10)),
     "layout invalido nao pode quebrar a geometria do Estudio");
 var chorusDefault = ChorusPreviewPolicy.Calculate(TimeSpan.FromSeconds(100));
 Check(chorusDefault.Start == TimeSpan.FromSeconds(44) &&

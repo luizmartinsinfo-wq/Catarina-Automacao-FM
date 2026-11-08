@@ -101,6 +101,7 @@ public partial class MainWindow : Window
     private DateTime _lastClockRefresh = DateTime.MinValue;
     private int _legacyWaveRevision;
     private double[] _legacyWavePeaks = [];
+    private bool _cueSeeking;
 
     public MainWindow()
     {
@@ -374,11 +375,22 @@ public partial class MainWindow : Window
 
     private void LegacyReturnButton_Click(object sender, RoutedEventArgs e)
     {
-        LegacyAdvancedShell.Visibility = Visibility.Collapsed;
-        LegacyShell.Visibility = Visibility.Visible;
-        OperationalScheduleGrid.ScrollIntoView(
-            OperationalScheduleGrid.Items.OfType<OperationalScheduleRow>()
-                .FirstOrDefault(row => row.State == "NO AR"));
+        // A grade operacional ja pertence ao Estudio (foi realocada no startup).
+        // ScrollIntoView era chamado sincronamente com o pai ainda invisivel e,
+        // quando nao havia linha NO AR, recebia null. A virtualizacao do WPF
+        // podia falhar durante essa mudanca de arvore visual, encerrando o app.
+        // Preserve selecao e posicao atuais; centralizar e uma acao explicita.
+        try
+        {
+            LegacyAdvancedShell.Visibility = Visibility.Collapsed;
+            LegacyShell.Visibility = Visibility.Visible;
+            StudioEventLog.Write("NAVEGACAO_VOLTOU_ESTUDIO");
+        }
+        catch (Exception ex)
+        {
+            StudioEventLog.Write("FALHA_NAVEGACAO_ESTUDIO", ex.ToString());
+            SetStatus("Nao foi possivel retornar ao Estudio: " + ex.Message, true);
+        }
     }
 
     private void UpdateLegacyTransport()
@@ -411,6 +423,45 @@ public partial class MainWindow : Window
             : 0d;
         LegacyGradeStatusText.Text = AutoTxtCheckbox.IsChecked == true
             ? "GRADE + MAPA · ATIVO" : "GRADE + MAPA · MANUAL";
+        RefreshCuePreviewProgress();
+    }
+
+    private static string CueTimeLabel(TimeSpan time) =>
+        time.TotalHours >= 1 ? time.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture) :
+            time.ToString(@"mm\:ss", CultureInfo.InvariantCulture);
+
+    private void RefreshCuePreviewProgress()
+    {
+        if (CuePreviewSlider is null) return;
+        var preview = _engine.CueProgress;
+        CuePreviewSlider.IsEnabled = preview.Active && preview.CanSeek;
+        if (!_cueSeeking)
+        {
+            CuePreviewSlider.Maximum = Math.Max(1, preview.Duration.TotalSeconds);
+            CuePreviewSlider.Value = Math.Clamp(preview.Position.TotalSeconds, 0,
+                CuePreviewSlider.Maximum);
+        }
+        CuePreviewElapsedText.Text = CueTimeLabel(preview.Position);
+        CuePreviewTotalText.Text = CueTimeLabel(preview.Duration);
+    }
+
+    private void CueSeekStart(object sender, MouseButtonEventArgs e) => _cueSeeking = true;
+
+    private void CueSeekFinish(object sender, MouseButtonEventArgs e)
+    {
+        if (!_cueSeeking) return;
+        _cueSeeking = false;
+        try
+        {
+            if (_engine.CueProgress.CanSeek)
+                _engine.SeekPreview(TimeSpan.FromSeconds(CuePreviewSlider.Value));
+        }
+        catch (Exception ex)
+        {
+            StudioEventLog.Write("FALHA_SEEK_CUE", ex.ToString());
+            SetStatus("Pré-escuta: não foi possível avançar o áudio: " + ex.Message, true);
+        }
+        RefreshCuePreviewProgress();
     }
 
     private void RefreshLegacyWaveform(QueueEntry? entry)
@@ -2660,6 +2711,14 @@ public partial class MainWindow : Window
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (TryHandleQuickPadHotkey(e)) { e.Handled = true; return; }
+        if (e.Key == Key.T && Keyboard.Modifiers == ModifierKeys.None &&
+            LegacyShell.Visibility == Visibility.Visible &&
+            e.OriginalSource is not (TextBox or PasswordBox or ComboBox))
+        {
+            OperationalGoToAirButton_Click(sender, new RoutedEventArgs());
+            e.Handled = true;
+            return;
+        }
         if (e.Key != Key.P || Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)) return;
         // P alone should not interrupt text entry; Ctrl+P always operates the
         // transport, as requested by the studio keyboard layout.

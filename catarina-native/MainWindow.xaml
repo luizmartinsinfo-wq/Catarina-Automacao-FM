@@ -212,13 +212,15 @@
 
       <Grid Grid.Row="2">
         <Grid.ColumnDefinitions>
-          <ColumnDefinition x:Name="LegacyGradeColumn" Width="40*" MinWidth="340" />
+          <ColumnDefinition x:Name="LegacyGradeColumn" Width="36*" MinWidth="310" />
           <ColumnDefinition Width="5" />
-          <ColumnDefinition x:Name="LegacyAcervoColumn" Width="32*" MinWidth="315" />
+          <ColumnDefinition x:Name="LegacyAcervoColumn" Width="28*" MinWidth="270" />
           <ColumnDefinition Width="5" />
-          <ColumnDefinition x:Name="LegacyMixerColumn" Width="13*" MinWidth="180" />
+          <ColumnDefinition x:Name="LegacyMixerColumn" Width="12*" MinWidth="155" />
           <ColumnDefinition Width="5" />
-          <ColumnDefinition x:Name="LegacyButtonsColumn" Width="15*" MinWidth="220" />
+          <ColumnDefinition x:Name="LegacyButtonsColumn" Width="13*" MinWidth="185" />
+          <ColumnDefinition Width="5" />
+          <ColumnDefinition x:Name="LegacyCommandsColumn" Width="11*" MinWidth="175" />
         </Grid.ColumnDefinitions>
 
         <Border Grid.Column="0" Background="#14283A" BorderBrush="#396179"
@@ -271,7 +273,8 @@
                 BorderThickness="1" CornerRadius="9" Margin="3,0">
           <Grid>
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
-              <RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+              <RowDefinition Height="*" /><RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" /></Grid.RowDefinitions>
             <StackPanel Grid.Row="0" Margin="5,4">
               <TextBlock FontWeight="Bold" Foreground="#90E6CB"
                          Margin="5,2,5,3">ACERVO DE ÁUDIOS</TextBlock>
@@ -359,7 +362,25 @@
                 </DockPanel>
               </Grid>
             </Grid>
-            <TextBlock Grid.Row="3" Foreground="#9CB7CA" Margin="12,6"
+            <Grid Grid.Row="3" Margin="10,7,10,2">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="45" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="45" />
+              </Grid.ColumnDefinitions>
+              <TextBlock x:Name="CuePreviewElapsedText" Grid.Column="0"
+                         Text="00:00" FontSize="10" Foreground="#9ACDE7"
+                         VerticalAlignment="Center" />
+              <Slider x:Name="CuePreviewSlider" Grid.Column="1" Minimum="0" Maximum="1"
+                      Value="0" IsEnabled="False" Margin="4,0"
+                      PreviewMouseLeftButtonDown="CueSeekStart"
+                      PreviewMouseLeftButtonUp="CueSeekFinish"
+                      ToolTip="Navegue pelo áudio na pré-escuta, sem afetar o AR" />
+              <TextBlock x:Name="CuePreviewTotalText" Grid.Column="2" Text="00:00"
+                         FontSize="10" Foreground="#9ACDE7" VerticalAlignment="Center"
+                         TextAlignment="Right" />
+            </Grid>
+            <TextBlock Grid.Row="4" Foreground="#9CB7CA" Margin="12,6"
                        FontSize="11">Duplo clique: inserir após a seleção · pré-escuta independente</TextBlock>
           </Grid>
         </Border>
@@ -376,7 +397,7 @@
                            VerticalAlignment="Center">MIXER · SAÍDAS</TextBlock>
                 <Button Content="▦ LAYOUT" Padding="6,4" FontSize="10"
                         Click="LegacyLayoutMenu_Click"
-                        ToolTip="Distribua GRADE, ACERVO, MIXER e BOTÕES; larguras salvas automaticamente">
+                        ToolTip="Distribua GRADE, ACERVO, MIXER, BOTÕES e COMANDOS; larguras salvas automaticamente">
                   <Button.ContextMenu>
                     <ContextMenu>
                       <MenuItem Header="Estúdio equilibrado" Tag="equilibrado"
@@ -388,6 +409,8 @@
                       <MenuItem Header="MIXER ampliado" Tag="mixer"
                                 Click="LegacyLayoutPreset_Click" />
                       <MenuItem Header="BOTÕES ampliados" Tag="buttons"
+                                Click="LegacyLayoutPreset_Click" />
+                      <MenuItem Header="COMANDOS ampliados" Tag="commands"
                                 Click="LegacyLayoutPreset_Click" />
                     </ContextMenu>
                   </Button.ContextMenu>
@@ -567,26 +590,40 @@
                 <Button Content="■ PARAR BOTÕES" Background="#5A344C"
                         Click="QuickPadsStopButton_Click" />
               </DockPanel>
-              <Separator Margin="0,8" />
-              <Expander Header="COMANDOS DA GRADE E CONFIGURAÇÕES" IsExpanded="False">
-                <StackPanel Margin="1,5,1,3">
-                  <TextBlock Foreground="#92D5C8" FontSize="11" Margin="6,5,0,0"
-                             Text="SAÍDA DOS BOTÕES" />
-                  <ComboBox x:Name="ButtonsDeviceCombo" DisplayMemberPath="Name"
-                            SelectedValuePath="Id" SelectionChanged="ButtonsDeviceCombo_SelectionChanged"
-                            ToolTip="Placa dedicada aos botões; independente do AR e da pré-escuta" />
-                  <Button Content="▶ Disparar auxiliar" Click="AuxiliaryButton_Click" />
-                  <Button Content="■ Parar auxiliar" Click="StopAuxiliaryButton_Click" />
-                  <Button Content="◷ HORA CERTA" Click="InsertHourClockButton_Click" />
-                  <Button Content="≋ LOCUTORES TTS" Click="OpenTtsStudioButton_Click" />
-                  <Button Content="▦ Escolher GRADE" Click="ChooseTxtFolderButton_Click" />
-                  <Button Content="▦ Escolher MAPA" Click="ChooseMapFolderButton_Click" />
-                  <Button Content="☷ Vincular cadastro" Click="ChooseLegacyCatalogButton_Click" />
-                  <Button Content="⚙ Ajustes avançados" Click="LegacyToggleAdvancedButton_Click" />
-                </StackPanel>
-              </Expander>
               <TextBlock Foreground="#DFAF73" FontSize="10" TextWrapping="Wrap"
                          Margin="5,7">TESTE NATIVO · R4P47 permanece independente</TextBlock>
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+        <GridSplitter x:Name="LegacySplitterCommands" Grid.Column="7" Width="5"
+                      HorizontalAlignment="Stretch" Background="#396179"
+                      ShowsPreview="True" DragCompleted="LegacyColumns_DragCompleted" />
+        <Border Grid.Column="8" Background="#312C3E" BorderBrush="#776798"
+                BorderThickness="1" CornerRadius="9" Margin="3,0,0,0">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="8">
+              <TextBlock Text="COMANDOS DA GRADE" Foreground="#E0C7FF"
+                         FontSize="13" FontWeight="Bold" Margin="4,2,4,10" />
+              <TextBlock Text="HORA CERTA E LOCUÇÕES" Foreground="#CFC0E0"
+                         FontSize="10" FontWeight="Bold" Margin="4,5,0,3" />
+              <Button Content="◷ HORA CERTA" Click="InsertHourClockButton_Click" />
+              <Button Content="≋ LOCUTORES TTS" Click="OpenTtsStudioButton_Click" />
+              <Separator Margin="0,9" />
+              <TextBlock Text="PROGRAMAÇÃO" Foreground="#CFC0E0"
+                         FontSize="10" FontWeight="Bold" Margin="4,3,0,3" />
+              <Button Content="▦ Escolher GRADE" Click="ChooseTxtFolderButton_Click" />
+              <Button Content="▦ Escolher MAPA" Click="ChooseMapFolderButton_Click" />
+              <Button Content="☷ Vincular cadastro" Click="ChooseLegacyCatalogButton_Click" />
+              <Separator Margin="0,9" />
+              <TextBlock Text="DISPARO AUXILIAR" Foreground="#CFC0E0"
+                         FontSize="10" FontWeight="Bold" Margin="4,3,0,3" />
+              <ComboBox x:Name="ButtonsDeviceCombo" DisplayMemberPath="Name"
+                        SelectedValuePath="Id" SelectionChanged="ButtonsDeviceCombo_SelectionChanged"
+                        ToolTip="Placa dedicada aos botões, independente do AR e da pré-escuta" />
+              <Button Content="▶ Disparar auxiliar" Click="AuxiliaryButton_Click" />
+              <Button Content="■ Parar auxiliar" Click="StopAuxiliaryButton_Click" />
+              <Separator Margin="0,9" />
+              <Button Content="⚙ Ajustes avançados" Click="LegacyToggleAdvancedButton_Click" />
             </StackPanel>
           </ScrollViewer>
         </Border>
@@ -835,11 +872,6 @@
                                         BorderThickness="1,0,1,1" CornerRadius="5"
                                         Margin="2,1" Padding="7,6">
                                   <StackPanel>
-                                  <Border x:Name="SelectionBanner" Background="#F7DB73" CornerRadius="3"
-                                          Padding="7,3" Margin="0,0,0,5" Visibility="Collapsed">
-                                    <TextBlock Text="{Binding SelectionCaption}" FontSize="10"
-                                               FontWeight="Bold" Foreground="#2C2614" />
-                                  </Border>
                                   <Border x:Name="BlockBand" Background="#15525C" CornerRadius="4" Margin="0,0,0,5"
                                           Padding="8,4" Visibility="{Binding StartsNewBlock, Converter={StaticResource VisibleWhenTrue}}">
                                     <DockPanel>
@@ -980,7 +1012,6 @@
                                   <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
                                     <Setter TargetName="Card" Property="BorderBrush" Value="#FFE47B" />
                                     <Setter TargetName="Card" Property="BorderThickness" Value="2" />
-                                    <Setter TargetName="SelectionBanner" Property="Visibility" Value="Visible" />
                                   </DataTrigger>
                                   <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
                                     <Setter TargetName="Card" Property="BorderBrush" Value="#FFE37D" />

@@ -91,6 +91,8 @@ internal sealed class AudioDeck : IDisposable
     private WasapiPlayer? _player;
     private AudioFileReader? _reader;
     private AudioPeakTap? _meter;
+    private string? _currentFile;
+    private bool _shortPreview;
     private VolumeSampleProvider? _volumeProvider;
     private MMDevice? _device;
     private string? _outputDeviceId;
@@ -178,7 +180,35 @@ internal sealed class AudioDeck : IDisposable
         get { lock (_sync) return (_meter?.Left ?? 0f, _meter?.Right ?? 0f); }
     }
 
-    public void Play(string file, bool skipSilence = false, TimeSpan? previewLength = null)
+    public (TimeSpan Position, TimeSpan Duration, bool Active, bool CanSeek) Progress
+    {
+        get
+        {
+            lock (_sync)
+            {
+                if (_reader is null || _player is null)
+                    return (TimeSpan.Zero, TimeSpan.Zero, false, false);
+                return (_reader.CurrentTime, _reader.TotalTime, true, !_shortPreview);
+            }
+        }
+    }
+
+    public bool Seek(TimeSpan position)
+    {
+        string? file;
+        lock (_sync)
+        {
+            if (_reader is null || _player is null || _shortPreview) return false;
+            file = _currentFile;
+        }
+        if (file is null) return false;
+        // Reinicia somente este deck CUE, sem tocar nos decks do AR.
+        Play(file, startAt: position);
+        return true;
+    }
+
+    public void Play(string file, bool skipSilence = false, TimeSpan? previewLength = null,
+        TimeSpan? startAt = null)
     {
         if (!File.Exists(file)) throw new FileNotFoundException("Áudio não encontrado", file);
         lock (_sync)
@@ -189,6 +219,8 @@ internal sealed class AudioDeck : IDisposable
             try
             {
                 _reader = new AudioFileReader(file);
+                _currentFile = file;
+                _shortPreview = previewLength is not null;
                 var silence = skipSilence ? SilenceBoundaryAnalyzer.Get(file) : default;
                 _tailSilenceSeconds = silence.TailSeconds;
                 if (previewLength is not null)
@@ -196,6 +228,10 @@ internal sealed class AudioDeck : IDisposable
                     var segment = ChorusPreviewPolicy.Calculate(_reader.TotalTime, previewLength);
                     _reader.CurrentTime = segment.Start;
                 }
+                else if (startAt is not null)
+                    _reader.CurrentTime = TimeSpan.FromSeconds(Math.Clamp(
+                        startAt.Value.TotalSeconds, 0,
+                        Math.Max(0, _reader.TotalTime.TotalSeconds - 0.25)));
                 else if (silence.HeadSeconds > 0)
                     _reader.CurrentTime = TimeSpan.FromSeconds(silence.HeadSeconds);
                 var samples = previewLength is not null
@@ -289,6 +325,8 @@ internal sealed class AudioDeck : IDisposable
         _meter = null;
         _reader?.Dispose();
         _reader = null;
+        _currentFile = null;
+        _shortPreview = false;
         _tailSilenceSeconds = 0;
         _device?.Dispose();
         _device = null;
@@ -711,6 +749,8 @@ public sealed class StudioPlaybackEngine : IDisposable
     public void Preview(string path) => _cue.Play(path);
     public void PreviewChorus(string path) => _cue.Play(path, previewLength: TimeSpan.FromSeconds(20));
     public void StopPreview() => _cue.Stop();
+    public (TimeSpan Position, TimeSpan Duration, bool Active, bool CanSeek) CueProgress => _cue.Progress;
+    public bool SeekPreview(TimeSpan position) => _cue.Seek(position);
     public void TriggerAuxiliary(string path) => _auxiliary.Play(path);
     public void StopAuxiliary() => _auxiliary.Stop();
 

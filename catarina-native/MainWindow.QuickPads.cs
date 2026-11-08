@@ -337,17 +337,21 @@ public partial class MainWindow
         QuickPadColumnsCombo.SelectedIndex = QuickPadColumns - 1;
         ButtonsDeviceCombo.SelectedValue = PickExistingDevice(settings.ButtonsDeviceId);
         _quickPadPlayer.OutputDeviceId = ButtonsDeviceCombo.SelectedValue as string;
-        var layout = settings.PanelLayoutVersion >= 2
+        var layout = settings.PanelLayoutVersion >= 3
             ? new StudioPanelShares(settings.GradePanelShare, settings.AcervoPanelShare,
-                settings.MixerPanelShare, settings.ButtonsPanelShare)
-            : StudioPanelLayoutPolicy.MigrateThreePanels(settings.GradePanelShare,
-                settings.AcervoPanelShare, settings.MixerPanelShare);
+                settings.MixerPanelShare, settings.ButtonsPanelShare, settings.CommandsPanelShare)
+            : settings.PanelLayoutVersion == 2
+                ? StudioPanelLayoutPolicy.MigrateFourPanels(settings.GradePanelShare,
+                    settings.AcervoPanelShare, settings.MixerPanelShare, settings.ButtonsPanelShare)
+                : StudioPanelLayoutPolicy.MigrateThreePanels(settings.GradePanelShare,
+                    settings.AcervoPanelShare, settings.MixerPanelShare);
         if (StudioPanelLayoutPolicy.IsValid(layout))
         {
             LegacyGradeColumn.Width = new GridLength(layout.Grade, GridUnitType.Star);
             LegacyAcervoColumn.Width = new GridLength(layout.Acervo, GridUnitType.Star);
             LegacyMixerColumn.Width = new GridLength(layout.Mixer, GridUnitType.Star);
             LegacyButtonsColumn.Width = new GridLength(layout.Buttons, GridUnitType.Star);
+            LegacyCommandsColumn.Width = new GridLength(layout.Commands, GridUnitType.Star);
         }
         LegacyLayoutLocked.IsChecked = settings.PanelLayoutLocked;
         ApplyLegacyLayoutLock();
@@ -376,6 +380,7 @@ public partial class MainWindow
         LegacyAcervoColumn.Width = new GridLength(layout.Acervo, GridUnitType.Star);
         LegacyMixerColumn.Width = new GridLength(layout.Mixer, GridUnitType.Star);
         LegacyButtonsColumn.Width = new GridLength(layout.Buttons, GridUnitType.Star);
+        LegacyCommandsColumn.Width = new GridLength(layout.Commands, GridUnitType.Star);
         // Persistir as larguras efetivamente calculadas, não as dimensões do preset anterior.
         UpdateLayout();
         SaveNativeSurface();
@@ -398,6 +403,7 @@ public partial class MainWindow
         LegacySplitterLeft.IsEnabled = unlocked;
         LegacySplitterRight.IsEnabled = unlocked;
         LegacySplitterButtons.IsEnabled = unlocked;
+        LegacySplitterCommands.IsEnabled = unlocked;
         LegacyLayoutLocked.ToolTip = unlocked
             ? "Clique para travar o layout atual" : "Clique para destravar as divisórias";
     }
@@ -511,7 +517,7 @@ public partial class MainWindow
             QuickPadStore.Save(_quickPads);
             var totalPanelWidth = LegacyGradeColumn.ActualWidth +
                 LegacyAcervoColumn.ActualWidth + LegacyMixerColumn.ActualWidth +
-                LegacyButtonsColumn.ActualWidth;
+                LegacyButtonsColumn.ActualWidth + LegacyCommandsColumn.ActualWidth;
             var panelScale = totalPanelWidth > 300 ? 100d / totalPanelWidth : 0;
             NativeMixerSettingsStore.Save(new NativeMixerSettings
             {
@@ -524,11 +530,12 @@ public partial class MainWindow
                 MuteAux = LegacyMuteAux.IsChecked == true,
                 ButtonColumns = QuickPadColumns,
                 ButtonsDeviceId = ButtonsDeviceCombo.SelectedValue as string ?? "",
-                GradePanelShare = panelScale > 0 ? LegacyGradeColumn.ActualWidth * panelScale : 40,
-                AcervoPanelShare = panelScale > 0 ? LegacyAcervoColumn.ActualWidth * panelScale : 32,
-                MixerPanelShare = panelScale > 0 ? LegacyMixerColumn.ActualWidth * panelScale : 13,
-                ButtonsPanelShare = panelScale > 0 ? LegacyButtonsColumn.ActualWidth * panelScale : 15,
-                PanelLayoutVersion = 2,
+                GradePanelShare = panelScale > 0 ? LegacyGradeColumn.ActualWidth * panelScale : 36,
+                AcervoPanelShare = panelScale > 0 ? LegacyAcervoColumn.ActualWidth * panelScale : 28,
+                MixerPanelShare = panelScale > 0 ? LegacyMixerColumn.ActualWidth * panelScale : 12,
+                ButtonsPanelShare = panelScale > 0 ? LegacyButtonsColumn.ActualWidth * panelScale : 13,
+                CommandsPanelShare = panelScale > 0 ? LegacyCommandsColumn.ActualWidth * panelScale : 11,
+                PanelLayoutVersion = 3,
                 PanelLayoutLocked = LegacyLayoutLocked.IsChecked == true
             });
         }

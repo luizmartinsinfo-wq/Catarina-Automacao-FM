@@ -18,6 +18,7 @@ public sealed record NativeMixerSettings
     public double AcervoPanelShare { get; init; } = 32;
     public double MixerPanelShare { get; init; } = 13;
     public double ButtonsPanelShare { get; init; } = 15;
+    public double CommandsPanelShare { get; init; } = 11;
     // JSON antigo (3 paineis) nao possui versao: migrar sem apagar preferencias.
     public int PanelLayoutVersion { get; init; }
     public bool PanelLayoutLocked { get; init; }
