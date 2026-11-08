@@ -24,19 +24,31 @@ internal sealed class AudioPeakTap : ISampleProvider
     public int Read(float[] buffer, int offset, int count)
     {
         var read = _source.Read(buffer, offset, count);
+        Measure(buffer.AsSpan(offset, read));
+        return read;
+    }
+
+    public int Read(Span<float> buffer)
+    {
+        var read = _source.Read(buffer);
+        Measure(buffer[..read]);
+        return read;
+    }
+
+    private void Measure(ReadOnlySpan<float> samples)
+    {
         var channels = Math.Max(1, WaveFormat.Channels);
         float left = 0, right = 0;
-        for (var i = 0; i < read; i += channels)
+        for (var i = 0; i < samples.Length; i += channels)
         {
-            var a = Math.Abs(buffer[offset + i]);
-            var b = channels > 1 && i + 1 < read
-                ? Math.Abs(buffer[offset + i + 1]) : a;
+            var a = Math.Abs(samples[i]);
+            var b = channels > 1 && i + 1 < samples.Length
+                ? Math.Abs(samples[i + 1]) : a;
             left = Math.Max(left, a);
             right = Math.Max(right, b);
         }
         System.Threading.Volatile.Write(ref _left, left);
         System.Threading.Volatile.Write(ref _right, right);
-        return read;
     }
 }
 
