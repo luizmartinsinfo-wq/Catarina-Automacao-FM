@@ -756,6 +756,7 @@
                                 PreviewMouseLeftButtonDown="OperationalScheduleGrid_PreviewMouseLeftButtonDown"
                                 PreviewMouseMove="OperationalScheduleGrid_PreviewMouseMove"
                                 DragOver="OperationalScheduleGrid_DragOver"
+                                DragLeave="OperationalScheduleGrid_DragLeave"
                                 Drop="OperationalScheduleGrid_Drop"
                                 PreviewKeyDown="OperationalScheduleGrid_PreviewKeyDown">
                         <DataGrid.RowStyle>
@@ -778,40 +779,55 @@
                           <DataGridTemplateColumn Width="*">
                             <DataGridTemplateColumn.CellTemplate>
                               <DataTemplate>
-                                <Border x:Name="Card" Background="#1D3444" BorderBrush="#31556B"
+                                <Border x:Name="Card" Background="#172F42" BorderBrush="#34708A"
                                         BorderThickness="1,0,1,1" CornerRadius="5"
                                         Margin="2,1" Padding="7,6">
                                   <StackPanel>
-                                  <Border Background="#123A3A" CornerRadius="4" Margin="0,0,0,5"
+                                  <Border x:Name="SelectionBanner" Background="#F7DB73" CornerRadius="3"
+                                          Padding="7,3" Margin="0,0,0,5" Visibility="Collapsed">
+                                    <TextBlock Text="{Binding SelectionCaption}" FontSize="10"
+                                               FontWeight="Bold" Foreground="#2C2614" />
+                                  </Border>
+                                  <Border x:Name="BlockBand" Background="#15525C" CornerRadius="4" Margin="0,0,0,5"
                                           Padding="8,4" Visibility="{Binding StartsNewBlock, Converter={StaticResource VisibleWhenTrue}}">
                                     <DockPanel>
-                                      <TextBlock Text="▰  " Foreground="#70EAD0" DockPanel.Dock="Left" />
-                                      <TextBlock Text="{Binding BlockHeader}" Foreground="#A8EEE1"
+                                      <TextBlock x:Name="BlockBandIcon" Text="♫  " Foreground="#70EAD0" DockPanel.Dock="Left" />
+                                      <TextBlock x:Name="BlockBandTitle" Text="{Binding BlockHeader}" Foreground="#A8EEE1"
                                                  FontSize="10" FontWeight="Bold" />
                                     </DockPanel>
                                   </Border>
                                   <Grid>
                                     <Grid.ColumnDefinitions>
+                                      <ColumnDefinition Width="5" />
                                       <ColumnDefinition Width="66" />
                                       <ColumnDefinition Width="30" />
                                       <ColumnDefinition Width="*" />
                                       <ColumnDefinition Width="102" />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                    <Border x:Name="SourceStripe" Grid.Column="0" Margin="0,1,5,1"
+                                            Background="#27CBB4" CornerRadius="3" />
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0">
                                       <TextBlock Text="{Binding DisplayTime}" Foreground="#AFE5E0"
                                                  FontWeight="Bold" FontSize="11" TextTrimming="CharacterEllipsis" />
                                       <TextBlock Text="{Binding DisplayTimeDetail}" Foreground="#8FB3C7"
                                                  FontSize="10" Margin="0,3,0,0" />
                                     </StackPanel>
-                                    <TextBlock Grid.Column="1" Text="{Binding DisplayKind}"
-                                               Foreground="#A695E7" FontSize="22"
+                                    <TextBlock x:Name="SourceIcon" Grid.Column="2" Text="{Binding DisplayKind}"
+                                               Foreground="#55DCCB" FontSize="22"
                                                VerticalAlignment="Center" />
-                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                                      <TextBlock x:Name="StateBadge" Text="{Binding DisplayState}"
-                                                 FontSize="10" FontWeight="Bold" Foreground="#79DCC3"
-                                                 Margin="0,0,0,2" />
+                                    <StackPanel Grid.Column="3" VerticalAlignment="Center">
+                                      <DockPanel LastChildFill="True" Margin="0,0,0,3">
+                                        <Border x:Name="SourceBadge" DockPanel.Dock="Right" Background="#11645D"
+                                                CornerRadius="3" Padding="5,1" Margin="4,0,1,0">
+                                          <TextBlock x:Name="SourceLabel" Text="{Binding Source}"
+                                                     Foreground="#B7FFF3" FontSize="9" FontWeight="Bold" />
+                                        </Border>
+                                        <TextBlock x:Name="StateBadge" Text="{Binding DisplayState}"
+                                                   FontSize="10" FontWeight="Bold" Foreground="#79DCC3"
+                                                   TextTrimming="CharacterEllipsis" />
+                                      </DockPanel>
                                       <TextBlock Text="{Binding Title}" Foreground="#F1F7FF"
-                                                 FontSize="12" FontWeight="SemiBold"
+                                                 FontSize="13" FontWeight="SemiBold"
                                                  TextTrimming="CharacterEllipsis" />
                                       <TextBlock Text="{Binding Subtitle}" Foreground="#9EB9CB"
                                                  FontSize="10" Margin="0,2,0,0"
@@ -821,7 +837,7 @@
                                                    Background="#291B22" Foreground="#EAD5A6"
                                                    Height="5" Margin="0,7,5,0" Visibility="Collapsed" />
                                     </StackPanel>
-                                    <Grid Grid.Column="3" VerticalAlignment="Center">
+                                    <Grid Grid.Column="4" VerticalAlignment="Center">
                                       <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" /><ColumnDefinition Width="29" />
                                         <ColumnDefinition Width="29" />
@@ -844,19 +860,55 @@
                                               Click="OperationalCardRemoveButton_Click" />
                                     </Grid>
                                   </Grid>
+                                  <Border x:Name="DropAfterLine" Background="#FFD75E" CornerRadius="2"
+                                          Height="5" Margin="0,6,0,0" Visibility="Collapsed" />
+                                  <TextBlock x:Name="DropAfterText" Text="↓ SOLTAR AQUI · ENTRA APÓS ESTE ÁUDIO"
+                                             FontSize="10" FontWeight="Bold" Foreground="#FFE58B"
+                                             Margin="0,3,0,0" Visibility="Collapsed" />
                                   </StackPanel>
                                 </Border>
                                 <DataTemplate.Triggers>
+                                  <DataTrigger Binding="{Binding Source}" Value="GRADE">
+                                    <Setter TargetName="Card" Property="Background" Value="#17354A" />
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="#4385A3" />
+                                    <Setter TargetName="SourceStripe" Property="Background" Value="#35D7BC" />
+                                    <Setter TargetName="SourceBadge" Property="Background" Value="#145F63" />
+                                    <Setter TargetName="SourceIcon" Property="Foreground" Value="#70D8CD" />
+                                    <Setter TargetName="BlockBand" Property="Background" Value="#165A60" />
+                                    <Setter TargetName="BlockBandTitle" Property="Foreground" Value="#BDFBF1" />
+                                  </DataTrigger>
+                                  <DataTrigger Binding="{Binding Source}" Value="MAPA">
+                                    <Setter TargetName="Card" Property="Background" Value="#423129" />
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="#B18053" />
+                                    <Setter TargetName="SourceStripe" Property="Background" Value="#F2A95C" />
+                                    <Setter TargetName="SourceBadge" Property="Background" Value="#80502D" />
+                                    <Setter TargetName="SourceLabel" Property="Foreground" Value="#FFE4B3" />
+                                    <Setter TargetName="SourceIcon" Property="Foreground" Value="#F6BD74" />
+                                    <Setter TargetName="BlockBand" Property="Background" Value="#76502C" />
+                                    <Setter TargetName="BlockBandIcon" Property="Text" Value="▣  " />
+                                    <Setter TargetName="BlockBandTitle" Property="Foreground" Value="#FFE5AB" />
+                                  </DataTrigger>
+                                  <DataTrigger Binding="{Binding Source}" Value="MANUAL">
+                                    <Setter TargetName="Card" Property="Background" Value="#292940" />
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="#7E71A0" />
+                                    <Setter TargetName="SourceStripe" Property="Background" Value="#AD96E9" />
+                                    <Setter TargetName="SourceBadge" Property="Background" Value="#50446E" />
+                                    <Setter TargetName="BlockBand" Property="Background" Value="#51426D" />
+                                  </DataTrigger>
                                   <DataTrigger Binding="{Binding State}" Value="NO AR">
-                                    <Setter TargetName="Card" Property="Background" Value="#5B3032" />
-                                    <Setter TargetName="Card" Property="BorderBrush" Value="#E19C77" />
-                                    <Setter TargetName="Card" Property="Padding" Value="8,13" />
-                                    <Setter TargetName="StateBadge" Property="Foreground" Value="#FF9999" />
+                                    <Setter TargetName="Card" Property="Background" Value="#663133" />
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="#FFAC85" />
+                                    <Setter TargetName="Card" Property="Padding" Value="9,12" />
+                                    <Setter TargetName="SourceStripe" Property="Background" Value="#FA746B" />
+                                    <Setter TargetName="StateBadge" Property="Foreground" Value="#FFD19C" />
                                     <Setter TargetName="CardProgress" Property="Visibility" Value="Visible" />
                                   </DataTrigger>
-                                  <DataTrigger Binding="{Binding Order}" Value="01">
-                                    <Setter TargetName="Card" Property="Background" Value="#265A78" />
-                                    <Setter TargetName="Card" Property="BorderBrush" Value="#71C4EF" />
+                                  <DataTrigger Binding="{Binding IsNextAudio}" Value="True">
+                                    <Setter TargetName="Card" Property="Background" Value="#245D80" />
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="#83DDF5" />
+                                    <Setter TargetName="Card" Property="Padding" Value="9,10" />
+                                    <Setter TargetName="SourceStripe" Property="Background" Value="#8EEBFF" />
+                                    <Setter TargetName="StateBadge" Property="Foreground" Value="#B6F7FF" />
                                   </DataTrigger>
                                   <DataTrigger Binding="{Binding State}" Value="ARQUIVO AUSENTE">
                                     <Setter TargetName="Card" Property="Background" Value="#4A2A32" />
@@ -865,8 +917,15 @@
                                   <DataTrigger Binding="{Binding State}" Value="DESATIVADO">
                                     <Setter TargetName="Card" Property="Opacity" Value="0.5" />
                                   </DataTrigger>
-                                  <DataTrigger Binding="{Binding Source}" Value="MAPA">
-                                    <Setter TargetName="Card" Property="BorderBrush" Value="#94704B" />
+                                  <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="#FFE47B" />
+                                    <Setter TargetName="Card" Property="BorderThickness" Value="2" />
+                                    <Setter TargetName="SelectionBanner" Property="Visibility" Value="Visible" />
+                                  </DataTrigger>
+                                  <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="#FFE37D" />
+                                    <Setter TargetName="DropAfterLine" Property="Visibility" Value="Visible" />
+                                    <Setter TargetName="DropAfterText" Property="Visibility" Value="Visible" />
                                   </DataTrigger>
                                 </DataTemplate.Triggers>
                               </DataTemplate>
