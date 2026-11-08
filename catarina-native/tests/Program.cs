@@ -386,7 +386,7 @@ Check(operationalRows[0].DisplayState == "● TOCANDO AGORA" &&
     operationalRows[0].DisplayTime == "AGORA" &&
     !operationalRows[0].CanEditQueue &&
     operationalRows[1].CanEditQueue &&
-    operationalRows[1].DisplayState == "▶ NA FILA" &&
+    operationalRows[1].DisplayState == "⏭ PRÓXIMO NA FILA" &&
     !operationalRows[2].CanEditQueue &&
     operationalRows[2].DisplayState.Contains("NÃO ENCONTRADO"),
     "cartoes da grade preservam estado do AR e bloqueiam edicao de previsao TXT");
@@ -394,6 +394,20 @@ Check(operationalRows[0].StartsNewBlock &&
     operationalRows[0].BlockHeader.Length > 0 &&
     operationalRows.All(row => row.BlockType is "MUSICAL" or "COMERCIAL" or "AVULSO"),
     "faixas de bloco da V26 são apenas visuais e mantêm a mesma grade unica");
+Check(operationalRows[1].IsNextAudio &&
+    operationalRows[1].DisplayState.Contains("PRÓXIMO NA FILA") &&
+    !operationalRows[0].IsNextAudio && !operationalRows[2].IsNextAudio,
+    "destaque V27 indica o proximo audio da fila real, sem marcar TXT futuro");
+Check(operationalRows[1].SelectionCaption.Contains("PONTO DE INSERÇÃO") &&
+    operationalRows[2].SelectionCaption.Contains("SOMENTE LEITURA"),
+    "selecao distingue a fila editavel da previsao TXT sem confundir os destinos");
+var disabledBeforeNext = OperationalScheduleProjection.Create(null,
+    [new QueueEntry { Id = "disabled", Enabled = false },
+     new QueueEntry { Id = "enabled", Enabled = true }], []);
+Check(disabledBeforeNext.Count == 2 && !disabledBeforeNext[0].IsNextAudio &&
+    disabledBeforeNext[1].IsNextAudio &&
+    disabledBeforeNext[0].DisplayState == "○ DESATIVADO",
+    "primeiro audio desativado nao recebe destaque indevido de proximo");
 var afterMidnightCard = new OperationalScheduleRow("after", "07", "08/11 00:05",
     "GRADE", "NORMAL", "M007", "Música após meia-noite", "PROGRAMADO", "", null, null);
 Check(afterMidnightCard.DisplayTime == "00:05" &&
