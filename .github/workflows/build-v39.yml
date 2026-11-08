@@ -109,6 +109,18 @@ jobs:
             Pop-Location
           }
 
+      - name: Aplicar hotfixes de compilacao V39
+        shell: pwsh
+        run: |
+          $settings = Join-Path $env:CATARINA_ROOT 'MainWindow.Settings.cs'
+          if (Test-Path -LiteralPath $settings) {
+            $text = Get-Content -LiteralPath $settings -Raw
+            if ($text -notmatch 'using Catarina\.Native\.Models;') {
+              $text = $text.Replace('using Catarina.Native.Services;', "using Catarina.Native.Models;`r`nusing Catarina.Native.Services;")
+              Set-Content -LiteralPath $settings -Value $text -Encoding UTF8
+            }
+          }
+
       - name: Executar testes V39 quando o harness estiver completo
         shell: pwsh
         run: |
