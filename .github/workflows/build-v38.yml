@@ -1,0 +1,76 @@
+name: Catarina Automacao FM V38 - Windows x64
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'build-v38/**'
+      - '.github/workflows/build-v38.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    name: Testar e compilar V38
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Reconstruir codigo-fonte V38
+        shell: pwsh
+        run: |
+          $parts = @(Get-ChildItem -LiteralPath 'build-v38' -Filter 'source.part.*' -File | Sort-Object Name)
+          if ($parts.Count -eq 0) { throw 'Partes do codigo-fonte V38 nao encontradas' }
+          $encoded = ($parts | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw }) -join ''
+          [IO.File]::WriteAllBytes('build-v38/source.zip', [Convert]::FromBase64String($encoded))
+          Expand-Archive -LiteralPath 'build-v38/source.zip' -DestinationPath 'build-v38/src' -Force
+
+      - name: Localizar projeto
+        id: locate
+        shell: pwsh
+        run: |
+          $project = Get-ChildItem -LiteralPath 'build-v38/src' -Recurse -Filter 'Catarina.Native.csproj' -File | Select-Object -First 1
+          if (-not $project) { throw 'Catarina.Native.csproj nao encontrado' }
+          $root = $project.Directory.FullName
+          "project=$($project.FullName)" >> $env:GITHUB_OUTPUT
+          "root=$root" >> $env:GITHUB_OUTPUT
+          $test = Join-Path $root 'tests\TimelineSmoke.csproj'
+          if (-not (Test-Path -LiteralPath $test)) { throw 'Projeto de testes nao encontrado' }
+          "test=$test" >> $env:GITHUB_OUTPUT
+
+      - name: Executar testes
+        shell: pwsh
+        run: |
+          dotnet restore "${{ steps.locate.outputs.test }}"
+          if ($LASTEXITCODE -ne 0) { throw 'Restore dos testes falhou' }
+          dotnet run --project "${{ steps.locate.outputs.test }}" -c Release --no-restore
+          if ($LASTEXITCODE -ne 0) { throw 'Testes V38 falharam' }
+
+      - name: Publicar EXE Windows 11 x64
+        shell: pwsh
+        run: |
+          $project = "${{ steps.locate.outputs.project }}"
+          dotnet restore $project -r win-x64
+          if ($LASTEXITCODE -ne 0) { throw 'Restore do aplicativo falhou' }
+          dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o 'build-v38/publish'
+          if ($LASTEXITCODE -ne 0) { throw 'Publicacao V38 falhou' }
+          $exe = Get-ChildItem -LiteralPath 'build-v38/publish' -Filter '*.exe' -File | Where-Object { $_.Name -eq 'Catarina.Native.exe' } | Select-Object -First 1
+          if (-not $exe) { throw 'EXE publicado nao encontrado' }
+          Copy-Item -LiteralPath $exe.FullName -Destination 'build-v38/Catarina_Automacao_FM_Nativo_V38_Windows11.exe' -Force
+          Get-FileHash -Algorithm SHA256 'build-v38/Catarina_Automacao_FM_Nativo_V38_Windows11.exe'
+
+      - name: Disponibilizar V38
+        uses: actions/upload-artifact@v4
+        with:
+          name: Catarina_Automacao_FM_Nativo_V38_Windows11
+          path: build-v38/Catarina_Automacao_FM_Nativo_V38_Windows11.exe
+          if-no-files-found: error
+          retention-days: 30
