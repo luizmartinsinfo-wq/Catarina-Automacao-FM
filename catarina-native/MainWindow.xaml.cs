@@ -944,14 +944,10 @@ public partial class MainWindow : Window
             var currentQueue = _engine.QueueSnapshot();
             var plan = await Task.Run(() =>
             {
-                var blocks = new List<PlannedTxtBlock>();
                 var from = now.AddMinutes(-5);
-                if (Directory.Exists(gradeFolder))
-                    blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(gradeFolder, from, "GRADE"));
-                if (Directory.Exists(mapFolder))
-                    blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(mapFolder, from, "MAPA"));
+                var sourceRead = ReadOnlyTxtPlanReader.ReadStationSources(gradeFolder, mapFolder, from);
                 var catalog = _catalogCache.Get(catalogFile, mapFolder, musicLibrary);
-                return ManualBatchPreparationPlanner.Create(blocks, now,
+                var batch = ManualBatchPreparationPlanner.Create(sourceRead.Blocks, now,
                     preparedKeys, currentQueue, block =>
                     {
                         var staticError = catalog.StaticCodesError(block, hourBank);
@@ -959,6 +955,8 @@ public partial class MainWindow : Window
                             ? catalog.PrepareTestBlock(block, clockFolder: hourBank)
                             : new BlockPreparation([], staticError);
                     });
+                return batch with { Skipped = sourceRead.Errors.Select(e => "TXT: " + e)
+                    .Concat(batch.Skipped).ToArray() };
             });
             if (insertIntoQueue && (_engine.IsPlaying || _engine.IsPaused ||
                 AutoTxtCheckbox.IsChecked == true || HardScheduleCheckbox.IsChecked == true))
@@ -1380,14 +1378,10 @@ public partial class MainWindow : Window
             {
                 var now = DateTime.Now;
                 var from = HourTimelineProjection.WindowStart(now);
-                var blocks = new List<PlannedTxtBlock>();
-                if (Directory.Exists(gradeFolder))
-                    blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(gradeFolder, from, "GRADE"));
-                if (Directory.Exists(mapFolder))
-                    blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(mapFolder, from, "MAPA"));
+                var plan = ReadOnlyTxtPlanReader.ReadStationSources(gradeFolder, mapFolder, from);
                 var catalog = File.Exists(catalogFile)
                     ? _catalogCache.Get(catalogFile, mapFolder, libraryFolder) : null;
-                var resolved = blocks.Select(block =>
+                var resolved = plan.Blocks.Select(block =>
                 {
                     if (catalog is null) return block;
                     var info = catalog.Resolve(block.Codes);
@@ -1402,10 +1396,11 @@ public partial class MainWindow : Window
                     queuedKeys, preparedKeys);
                 return (Blocks: resolved, Rows: rows, Hours: hours,
                     CatalogCount: catalog?.RegisteredCodes ?? 0,
-                    UpdatedAt: now, From: from);
+                    UpdatedAt: now, From: from, Errors: plan.Errors);
             });
             if (revision != _mainTimelineRevision || Dispatcher.HasShutdownStarted) return;
             var signature = result.From.ToString("O") + "\n" +
+                string.Join("\n", result.Errors) + "\n" +
                 string.Join("\n", result.Blocks.Select(block =>
                     $"{block.ScheduledAt:O}|{block.Source}|{block.Codes}|{block.Program}|" +
                     $"{block.Resolution}|{block.ResolutionDetails}|{block.HardStart}")) + "\n" +
@@ -1461,16 +1456,23 @@ public partial class MainWindow : Window
             // when only MAPA files were found for the 24-hour window.
             var gradeCount = result.Blocks.Count(block => block.Source == "GRADE");
             var mapCount = result.Blocks.Length - gradeCount;
+            var gradeFailed = result.Errors.Any(e => e.StartsWith("GRADE:", StringComparison.Ordinal));
+            var mapFailed = result.Errors.Any(e => e.StartsWith("MAPA:", StringComparison.Ordinal));
             var gradeState = !Directory.Exists(gradeFolder) ? "AUSENTE" :
+                gradeFailed ? "ERRO NO TXT" :
                 gradeCount == 0 ? "SEM BLOCOS" : $"{gradeCount} BLOCOS";
             var mapState = !Directory.Exists(mapFolder) ? "AUSENTE" :
+                mapFailed ? "ERRO NO TXT" :
                 mapCount == 0 ? "SEM BLOCOS" : $"{mapCount} BLOCOS";
-            var incomplete = (Directory.Exists(gradeFolder) && gradeCount == 0) ||
-                (Directory.Exists(mapFolder) && mapCount == 0);
+            var incomplete = (Directory.Exists(gradeFolder) && gradeCount == 0 && !gradeFailed) ||
+                (Directory.Exists(mapFolder) && mapCount == 0 && !mapFailed);
             var sources = $"GRADE {gradeState} · " +
                 $"MAPA {mapState} · " +
                 $"CADASTRO {(File.Exists(catalogFile) ? "OK" : "AUSENTE")}";
-            MainTimelineStatus.Text = (incomplete ? "⚠ PASTA CONECTADA SEM PROGRAMAÇÃO DO DIA · " : "") +
+            var sourceFailure = result.Errors.Count == 0 ? "" :
+                "⚠ FALHA DE LEITURA: " + string.Join(" · ", result.Errors.Take(2)) + " · ";
+            MainTimelineStatus.Text = sourceFailure +
+                (incomplete ? "⚠ PASTA CONECTADA SEM PROGRAMAÇÃO DO DIA · " : "") +
                 $"24 horas · {result.Blocks.Length} blocos · {result.Rows.Count} áudios/referências · " +
                 $"{pending} pendente(s) · {result.CatalogCount} códigos no cadastro · {sources} · atualização {result.UpdatedAt:HH:mm}. " +
                 "A programação consulta os TXT; indicadores do AR acompanham a fila real sem iniciar áudio.";
@@ -1512,15 +1514,11 @@ public partial class MainWindow : Window
             var now = DateTime.Now;
             var preview = await Task.Run(() =>
             {
-                var rows = new List<PlannedTxtBlock>();
-                if (Directory.Exists(gradeFolder))
-                    rows.AddRange(ReadOnlyTxtPlanReader.Read24Hours(gradeFolder, now, "GRADE"));
-                if (Directory.Exists(mapFolder))
-                    rows.AddRange(ReadOnlyTxtPlanReader.Read24Hours(mapFolder, now, "MAPA"));
+                var rows = ReadOnlyTxtPlanReader.ReadStationSources(gradeFolder, mapFolder, now);
 
                 LegacyCatalogReader? catalog = File.Exists(catalogFile)
                     ? _catalogCache.Get(catalogFile, mapFolder, musicLibrary) : null;
-                var resolved = rows.Select(block =>
+                var resolved = rows.Blocks.Select(block =>
                 {
                     if (catalog is null) return block;
                     var result = catalog.Resolve(block.Codes);
@@ -1531,12 +1529,15 @@ public partial class MainWindow : Window
                     };
                 }).OrderBy(x => x.ScheduledAt)
                   .ThenBy(x => x.Source == "MAPA" ? 0 : 1).ToArray();
-                return (Blocks: resolved, CatalogCount: catalog?.RegisteredCodes ?? 0, Catalog: catalog);
+                return (Blocks: resolved, CatalogCount: catalog?.RegisteredCodes ?? 0,
+                    Catalog: catalog, Errors: rows.Errors);
             });
             var paths = $"GRADE: {gradeFolder}\nMAPA: {mapFolder}\nCadastro: {catalogFile}";
             new TxtPreviewWindow(paths, preview.Blocks, PreparePlannedTestBlock, preview.Catalog)
                 { Owner = this }.Show();
-            SetStatus($"Prévia: {preview.Blocks.Length} blocos e {preview.CatalogCount} códigos cadastrados. AR intacto.");
+            SetStatus($"Prévia: {preview.Blocks.Length} blocos e {preview.CatalogCount} códigos cadastrados. AR intacto." +
+                (preview.Errors.Count > 0 ? " Falha de leitura: " + string.Join(" · ", preview.Errors) : ""),
+                preview.Errors.Count > 0);
         }
         catch (Exception ex) { SetStatus("Não foi possível ler GRADE TXT: " + ex.Message, true); }
     }
@@ -1940,11 +1941,8 @@ public partial class MainWindow : Window
                 var musicLibrary = _libraryFolder;
                 var snapshot = await Task.Run(() =>
                 {
-                    var result = new List<PlannedTxtBlock>();
-                    if (Directory.Exists(grade))
-                        result.AddRange(ReadOnlyTxtPlanReader.Read24Hours(grade, DateTime.Now.AddMinutes(-1), "GRADE"));
-                    if (Directory.Exists(map))
-                        result.AddRange(ReadOnlyTxtPlanReader.Read24Hours(map, DateTime.Now.AddMinutes(-1), "MAPA"));
+                    var result = ReadOnlyTxtPlanReader.ReadStationSources(
+                        grade, map, DateTime.Now.AddMinutes(-1));
                     // Preload catalogue off the WPF thread, ahead of a hard
                     // deadline: file/folder enumeration never belongs in PLAY.
                     if (File.Exists(catalog))
@@ -1952,11 +1950,19 @@ public partial class MainWindow : Window
                         try { _catalogCache.Get(catalog, map, musicLibrary); }
                         catch (Exception ex) { StudioEventLog.Write("CATALOGO_NAO_CARREGADO", ex.Message); }
                     }
-                    return result.Where(x => x.HardStart).OrderBy(x => x.ScheduledAt)
-                        .ThenBy(x => x.Source == "MAPA" ? 0 : 1).ToArray();
+                    return (Blocks: result.Blocks.Where(x => x.HardStart).ToArray(),
+                        Errors: result.Errors);
                 });
                 _clockBlocks.Clear();
-                _clockBlocks.AddRange(snapshot);
+                _clockBlocks.AddRange(snapshot.Blocks);
+                if (snapshot.Errors.Count > 0)
+                {
+                    foreach (var error in snapshot.Errors)
+                        StudioEventLog.Write("HORARIO_RIGIDO_TXT_INVALIDO", error);
+                    HardScheduleStatus.Text = "⚠ Falha em uma fonte TXT: " +
+                        string.Join(" · ", snapshot.Errors.Take(2)) +
+                        ". Horários válidos da outra fonte preservados.";
+                }
             }
             catch (Exception ex) { HardScheduleStatus.Text = "Erro na leitura de horário: " + ex.Message; }
             finally { _clockRefreshing = false; }
@@ -2043,9 +2049,15 @@ public partial class MainWindow : Window
                     }
                     continue;
                 }
-                var prepared = _catalogCache.Get(_catalogFile, _txtMapFolder, _libraryFolder)
-                    .PrepareTestBlock(block, allowHardStart: true, clockFolder: _hourBankFolder,
-                        generatedTts: generated);
+                // A missing legacy MP3 must not cancel a whole commercial
+                // break at its clock boundary. Use the same conservative
+                // recovery as the ordinary GRADE/MAPA feeder: only genuinely
+                // missing files are skipped. Failed TTS, invalid clock audio
+                // and ambiguous codes still block the hard cut safely.
+                var prepared = MissingAudioBlockPolicy.Recover(
+                    _catalogCache.Get(_catalogFile, _txtMapFolder, _libraryFolder)
+                        .PrepareTestBlock(block, allowHardStart: true,
+                            clockFolder: _hourBankFolder, generatedTts: generated));
                 if (!prepared.IsReady)
                 {
                     _preparedKeys.Add(key);
@@ -2074,7 +2086,13 @@ public partial class MainWindow : Window
                     return;
                 }
                 _preparedKeys.Add(key);
-                HardScheduleStatus.Text = $"EXECUTADO {block.Source} {block.Start}: {prepared.Items.Count} áudio(s) · TESTE.";
+                var ignored = prepared.PreviewErrors.Count;
+                if (ignored > 0)
+                    StudioEventLog.Write("HORARIO_RIGIDO_ARQUIVO_AUSENTE_IGNORADO",
+                        $"{block.Source} {block.Start}: {ignored} arquivo(s) ausente(s), " +
+                        $"{prepared.Items.Count} áudio(s) válido(s) preservado(s).");
+                HardScheduleStatus.Text = $"EXECUTADO {block.Source} {block.Start}: {prepared.Items.Count} áudio(s)" +
+                    (ignored > 0 ? $" · {ignored} arquivo(s) ignorado(s)" : "") + " · TESTE.";
                 SaveSession();
             }
             catch (Exception ex) { HardScheduleStatus.Text = "Agendador bloqueado: " + ex.Message; }
@@ -2116,14 +2134,9 @@ public partial class MainWindow : Window
             var hourBankFolder = _hourBankFolder;
             var rows = await Task.Run(() =>
             {
-                var blocks = new List<PlannedTxtBlock>();
-                if (Directory.Exists(gradeFolder))
-                    blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(gradeFolder, from, "GRADE"));
-                if (Directory.Exists(mapFolder))
-                    blocks.AddRange(ReadOnlyTxtPlanReader.Read24Hours(mapFolder, from, "MAPA"));
+                var plan = ReadOnlyTxtPlanReader.ReadStationSources(gradeFolder, mapFolder, from);
                 var catalog = _catalogCache.Get(catalogFile, mapFolder, musicLibrary);
-                return (Blocks: blocks.OrderBy(x => x.ScheduledAt)
-                    .ThenBy(x => x.Source == "MAPA" ? 0 : 1).ToArray(), Catalog: catalog);
+                return (Blocks: plan.Blocks, Errors: plan.Errors, Catalog: catalog);
             });
             var inserted = 0;
             var total = queue.Count;
@@ -2143,6 +2156,8 @@ public partial class MainWindow : Window
                     StudioEventLog.Write("BLOCO_TXT_PENDENTE", reason);
                 }
             }
+            foreach (var error in rows.Errors)
+                Skip("FALHA NO TXT · " + error);
             foreach (var block in rows.Blocks)
             {
                 if (!manual && AutoTxtCheckbox.IsChecked != true)

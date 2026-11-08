@@ -527,6 +527,27 @@ try
         "GRADE reconhece nome e secao com acento e sufixo -FEIRA");
     Check(ReadOnlyTxtPlanReader.Read24Hours(mapDir, tuesday, "MAPA").Single().Start == "08:15",
         "MAPA reconhece modelo SEMANA.txt de segunda a sexta");
+    var independentOk = ReadOnlyTxtPlanReader.ReadStationSources(gradeDir, mapDir, tuesday);
+    Check(independentOk.Errors.Count == 0 && independentOk.Blocks.Count == 2 &&
+        independentOk.Blocks[0].Source == "GRADE" &&
+        independentOk.Blocks[1].Source == "MAPA",
+        "leitura conjunta une GRADE e MAPA na ordem real sem falhas");
+    var invalidGradeDir = Path.Combine(testRoot, "GRADE_ERRO");
+    Directory.CreateDirectory(invalidGradeDir);
+    File.WriteAllText(Path.Combine(invalidGradeDir, "TERÇA-FEIRA.txt"), "99:00 M001\n");
+    var partialStation = ReadOnlyTxtPlanReader.ReadStationSources(invalidGradeDir, mapDir, tuesday);
+    Check(partialStation.Blocks.Count == 1 && partialStation.Blocks[0].Source == "MAPA" &&
+        partialStation.Errors.Count == 1 && partialStation.Errors[0].StartsWith("GRADE:"),
+        "GRADE com TXT invalido nao apaga comerciais validos do MAPA e gera alerta de origem");
+    var invalidMapDir = Path.Combine(testRoot, "MAPA_ERRO");
+    Directory.CreateDirectory(invalidMapDir);
+    File.WriteAllText(Path.Combine(invalidMapDir, "SEMANA.txt"),
+        "08:15 C000\n08:15 C011\n");
+    var inversePartial = ReadOnlyTxtPlanReader.ReadStationSources(gradeDir, invalidMapDir, tuesday);
+    Check(inversePartial.Blocks.Count == 1 && inversePartial.Blocks[0].Source == "GRADE" &&
+        inversePartial.Errors.Count >= 1 &&
+        inversePartial.Errors.All(e => e.StartsWith("MAPA:")),
+        "MAPA com horario repetido nao interrompe leitura da GRADE musical");
     // Full station window: the files may be named GRADE.txt / MAPA.txt
     // instead of one TXT per weekday, and both must survive midnight.
     var genericGradeDir = Path.Combine(testRoot, "GRADE_GERAL");
@@ -562,6 +583,18 @@ try
         bridgeHours[1].GradeBlocks == 2 && bridgeHours[1].MapBlocks == 2 &&
         bridgeHours[2].Status == "SEM PROGRAMAÇÃO",
         "painel de 24 horas preserva origem, ordem e horas vazias apos meia-noite");
+    var partialMidnightDir = Path.Combine(testRoot, "GRADE_MEIA_NOITE_COM_ERRO");
+    Directory.CreateDirectory(partialMidnightDir);
+    File.WriteAllText(Path.Combine(partialMidnightDir, "GRADE.txt"),
+        "[SABADO]\n23:55 M001\n[DOMINGO]\n99:99 M002\n");
+    var partialMidnight = ReadOnlyTxtPlanReader.ReadStationSources(
+        partialMidnightDir, genericMapDir, bridgeStart);
+    Check(partialMidnight.Blocks.Count == 4 &&
+        partialMidnight.Blocks.Any(b => b.Source == "GRADE" && b.Start == "23:55") &&
+        partialMidnight.Blocks.Count(b => b.Source == "MAPA") == 3 &&
+        partialMidnight.Errors.Count == 1 &&
+        partialMidnight.Errors[0].StartsWith("GRADE: 08/11"),
+        "erro no TXT de domingo nao apaga grade de sabado nem mapa valido apos meia-noite");
     File.WriteAllText(Path.Combine(genericGradeDir, "08-11-2026.txt"), "01:00 M004\n");
     var specialSunday = ReadOnlyTxtPlanReader.Read24Hours(genericGradeDir, bridgeStart);
     Check(specialSunday.Count == 2 && specialSunday[0].Codes == "M001" &&
@@ -729,6 +762,29 @@ try
         catalog.Resolve(mapNotLinked.Codes).Missing == 4 &&
         notLinked.Items.Count == 0,
         "codigos ainda sem associacao manual permanecem pendentes e nao inventam audio");
+    var hardPartial = fallbackBlock with { HardStart = true,
+        Codes = "C000 APOIOSAIDA C053-A" };
+    var hardUnrecovered = catalog.PrepareTestBlock(hardPartial, allowHardStart: true);
+    var hardRecovered = MissingAudioBlockPolicy.Recover(hardUnrecovered);
+    Check(!hardUnrecovered.IsReady && hardRecovered.IsReady &&
+        hardRecovered.Items.Count == 2 &&
+        hardRecovered.Items[0].Path == fallbackAd &&
+        hardRecovered.Items[1].Path == variantAdA &&
+        hardRecovered.PreviewErrors.Count == 1 &&
+        hardRecovered.PreviewErrors.ContainsKey(1),
+        "horario rigido do MAPA preserva dois comerciais validos e ignora apenas codigo ausente");
+    var hardAllMissing = catalog.PrepareTestBlock(hardPartial with
+    {
+        Codes = "APOIOSAIDA SINALDAHORA"
+    }, allowHardStart: true);
+    Check(!MissingAudioBlockPolicy.Recover(hardAllMissing).IsReady,
+        "horario rigido nao dispara bloco sem qualquer arquivo real");
+    var hardInvalidClock = catalog.PrepareTestBlock(hardPartial with
+    {
+        Codes = "C000 +HC"
+    }, allowHardStart: true);
+    Check(!MissingAudioBlockPolicy.Recover(hardInvalidClock).IsReady,
+        "falha na hora certa nao e escondida por recuperacao de comerciais ausentes");
     // Real stations can move their acervo to a network disk while keeping
     // GRADE/MAPA elsewhere. Respect paths explicitly saved in roots[].
     var remoteRoot = Path.Combine(testRoot, "ACERVO_OPERADOR");

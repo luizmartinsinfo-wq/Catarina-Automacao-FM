@@ -13,6 +13,9 @@ public sealed record PlannedTxtBlock(DateTime ScheduledAt, string Start, string 
     public string ResolutionDetails { get; init; } = "";
 }
 
+public sealed record StationPlanReadResult(IReadOnlyList<PlannedTxtBlock> Blocks,
+    IReadOnlyList<string> Errors);
+
 // Compatible with the legacy text_plan.go grammar, strictly read-only.
 public static class ReadOnlyTxtPlanReader
 {
@@ -26,6 +29,37 @@ public static class ReadOnlyTxtPlanReader
     private static readonly Regex ProgramComment = new(
         @"^\s*PROGRAMA\s*:\s*(.+?)\s*$",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    // GRADE and MAPA are independent daily sources. A malformed or temporarily
+    // inaccessible TXT in one must not discard valid blocks from the other.
+    // Return the failure explicitly so the operator sees the real problem.
+    public static StationPlanReadResult ReadStationSources(
+        string gradeFolder, string mapFolder, DateTime from)
+    {
+        var blocks = new List<PlannedTxtBlock>();
+        var errors = new List<string>();
+        var end = from.AddHours(24);
+        foreach (var (folder, source) in new[]
+                 { (gradeFolder, "GRADE"), (mapFolder, "MAPA") })
+        {
+            if (!Directory.Exists(folder)) continue;
+            for (var day = from.Date; day < end; day = day.AddDays(1))
+            {
+                try
+                {
+                    // Parse each calendar date separately: a corrupted
+                    // Sunday must not erase Saturday's valid on-air queue.
+                    blocks.AddRange(Read24Hours(folder, day, source)
+                        .Where(b => b.ScheduledAt >= from && b.ScheduledAt < end));
+                }
+                catch (IOException ex) { errors.Add($"{source}: {day:dd/MM}: {ex.Message}"); }
+                catch (UnauthorizedAccessException ex) { errors.Add($"{source}: {day:dd/MM}: {ex.Message}"); }
+                catch (FormatException ex) { errors.Add($"{source}: {day:dd/MM}: {ex.Message}"); }
+            }
+        }
+        return new StationPlanReadResult(blocks.OrderBy(x => x.ScheduledAt)
+            .ThenBy(x => x.Source == "MAPA" ? 0 : 1).ToArray(), errors);
+    }
 
     public static IReadOnlyList<PlannedTxtBlock> Read24Hours(
         string folder, DateTime from, string sourceName = "GRADE")
@@ -65,6 +99,10 @@ public static class ReadOnlyTxtPlanReader
                 if (section == "TODOS") { anyDay = true; continue; }
                 var namedDay = Array.FindIndex(Weekdays, x => x == section);
                 if (namedDay >= 0) { sectionWeekday = namedDay; anyDay = false; continue; }
+                // The generic GRADE.txt/MAPA.txt can contain seven weekday
+                // sections. A broken line for a *different* weekday should
+                // not invalidate the date currently being loaded.
+                if (!anyDay && sectionWeekday != activeWeekday) continue;
                 var parts = TimeLine.Match(line);
                 if (!parts.Success)
                     throw new FormatException($"{Path.GetFileName(source)}, linha {lineNo}: horário ou códigos inválidos.");
@@ -72,7 +110,6 @@ public static class ReadOnlyTxtPlanReader
                 var minute = int.Parse(parts.Groups[3].Value);
                 if (hour > 23 || minute > 59)
                     throw new FormatException($"{Path.GetFileName(source)}, linha {lineNo}: horário inválido.");
-                if (!anyDay && sectionWeekday != activeWeekday) continue;
                 var at = day.AddHours(hour).AddMinutes(minute);
                 if (!dailyTimes.Add(at))
                     throw new FormatException($"{Path.GetFileName(source)}, linha {lineNo}: horário repetido {at:HH:mm}.");
