@@ -1,0 +1,34 @@
+name: Catarina Nativo V26 - Verificacao sem EXE
+
+on:
+  push:
+    branches: [catarina-native-r4p47-v26-layout-src]
+    paths:
+      - 'catarina-native/**'
+      - '.github/workflows/check-catarina-native-v26.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  verificar-codigo:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restaurar dependencias nativas
+        shell: pwsh
+        run: dotnet restore 'catarina-native/Catarina.Native.csproj' -r win-x64
+      - name: Compilar WPF sem publicar ou gerar EXE
+        shell: pwsh
+        run: |
+          dotnet build 'catarina-native/Catarina.Native.csproj' -c Release -r win-x64 --no-restore -p:UseAppHost=false -p:SelfContained=false
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao compilar codigo V26' }
+      - name: Verificar grade unica e virada de meia-noite
+        shell: pwsh
+        run: |
+          dotnet run --project 'catarina-native/tests/TimelineSmoke.csproj' -c Release -p:UseAppHost=false
+          if ($LASTEXITCODE -ne 0) { throw 'Testes de continuidade da grade falharam' }
