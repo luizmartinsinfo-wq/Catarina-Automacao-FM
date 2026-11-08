@@ -10,6 +10,10 @@ public sealed record OperationalScheduleRow(string Key, string Order, string Tim
     string Source, string Block, string Code, string Title, string State, string FileName,
     QueueEntry? QueuedItem, PlannedAudioRow? PlannedItem)
 {
+    public bool StartsNewBlock { get; init; }
+    public string BlockHeader { get; init; } = "";
+    public string BlockType => Source == "MAPA" ? "COMERCIAL" :
+        Source == "GRADE" ? "MUSICAL" : "AVULSO";
     // These properties describe the existing air/24h projection. They never
     // create a second queue and never change the playback scheduler.
     public bool CanEditQueue => QueuedItem is not null &&
@@ -84,6 +88,27 @@ public static class OperationalScheduleProjection
                 item.ScheduledAt.ToString("dd/MM HH:mm"), item.Origin,
                 item.Block.HardStart ? "RÍGIDO" : "NORMAL", item.Code,
                 item.Description, state, item.AudioFileName, null, item));
+        }
+        // Labels are purely visual. The on-air engine and its midnight sequence
+        // are never changed by grouping the existing operational rows.
+        string? previousGroup = null;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            var group = row.PlannedItem is { } plannedRow
+                ? $"{plannedRow.Origin}|{plannedRow.Block.ScheduledAt:O}|{plannedRow.Block.Start}"
+                : !string.IsNullOrWhiteSpace(row.QueuedItem?.BlockKey)
+                    ? row.QueuedItem.BlockKey : $"{row.Source}|{row.Key}";
+            var isNew = !string.Equals(previousGroup, group, StringComparison.OrdinalIgnoreCase);
+            rows[i] = row with
+            {
+                StartsNewBlock = isNew,
+                BlockHeader = $"{row.BlockType}  ·  " +
+                    (row.PlannedItem is { } plan ? plan.Block.ScheduledAt.ToString("HH:mm") :
+                        row.State == "NO AR" ? "NO AR" : row.DisplayTime) +
+                    (row.Block == "RÍGIDO" ? "  ·  HORÁRIO EXATO" : "")
+            };
+            previousGroup = group;
         }
         return rows;
     }
