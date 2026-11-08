@@ -12,8 +12,12 @@ public sealed record OperationalScheduleRow(string Key, string Order, string Tim
 {
     public bool StartsNewBlock { get; init; }
     public string BlockHeader { get; init; } = "";
+    public bool IsNextAudio { get; init; }
     public string BlockType => Source == "MAPA" ? "COMERCIAL" :
         Source == "GRADE" ? "MUSICAL" : "AVULSO";
+    public string SelectionCaption => QueuedItem is null
+        ? "✓ SELECIONADO · PREVISÃO TXT (SOMENTE LEITURA)"
+        : "✓ SELECIONADO · PONTO DE INSERÇÃO NA FILA";
     // These properties describe the existing air/24h projection. They never
     // create a second queue and never change the playback scheduler.
     public bool CanEditQueue => QueuedItem is not null &&
@@ -24,7 +28,7 @@ public sealed record OperationalScheduleRow(string Key, string Order, string Tim
         Time.Contains(' ') ? Time[(Time.LastIndexOf(' ') + 1)..] : Time;
     public string DisplayTimeDetail => Time.Contains(' ') ?
         Time[..Time.LastIndexOf(' ')] : Order;
-    public string DisplayState => State switch
+    public string DisplayState => IsNextAudio ? "⏭ PRÓXIMO NA FILA" : State switch
     {
         "NO AR" => "● TOCANDO AGORA",
         "NA FILA" => "▶ NA FILA",
@@ -91,6 +95,8 @@ public static class OperationalScheduleProjection
         }
         // Labels are purely visual. The on-air engine and its midnight sequence
         // are never changed by grouping the existing operational rows.
+        var nextPlayableIndex = rows.FindIndex(row => row.State == "NA FILA" &&
+            row.QueuedItem?.Enabled == true);
         string? previousGroup = null;
         for (var i = 0; i < rows.Count; i++)
         {
@@ -103,7 +109,8 @@ public static class OperationalScheduleProjection
             rows[i] = row with
             {
                 StartsNewBlock = isNew,
-                BlockHeader = $"{row.BlockType}  ·  " +
+                IsNextAudio = i == nextPlayableIndex,
+                BlockHeader = $"{row.Source}  ·  BLOCO {row.BlockType}  ·  " +
                     (row.PlannedItem is { } plan ? plan.Block.ScheduledAt.ToString("HH:mm") :
                         row.State == "NO AR" ? "NO AR" : row.DisplayTime) +
                     (row.Block == "RÍGIDO" ? "  ·  HORÁRIO EXATO" : "")
