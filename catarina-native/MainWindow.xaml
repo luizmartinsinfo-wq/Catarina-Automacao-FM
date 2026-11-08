@@ -10,6 +10,7 @@
         Loaded="Window_Loaded" Closing="Window_Closing"
         PreviewKeyDown="Window_PreviewKeyDown">
   <Window.Resources>
+    <BooleanToVisibilityConverter x:Key="VisibleWhenTrue" />
     <Style TargetType="Button">
       <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
       <Setter Property="Background" Value="#252D37" />
@@ -210,11 +211,11 @@
 
       <Grid Grid.Row="2">
         <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="42*" MinWidth="360" />
+          <ColumnDefinition x:Name="LegacyGradeColumn" Width="42*" MinWidth="360" />
           <ColumnDefinition Width="5" />
-          <ColumnDefinition Width="40*" MinWidth="330" />
+          <ColumnDefinition x:Name="LegacyAcervoColumn" Width="40*" MinWidth="330" />
           <ColumnDefinition Width="5" />
-          <ColumnDefinition Width="18*" MinWidth="240" />
+          <ColumnDefinition x:Name="LegacyMixerColumn" Width="18*" MinWidth="240" />
         </Grid.ColumnDefinitions>
 
         <Border Grid.Column="0" Background="#14283A" BorderBrush="#396179"
@@ -256,7 +257,8 @@
           </Grid>
         </Border>
         <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch"
-                      Background="#396179" ShowsPreview="True" />
+                      Background="#396179" ShowsPreview="True"
+                      DragCompleted="LegacyColumns_DragCompleted" />
 
         <Border Grid.Column="2" Background="#1A3550" BorderBrush="#396179"
                 BorderThickness="1" CornerRadius="9" Margin="3,0">
@@ -311,7 +313,7 @@
                 <Grid.RowDefinitions><RowDefinition Height="Auto" />
                   <RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                 <ScrollViewer Grid.Row="0" HorizontalScrollBarVisibility="Disabled"
-                              VerticalScrollBarVisibility="Auto" MaxHeight="100">
+                              VerticalScrollBarVisibility="Auto" MaxHeight="167">
                   <ItemsControl x:Name="LegacySubfolderList">
                     <ItemsControl.ItemsPanel>
                       <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
@@ -319,11 +321,14 @@
                     <ItemsControl.ItemTemplate>
                       <DataTemplate>
                         <Button Tag="{Binding Path}" Click="LegacyFolderShortcutButton_Click"
-                                ToolTip="{Binding Path}" Padding="8,7" Margin="2"
-                                Background="#27435D">
-                          <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="📁" FontSize="13" Margin="0,0,5,0" />
-                            <TextBlock Text="{Binding Name}" FontSize="11" MaxWidth="130"
+                                ToolTip="{Binding Path}" Padding="8,8" Margin="3"
+                                Width="125" MinHeight="77" Background="#274A65"
+                                BorderBrush="#426B85">
+                          <StackPanel Orientation="Vertical" HorizontalAlignment="Center">
+                            <TextBlock Text="{Binding Glyph}" FontSize="27"
+                                       HorizontalAlignment="Center" Foreground="#F2C483" />
+                            <TextBlock Text="{Binding Name}" FontSize="10" MaxWidth="112"
+                                       HorizontalAlignment="Center" FontWeight="Bold"
                                        TextTrimming="CharacterEllipsis" />
                           </StackPanel>
                         </Button>
@@ -348,7 +353,8 @@
           </Grid>
         </Border>
         <GridSplitter Grid.Column="3" Width="5" HorizontalAlignment="Stretch"
-                      Background="#396179" ShowsPreview="True" />
+                      Background="#396179" ShowsPreview="True"
+                      DragCompleted="LegacyColumns_DragCompleted" />
 
         <Border Grid.Column="4" Background="#182C3C" BorderBrush="#3B6D70"
                 BorderThickness="1" CornerRadius="9" Margin="3,0,0,0">
@@ -363,6 +369,8 @@
                     <DockPanel><CheckBox x:Name="LegacyMuteAir" DockPanel.Dock="Right"
                                          Content="M" ToolTip="Mute AR" FontSize="10"
                                          Click="NativeMixerMute_Click" />
+                      <TextBlock DockPanel.Dock="Right" Text="{Binding Value, ElementName=AirVolumeSlider, StringFormat={}{0:0}%}"
+                                 Foreground="#ACF4DB" FontSize="11" Margin="3,1" />
                       <TextBlock FontWeight="Bold" Foreground="#8DE3CC">AR</TextBlock></DockPanel>
                     <Slider Value="{Binding Value, ElementName=AirVolumeSlider, Mode=TwoWay}" />
                   </StackPanel>
@@ -372,6 +380,8 @@
                     <DockPanel><CheckBox x:Name="LegacyMuteGrade" DockPanel.Dock="Right"
                                          Content="M" ToolTip="Mute somente grade" FontSize="10"
                                          Click="NativeMixerMute_Click" />
+                      <TextBlock DockPanel.Dock="Right" Text="{Binding Value, ElementName=LegacyGradeSlider, StringFormat={}{0:0}%}"
+                                 Foreground="#FFE5B4" FontSize="11" Margin="3,1" />
                       <TextBlock FontWeight="Bold" Foreground="#E7C188">GRADE</TextBlock></DockPanel>
                     <Slider x:Name="LegacyGradeSlider" Value="100"
                             ValueChanged="NativeMixerSlider_ValueChanged" />
@@ -382,6 +392,8 @@
                     <DockPanel><CheckBox x:Name="LegacyMuteButtons" DockPanel.Dock="Right"
                                          Content="M" ToolTip="Mute botões" FontSize="10"
                                          Click="NativeMixerMute_Click" />
+                      <TextBlock DockPanel.Dock="Right" Text="{Binding Value, ElementName=LegacyButtonsSlider, StringFormat={}{0:0}%}"
+                                 Foreground="#B3D7ED" FontSize="11" Margin="3,1" />
                       <TextBlock FontWeight="Bold">BOTÕES</TextBlock></DockPanel>
                     <Slider x:Name="LegacyButtonsSlider" Value="100"
                             ValueChanged="NativeMixerSlider_ValueChanged" />
@@ -392,6 +404,8 @@
                     <DockPanel><CheckBox x:Name="LegacyMuteCue" DockPanel.Dock="Right"
                                          Content="M" ToolTip="Mute pré-escuta" FontSize="10"
                                          Click="NativeMixerMute_Click" />
+                      <TextBlock DockPanel.Dock="Right" Text="{Binding Value, ElementName=CueVolumeSlider, StringFormat={}{0:0}%}"
+                                 Foreground="#B3D7ED" FontSize="11" Margin="3,1" />
                       <TextBlock FontWeight="Bold">PRÉ-ESCUTA</TextBlock></DockPanel>
                     <Slider Value="{Binding Value, ElementName=CueVolumeSlider, Mode=TwoWay}" />
                   </StackPanel>
@@ -401,6 +415,8 @@
                     <DockPanel><CheckBox x:Name="LegacyMuteAux" DockPanel.Dock="Right"
                                          Content="M" ToolTip="Mute auxiliar" FontSize="10"
                                          Click="NativeMixerMute_Click" />
+                      <TextBlock DockPanel.Dock="Right" Text="{Binding Value, ElementName=AuxVolumeSlider, StringFormat={}{0:0}%}"
+                                 Foreground="#B3D7ED" FontSize="11" Margin="3,1" />
                       <TextBlock FontWeight="Bold">AUXILIAR</TextBlock></DockPanel>
                     <Slider Value="{Binding Value, ElementName=AuxVolumeSlider, Mode=TwoWay}" />
                   </StackPanel>
@@ -439,7 +455,7 @@
                 <TextBlock FontWeight="Bold" FontSize="13" VerticalAlignment="Center">BOTÕES · DISPARO RÁPIDO</TextBlock>
               </DockPanel>
               <TextBlock Margin="6,0,4,5" FontSize="10" Foreground="#8FBECF"
-                         Text="Clique: tocar/parar · botão direito: configurar" />
+                         Text="Clique: tocar/parar · arraste um áudio aqui · botão direito: editar" />
               <ItemsControl x:Name="QuickPadList">
                 <ItemsControl.ItemsPanel>
                   <ItemsPanelTemplate>
@@ -449,6 +465,8 @@
                 <ItemsControl.ItemTemplate>
                   <DataTemplate>
                     <Button Tag="{Binding}" Click="QuickPadButton_Click" Background="{Binding Color}"
+                            AllowDrop="True" DragOver="QuickPadButton_DragOver"
+                            Drop="QuickPadButton_Drop"
                             BorderBrush="#508C8F" BorderThickness="1" Padding="6,5" Margin="2,2"
                             HorizontalContentAlignment="Stretch" ToolTip="{Binding Path}" MinHeight="75">
                       <Button.ContextMenu>
@@ -763,6 +781,15 @@
                                 <Border x:Name="Card" Background="#1D3444" BorderBrush="#31556B"
                                         BorderThickness="1,0,1,1" CornerRadius="5"
                                         Margin="2,1" Padding="7,6">
+                                  <StackPanel>
+                                  <Border Background="#123A3A" CornerRadius="4" Margin="0,0,0,5"
+                                          Padding="8,4" Visibility="{Binding StartsNewBlock, Converter={StaticResource VisibleWhenTrue}}">
+                                    <DockPanel>
+                                      <TextBlock Text="▰  " Foreground="#70EAD0" DockPanel.Dock="Left" />
+                                      <TextBlock Text="{Binding BlockHeader}" Foreground="#A8EEE1"
+                                                 FontSize="10" FontWeight="Bold" />
+                                    </DockPanel>
+                                  </Border>
                                   <Grid>
                                     <Grid.ColumnDefinitions>
                                       <ColumnDefinition Width="66" />
@@ -817,6 +844,7 @@
                                               Click="OperationalCardRemoveButton_Click" />
                                     </Grid>
                                   </Grid>
+                                  </StackPanel>
                                 </Border>
                                 <DataTemplate.Triggers>
                                   <DataTrigger Binding="{Binding State}" Value="NO AR">
@@ -836,6 +864,9 @@
                                   </DataTrigger>
                                   <DataTrigger Binding="{Binding State}" Value="DESATIVADO">
                                     <Setter TargetName="Card" Property="Opacity" Value="0.5" />
+                                  </DataTrigger>
+                                  <DataTrigger Binding="{Binding Source}" Value="MAPA">
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="#94704B" />
                                   </DataTrigger>
                                 </DataTemplate.Triggers>
                               </DataTemplate>
