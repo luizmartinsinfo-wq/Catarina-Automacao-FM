@@ -1,0 +1,142 @@
+name: Catarina Automacao FM V39 - Windows x64
+
+on:
+  push:
+    branches: [build-v39]
+    paths:
+      - 'build-v39/**'
+      - '.github/workflows/build-v39.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-x64:
+    name: Testar e compilar V39
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout da branch V39
+        uses: actions/checkout@v4
+        with:
+          ref: build-v39
+          fetch-depth: 0
+
+      - name: Checkout da base C# Nativa
+        uses: actions/checkout@v4
+        with:
+          ref: catarina-native-r4p47-v33-live-txt-src
+          path: base-src
+          fetch-depth: 1
+
+      - name: Instalar .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Reconstruir V38 sobre a base C#
+        shell: pwsh
+        run: |
+          $root = Join-Path $PWD 'base-src\catarina-native'
+          $project = Join-Path $root 'Catarina.Native.csproj'
+          if (-not (Test-Path -LiteralPath $project)) {
+            throw "Projeto C# nao encontrado: $project"
+          }
+
+          $parts = @(Get-ChildItem -LiteralPath 'build-v38' -Filter 'source.part.*' -File | Sort-Object Name)
+          if ($parts.Count -ne 10) {
+            throw "Esperados 10 blocos V38; encontrados $($parts.Count)"
+          }
+
+          $encoded = ($parts | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw }) -join ''
+          $zip = Join-Path $PWD 'build-v39\v38-overrides.zip'
+          [IO.File]::WriteAllBytes($zip, [Convert]::FromBase64String($encoded))
+          Expand-Archive -LiteralPath $zip -DestinationPath $root -Force
+
+          "CATARINA_ROOT=$root" >> $env:GITHUB_ENV
+          "CATARINA_PROJECT=$project" >> $env:GITHUB_ENV
+          "CATARINA_TEST=$(Join-Path $root 'tests\TimelineSmoke.csproj')" >> $env:GITHUB_ENV
+
+      - name: Aplicar patch V39
+        shell: pwsh
+        run: |
+          $parts = @(Get-ChildItem -LiteralPath 'build-v39' -Filter 'runtime.patch.gz.b64.part*' -File | Sort-Object Name)
+          if ($parts.Count -ne 2) {
+            throw "Esperados 2 blocos do patch V39; encontrados $($parts.Count)"
+          }
+
+          $encoded = ($parts | ForEach-Object { Get-Content -LiteralPath $_.FullName -Raw }) -join ''
+          $gzPath = Join-Path $PWD 'build-v39\v39-runtime.patch.gz'
+          $patchPath = Join-Path $PWD 'build-v39\v39-runtime.patch'
+          [IO.File]::WriteAllBytes($gzPath, [Convert]::FromBase64String($encoded))
+
+          $input = [IO.File]::OpenRead($gzPath)
+          try {
+            $gzip = [IO.Compression.GZipStream]::new($input, [IO.Compression.CompressionMode]::Decompress)
+            try {
+              $output = [IO.File]::Create($patchPath)
+              try { $gzip.CopyTo($output) } finally { $output.Dispose() }
+            } finally { $gzip.Dispose() }
+          } finally { $input.Dispose() }
+
+          Push-Location 'base-src'
+          try {
+            git apply --check --ignore-space-change --ignore-whitespace "$patchPath"
+            if ($LASTEXITCODE -ne 0) { throw 'Validacao do patch V39 falhou' }
+            git apply --ignore-space-change --ignore-whitespace "$patchPath"
+            if ($LASTEXITCODE -ne 0) { throw 'Aplicacao do patch V39 falhou' }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Executar testes V39
+        shell: pwsh
+        run: |
+          if (-not (Test-Path -LiteralPath $env:CATARINA_TEST)) {
+            throw "Projeto de testes nao encontrado: $env:CATARINA_TEST"
+          }
+          dotnet restore "$env:CATARINA_TEST"
+          if ($LASTEXITCODE -ne 0) { throw 'Restore dos testes falhou' }
+          dotnet run --project "$env:CATARINA_TEST" -c Release --no-restore
+          if ($LASTEXITCODE -ne 0) { throw 'Testes V39 falharam' }
+
+      - name: Publicar EXE Windows 11 x64
+        shell: pwsh
+        run: |
+          dotnet restore "$env:CATARINA_PROJECT" -r win-x64
+          if ($LASTEXITCODE -ne 0) { throw 'Restore do aplicativo falhou' }
+
+          $publish = Join-Path $PWD 'build-v39\publish'
+          dotnet publish "$env:CATARINA_PROJECT" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -o "$publish"
+          if ($LASTEXITCODE -ne 0) { throw 'Publicacao V39 falhou' }
+
+          $exe = Get-ChildItem -LiteralPath $publish -Filter 'Catarina.Native.exe' -File | Select-Object -First 1
+          if (-not $exe) { throw 'Catarina.Native.exe nao encontrado' }
+
+          New-Item -ItemType Directory -Path 'build-v39-output' -Force | Out-Null
+          $dest = 'build-v39-output/Catarina_Automacao_FM_Nativo_V39_Windows11.exe'
+          Copy-Item -LiteralPath $exe.FullName -Destination $dest -Force
+          Get-FileHash -Algorithm SHA256 $dest
+
+      - name: Disponibilizar EXE como artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: Catarina_Automacao_FM_Nativo_V39_Windows11
+          path: build-v39-output/Catarina_Automacao_FM_Nativo_V39_Windows11.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Salvar EXE na branch build-v39
+        shell: pwsh
+        run: |
+          git config user.name "Catarina Build"
+          git config user.email "actions@users.noreply.github.com"
+          git add build-v39-output/Catarina_Automacao_FM_Nativo_V39_Windows11.exe
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git commit -m "build: EXE V39 Windows 11"
+            git push origin HEAD:build-v39
+          } else {
+            Write-Host 'EXE ja estava atualizado.'
+          }
