@@ -150,12 +150,12 @@
       <Grid Grid.Row="1">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="315" />
+          <ColumnDefinition Width="295" />
         </Grid.ColumnDefinitions>
         <Grid Grid.Column="0" Margin="0,0,8,0">
           <Grid.RowDefinitions>
-            <RowDefinition Height="4*" />
-            <RowDefinition Height="1*" MinHeight="120" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
 
           <TabControl Grid.Row="0" x:Name="StudioProgramTabs" SelectedIndex="0"
@@ -172,15 +172,21 @@
                 <DockPanel Grid.Row="0" Margin="4,3,4,7">
                   <Button Content="↻ Atualizar 24h" DockPanel.Dock="Right"
                           Click="RefreshMainTimelineButton_Click" />
-                  <Button Content="⧉ Copiar pendências" DockPanel.Dock="Right"
-                          Click="CopyMainTimelineIssuesButton_Click"
-                          ToolTip="Copia horários, códigos e problemas para compartilhar no diagnóstico." />
-                  <Button Content="＋ Preparar bloco (teste)" DockPanel.Dock="Right"
-                          Click="PrepareSelectedMainBlockButton_Click"
-                          ToolTip="Disponível somente com o AR parado. Não altera os TXT." />
-                  <Button Content="✎ Editar bloco no rascunho" DockPanel.Dock="Right"
-                          Click="EditMainBlockDraftButton_Click"
-                          ToolTip="Abre um rascunho independente. Não altera TXT nem fila no AR." />
+                  <Expander DockPanel.Dock="Right" Header="Ferramentas de revisão" IsExpanded="False"
+                            VerticalAlignment="Center" Margin="4,0,8,0">
+                    <WrapPanel MaxWidth="630">
+                      <Button Content="⧉ Copiar pendências" Click="CopyMainTimelineIssuesButton_Click"
+                              ToolTip="Copia horários, códigos e problemas para compartilhar no diagnóstico." />
+                      <Button Content="＋ Preparar bloco (teste)" Click="PrepareSelectedMainBlockButton_Click"
+                              ToolTip="Disponível somente com o AR parado. Não altera os TXT." />
+                      <Button Content="✎ Editar bloco no rascunho" Click="EditMainBlockDraftButton_Click"
+                              ToolTip="Abre um rascunho independente. Não altera TXT nem fila no AR." />
+                      <Button Content="＋ Próximos 2 blocos (teste)" Click="PrepareNextBlocksButton_Click"
+                              ToolTip="Prepara até 2 blocos completos e 12 áudios com o AR parado. Exige confirmação." />
+                      <Button Content="Conferir sequência" Click="ReviewNextBlocksButton_Click"
+                              ToolTip="Simula o próximo lote sem alterar a fila nem executar áudio." />
+                    </WrapPanel>
+                  </Expander>
                   <StackPanel>
                     <TextBlock Style="{StaticResource PanelTitle}">GRADE CONTÍNUA · 24 HORAS</TextBlock>
                     <TextBlock x:Name="MainTimelineStatus" Foreground="{StaticResource MutedBrush}"
@@ -192,8 +198,6 @@
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="180" />
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                   </Grid.ColumnDefinitions>
                   <TextBlock Grid.Column="0" Foreground="{StaticResource MutedBrush}"
@@ -204,21 +208,17 @@
                            ToolTip="Filtra os códigos, áudios e blocos. A visão das 24 horas continua completa." />
                   <Button Grid.Column="2" Content="Limpar" Click="ClearMainTimelineSearchButton_Click"
                           Margin="5,0" />
-                  <Button Grid.Column="3" Content="＋ Próximos 2 blocos (teste)"
-                          Click="PrepareNextBlocksButton_Click"
-                          ToolTip="Prepara até 2 blocos completos e 12 áudios com o AR parado. Exige confirmação." />
-                  <Button Grid.Column="4" Content="Conferir sequência" Click="ReviewNextBlocksButton_Click"
-                          ToolTip="Simula o próximo lote sem alterar a fila nem executar áudio." />
-                  <TextBlock x:Name="MainTimelineFilterStatus" Grid.Column="5" FontSize="11"
+                  <TextBlock x:Name="MainTimelineFilterStatus" Grid.Column="3" FontSize="11"
                              Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
                              TextTrimming="CharacterEllipsis" Margin="6,0,0,0" />
                 </Grid>
-                <Grid Grid.Row="2" Margin="3,0,3,7">
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                  </Grid.RowDefinitions>
-                  <WrapPanel Grid.Row="0" Orientation="Horizontal">
+                <StackPanel Grid.Row="2" Margin="3,0,3,5">
+                  <TextBlock x:Name="MainAudioDetailText" VerticalAlignment="Center"
+                             FontSize="11" TextWrapping="Wrap" Foreground="#FFE27A"
+                             Margin="4,0,0,2" />
+                  <Expander Header="Outras ações da programação" IsExpanded="False"
+                            Foreground="{StaticResource MutedBrush}">
+                    <WrapPanel Orientation="Horizontal">
                     <Button Content="◷ Ir para agora" Click="GoToCurrentHourButton_Click" />
                     <Button Content="▶ Localizar no AR" Click="GoToOnAirTimelineButton_Click"
                             ToolTip="Encontra o áudio efetivamente tocando quando ele veio de um bloco TXT." />
@@ -240,11 +240,9 @@
                     <CheckBox x:Name="OnlyEditedBlocksCheckbox" Content="Só editados"
                               VerticalAlignment="Center" Margin="4,0,6,0"
                               Click="OnlyEditedBlocksCheckbox_Click" />
-                  </WrapPanel>
-                  <TextBlock x:Name="MainAudioDetailText" Grid.Row="1"
-                             VerticalAlignment="Center" FontSize="11" TextWrapping="Wrap"
-                             Foreground="#FFE27A" Margin="4,4,0,0" />
-                </Grid>
+                    </WrapPanel>
+                  </Expander>
+                </StackPanel>
                 <TabControl x:Name="MainTimelineTabs" Grid.Row="3" SelectedIndex="0"
                             Background="{StaticResource PanelBackground}"
                             BorderBrush="{StaticResource PanelBorder}">
@@ -252,23 +250,24 @@
                     <Grid Margin="4">
                       <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                       </Grid.RowDefinitions>
-                      <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="4,4,4,6"
-                                 Foreground="#A9C5D6" FontSize="11"
-                                 Text="UMA ÚNICA PROGRAMAÇÃO: a faixa destacada está no AR; as seguintes continuam pela GRADE/MAPA, inclusive após a meia-noite. Os áudios seguintes são preparados automaticamente em segundo plano." />
-                      <WrapPanel Grid.Row="1" Margin="1,0,1,5">
+                      <WrapPanel Grid.Row="0" Margin="1,0,1,5">
                         <Button Content="▶ Ir para o AR" Click="OperationalGoToAirButton_Click" />
                         <Button Content="▶ Pré-escutar" Click="OperationalPreviewButton_Click" />
                         <Button Content="■ Parar prévia" Click="StopPreviewButton_Click" />
-                        <Button Content="↑ Subir na fila" Click="OperationalMoveUpButton_Click" />
-                        <Button Content="↓ Descer na fila" Click="OperationalMoveDownButton_Click" />
-                        <Button Content="Ativar / Desativar" Click="OperationalToggleEnabledButton_Click" />
-                        <Button Content="Excluir da fila" Click="OperationalRemoveButton_Click" />
                         <Button Content="✎ Ver bloco / editar rascunho" Click="OperationalOpenBlockButton_Click" />
+                        <Expander Header="Ajustar fila" IsExpanded="False" VerticalAlignment="Center"
+                                  Margin="6,0,0,0">
+                          <WrapPanel MaxWidth="540">
+                            <Button Content="↑ Subir na fila" Click="OperationalMoveUpButton_Click" />
+                            <Button Content="↓ Descer na fila" Click="OperationalMoveDownButton_Click" />
+                            <Button Content="Ativar / Desativar" Click="OperationalToggleEnabledButton_Click" />
+                            <Button Content="Excluir da fila" Click="OperationalRemoveButton_Click" />
+                          </WrapPanel>
+                        </Expander>
                       </WrapPanel>
-                      <DataGrid x:Name="OperationalScheduleGrid" Grid.Row="2"
+                      <DataGrid x:Name="OperationalScheduleGrid" Grid.Row="1"
                                 IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False"
                                 CanUserSortColumns="False" EnableRowVirtualization="True"
                                 MouseDoubleClick="OperationalScheduleGrid_MouseDoubleClick"
@@ -294,13 +293,12 @@
                         </DataGrid.RowStyle>
                         <DataGrid.Columns>
                           <DataGridTextColumn Header="#" Binding="{Binding Order}" Width="40" />
-                          <DataGridTextColumn Header="HORA" Binding="{Binding Time}" Width="95" />
-                          <DataGridTextColumn Header="ORIGEM" Binding="{Binding Source}" Width="75" />
-                          <DataGridTextColumn Header="BLOCO" Binding="{Binding Block}" Width="90" />
-                          <DataGridTextColumn Header="CÓDIGO" Binding="{Binding Code}" Width="85" />
+                          <DataGridTextColumn Header="HORA" Binding="{Binding Time}" Width="85" />
+                          <DataGridTextColumn Header="ORIGEM" Binding="{Binding Source}" Width="72" />
+                          <DataGridTextColumn Header="BLOCO" Binding="{Binding Block}" Width="78" />
+                          <DataGridTextColumn Header="CÓDIGO" Binding="{Binding Code}" Width="78" />
                           <DataGridTextColumn Header="ÁUDIO / REFERÊNCIA" Binding="{Binding Title}" Width="3*" />
-                          <DataGridTextColumn Header="SITUAÇÃO" Binding="{Binding State}" Width="130" />
-                          <DataGridTextColumn Header="MP3/WAV" Binding="{Binding FileName}" Width="135" />
+                          <DataGridTextColumn Header="SITUAÇÃO" Binding="{Binding State}" Width="113" />
                         </DataGrid.Columns>
                       </DataGrid>
                     </Grid>
@@ -604,8 +602,11 @@
             </TabItem>
           </TabControl>
 
-          <Border Grid.Row="1" CornerRadius="9" Background="{StaticResource PanelBackground}"
-                  BorderBrush="{StaticResource PanelBorder}" BorderThickness="1" Padding="9">
+          <Expander Grid.Row="1" Header="▤ ACERVO DE ÁUDIOS LOCAIS · abrir quando necessário"
+                    IsExpanded="False" Margin="0,3,0,0">
+          <Border CornerRadius="9" Background="{StaticResource PanelBackground}"
+                  BorderBrush="{StaticResource PanelBorder}" BorderThickness="1"
+                  Padding="9" MaxHeight="260">
             <DockPanel>
               <DockPanel DockPanel.Dock="Top" Margin="4,1,4,8">
                 <StackPanel>
@@ -630,6 +631,7 @@
               </DataGrid>
             </DockPanel>
           </Border>
+          </Expander>
         </Grid>
 
         <Border Grid.Column="1" CornerRadius="9" Background="#1B2632"
