@@ -1,10 +1,12 @@
 using System.Collections.ObjectModel;
 using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using Catarina.Native.Models;
 using Catarina.Native.Services;
@@ -71,10 +73,13 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, DateTime> _pendingWarningsLogged = new(StringComparer.OrdinalIgnoreCase);
     private bool _ttsPrewarming;
     private DateTime _lastClockRefresh = DateTime.MinValue;
+    private int _legacyWaveRevision;
+    private double[] _legacyWavePeaks = [];
 
     public MainWindow()
     {
         InitializeComponent();
+        RehostLegacyStudioGrids();
         QueueGrid.ItemsSource = _queue;
         LibraryGrid.ItemsSource = _library;
         _engine.QueueChanged += () => OnUi(() =>
@@ -106,6 +111,7 @@ public partial class MainWindow : Window
                 if (_recentMusic.Count > 5) _recentMusic.RemoveAt(0);
             }
             _lastStarted = entry;
+            RefreshLegacyWaveform(entry);
             UpdateTimelineExecutionState();
             StudioEventLog.Write(entry is null ? "AR_SEM_AUDIO" : "AR_INICIO", entry?.Code);
             var nextMusic = _engine.QueueSnapshot().FirstOrDefault(IsMusic)?.Title;
@@ -126,6 +132,7 @@ public partial class MainWindow : Window
         _autoTxtTimer.Tick += async (_, _) => { await ScanTxtAsync(); TryContinueAir(); };
         _mainTimelineTimer.Tick += async (_, _) => await RefreshMainTimelineAsync();
         _clockTimer.Tick += async (_, _) => await ClockTickAsync();
+        _clockTimer.Tick += (_, _) => UpdateLegacyTransport();
         _checkpointTimer.Tick += (_, _) => SaveSession(silent: true);
     }
 
@@ -133,6 +140,7 @@ public partial class MainWindow : Window
     {
         try
         {
+            UpdateLegacyTransport();
             _devices.Add(new AudioDeviceOption("", "Padrão do Windows"));
             using (var endpoints = new MMDeviceEnumerator())
             {
@@ -298,6 +306,117 @@ public partial class MainWindow : Window
             _engine.IsPlaying ? "Reprodução automática em andamento" :
             $"Aguardando reprodução · {_queue.Count} itens na fila";
         PlayButton.Content = _engine.IsPaused ? "▶ RETOMAR" : "▶ PLAY";
+        UpdateLegacyTransport();
+    }
+
+    private void RehostLegacyStudioGrids()
+    {
+        // Both areas are the original controls, not duplicate views of the
+        // program. This preserves selected rows, keyboard shortcuts, scroll
+        // position and the existing AR / pre-listen event handlers.
+        if (OperationalScheduleGrid.Parent is Panel scheduleParent)
+            scheduleParent.Children.Remove(OperationalScheduleGrid);
+        LegacyQueueHost.Content = OperationalScheduleGrid;
+        if (LibraryGrid.Parent is Panel libraryParent)
+            libraryParent.Children.Remove(LibraryGrid);
+        LegacyLibraryHost.Content = LibraryGrid;
+    }
+
+    private void LegacyToggleAdvancedButton_Click(object sender, RoutedEventArgs e)
+    {
+        LegacyShell.Visibility = Visibility.Collapsed;
+        LegacyAdvancedShell.Visibility = Visibility.Visible;
+    }
+
+    private void LegacyReturnButton_Click(object sender, RoutedEventArgs e)
+    {
+        LegacyAdvancedShell.Visibility = Visibility.Collapsed;
+        LegacyShell.Visibility = Visibility.Visible;
+        OperationalScheduleGrid.ScrollIntoView(
+            OperationalScheduleGrid.Items.OfType<OperationalScheduleRow>()
+                .FirstOrDefault(row => row.State == "NO AR"));
+    }
+
+    private void UpdateLegacyTransport()
+    {
+        if (LegacyClockText is null) return;
+        var now = DateTime.Now;
+        LegacyClockText.Text = now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        LegacyDateText.Text = now.ToString("dddd, dd 'de' MMM", new CultureInfo("pt-BR"));
+        var onAir = _engine.CurrentEntrySnapshot();
+        var next = _engine.QueueSnapshot().FirstOrDefault();
+        LegacyNextAudioText.Text = next?.Title ?? "Sem próximo áudio";
+        var remaining = _engine.CurrentRemaining;
+        LegacyRemainingText.Text = remaining is null ? "--:--" :
+            "-" + remaining.Value.ToString(@"mm\:ss", CultureInfo.InvariantCulture);
+        var duration = onAir is null ? null : ReadAudioDurationCached(onAir);
+        var elapsed = remaining is not null && duration is not null
+            ? duration.Value - remaining.Value : TimeSpan.Zero;
+        if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
+        LegacyElapsedText.Text = elapsed.ToString(@"mm\:ss", CultureInfo.InvariantCulture);
+        LegacyGradeStatusText.Text = AutoTxtCheckbox.IsChecked == true
+            ? "GRADE + MAPA · ATIVO" : "GRADE + MAPA · MANUAL";
+    }
+
+    private void RefreshLegacyWaveform(QueueEntry? entry)
+    {
+        var revision = System.Threading.Interlocked.Increment(ref _legacyWaveRevision);
+        _legacyWavePeaks = [];
+        LegacyWaveLine.Points.Clear();
+        if (entry is null || string.IsNullOrWhiteSpace(entry.Path) || !File.Exists(entry.Path))
+            return;
+        var file = entry.Path;
+        LegacyLastAudioText.Text = _recentMusic.LastOrDefault() ?? "Aguardando próxima música";
+        _ = Task.Run(() => ReadLegacyPeaks(file, 420)).ContinueWith(task =>
+        {
+            if (task.IsFaulted || task.IsCanceled) return;
+            OnUi(() =>
+            {
+                if (revision != _legacyWaveRevision) return;
+                _legacyWavePeaks = task.Result;
+                DrawLegacyWaveform();
+            });
+        });
+    }
+
+    private static double[] ReadLegacyPeaks(string path, int buckets)
+    {
+        using var reader = new AudioFileReader(path);
+        var peaks = new double[buckets];
+        var sampleBuffer = new float[16384];
+        var totalSamples = Math.Max(1L, reader.Length / sizeof(float));
+        long offset = 0;
+        int count;
+        while ((count = reader.Read(sampleBuffer, 0, sampleBuffer.Length)) > 0)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var bucket = (int)Math.Min(buckets - 1,
+                    (offset + i) * buckets / totalSamples);
+                peaks[bucket] = Math.Max(peaks[bucket], Math.Abs(sampleBuffer[i]));
+            }
+            offset += count;
+        }
+        return peaks;
+    }
+
+    private void LegacyWaveCanvas_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        DrawLegacyWaveform();
+
+    private void DrawLegacyWaveform()
+    {
+        var width = LegacyWaveCanvas.ActualWidth;
+        var height = LegacyWaveCanvas.ActualHeight;
+        if (width <= 0 || height <= 0 || _legacyWavePeaks.Length == 0) return;
+        var points = new PointCollection(_legacyWavePeaks.Length * 2);
+        for (var i = 0; i < _legacyWavePeaks.Length; i++)
+        {
+            var x = i * width / Math.Max(1, _legacyWavePeaks.Length - 1);
+            var amplitude = Math.Max(1, _legacyWavePeaks[i] * height * 0.47);
+            points.Add(new Point(x, height / 2 - amplitude));
+            points.Add(new Point(x, height / 2 + amplitude));
+        }
+        LegacyWaveLine.Points = points;
     }
 
     private void UpdateTimelineExecutionState()
