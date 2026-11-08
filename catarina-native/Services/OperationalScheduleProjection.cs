@@ -1,0 +1,81 @@
+using Catarina.Native.Models;
+
+namespace Catarina.Native.Services;
+
+// One continuous operational playlist: the current AR item is the highlighted
+// row of the same sequence as all future GRADE/MAPA audio. The playback engine
+// may buffer only a few MP3s internally; that is not a second user playlist.
+// This projection never schedules, moves, or plays audio on its own.
+public sealed record OperationalScheduleRow(string Key, string Order, string Time,
+    string Source, string Block, string Code, string Title, string State, string FileName,
+    QueueEntry? QueuedItem, PlannedAudioRow? PlannedItem);
+
+public static class OperationalScheduleProjection
+{
+    public static IReadOnlyList<OperationalScheduleRow> Create(QueueEntry? onAir,
+        IReadOnlyList<QueueEntry> queued, IReadOnlyList<PlannedAudioRow> planned,
+        ISet<string>? alreadyStarted = null, string? activePlannedKey = null)
+    {
+        var rows = new List<OperationalScheduleRow>();
+        var matched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var started = alreadyStarted ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (onAir is not null)
+        {
+            var currentPlan = activePlannedKey is null
+                ? TimelineExecutionProjection.Match(onAir, planned, matched)
+                : planned.FirstOrDefault(row => string.Equals(
+                    TimelineExecutionProjection.RowKey(row), activePlannedKey,
+                    StringComparison.OrdinalIgnoreCase)) ??
+                  TimelineExecutionProjection.Match(onAir, planned, matched);
+            if (currentPlan is not null)
+                matched.Add(TimelineExecutionProjection.RowKey(currentPlan));
+            rows.Add(Actual("AR|" + onAir.Id, "▶", "AGORA", onAir,
+                currentPlan, "NO AR"));
+        }
+
+        for (var i = 0; i < queued.Count; i++)
+        {
+            var item = queued[i];
+            var plan = TimelineExecutionProjection.Match(item, planned, matched);
+            if (plan is not null) matched.Add(TimelineExecutionProjection.RowKey(plan));
+            rows.Add(Actual("FILA|" + item.Id, (i + 1).ToString("00"),
+                item.EstimatedAtLabel, item, plan,
+                item.Enabled ? "NA FILA" : "DESATIVADO"));
+        }
+
+        foreach (var item in planned)
+        {
+            var key = TimelineExecutionProjection.RowKey(item);
+            if (matched.Contains(key) || started.Contains(key)) continue;
+            var state = item.Status switch
+            {
+                "PENDENTE" or "SEM CADASTRO" => "ARQUIVO AUSENTE",
+                "DINÂMICO" => "COMANDO DINÂMICO",
+                _ => "PROGRAMADO"
+            };
+            rows.Add(new OperationalScheduleRow("TXT|" + key, "·",
+                item.ScheduledAt.ToString("dd/MM HH:mm"), item.Origin,
+                item.Block.HardStart ? "RÍGIDO" : "NORMAL", item.Code,
+                item.Description, state, item.AudioFileName, null, item));
+        }
+        return rows;
+    }
+
+    private static OperationalScheduleRow Actual(string key, string order,
+        string fallbackTime, QueueEntry item, PlannedAudioRow? plan, string state)
+    {
+        var time = string.IsNullOrWhiteSpace(fallbackTime) || fallbackTime == "—"
+            ? plan?.ScheduledAt.ToString("dd/MM HH:mm") ?? "—" : fallbackTime;
+        var source = plan?.Origin ?? (item.BlockKey?.StartsWith("MAPA|",
+            StringComparison.OrdinalIgnoreCase) == true ? "MAPA" :
+            item.BlockKey?.StartsWith("GRADE|", StringComparison.OrdinalIgnoreCase) == true
+                ? "GRADE" : "MANUAL");
+        var block = plan is not null
+            ? plan.Block.HardStart ? "RÍGIDO" : "NORMAL"
+            : string.IsNullOrWhiteSpace(item.BlockLabel) ? "AVULSO" : item.BlockLabel;
+        return new OperationalScheduleRow(key, order, time, source, block,
+            item.Code, item.Title, state, System.IO.Path.GetFileName(item.Path ?? ""),
+            item, plan);
+    }
+}

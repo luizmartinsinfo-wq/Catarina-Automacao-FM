@@ -373,11 +373,27 @@ Check(liveRows[0].ExecutionState == "TOCANDO AGORA" &&
     liveRows[1].ExecutionState == "ARQUIVO AUSENTE" &&
     liveRows[2].ExecutionState == "NA FILA",
     "linha do tempo mostra AR, pendencia e fila sem modificar os audios");
+var operationalRows = OperationalScheduleProjection.Create(liveEntry, [queuedEntry], liveRows);
+Check(operationalRows.Count == 3 &&
+    operationalRows[0].State == "NO AR" &&
+    operationalRows[1].State == "NA FILA" &&
+    operationalRows[2].State == "ARQUIVO AUSENTE" &&
+    operationalRows[0].QueuedItem?.Id == "live" &&
+    operationalRows[1].QueuedItem?.Id == "queued" &&
+    operationalRows[2].QueuedItem is null,
+    "grade unica mostra primeiro AR, depois fila real e em seguida TXT ainda pendente");
 var startedKey = TimelineExecutionProjection.RowKey(liveRows[0]);
 TimelineExecutionProjection.Apply(liveRows, null, [queuedEntry],
     new HashSet<string>(StringComparer.OrdinalIgnoreCase) { startedKey });
 Check(liveRows[0].ExecutionState == "JÁ TOCADO" &&
     liveRows[2].ExecutionState == "NA FILA", "faixa que entrou no AR e distinguida da fila");
+var manualOnAir = new QueueEntry { Id = "manual-live", Title = "Vinheta avulsa" };
+var afterManual = OperationalScheduleProjection.Create(manualOnAir, [queuedEntry], liveRows,
+    new HashSet<string>(StringComparer.OrdinalIgnoreCase) { startedKey });
+Check(afterManual.Count == 3 && afterManual[0].Source == "MANUAL" &&
+    afterManual[0].State == "NO AR" && afterManual[1].State == "NA FILA" &&
+    afterManual.All(row => row.PlannedItem != liveRows[0]),
+    "grade unica inclui audio manual no AR sem duplicar audio que ja tocou");
 var duplicatedBlock = edited with { Codes = "M002 M002" };
 var duplicatedRows = PlannedAudioProjection.Create([duplicatedBlock])
     .Select(x => x with { Status = "SELECIONADO" }).ToArray();

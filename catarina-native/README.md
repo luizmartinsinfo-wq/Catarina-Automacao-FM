@@ -184,6 +184,16 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 
 ## Estabilização do núcleo GRADE/MAPA — alterações preparadas para teste
 
+### Grade contínua — revisão visual e retomada para testes
+
+- A primeira tela do painel passou a ser **GRADE CONTÍNUA · 24H**: é uma única sequência visível de músicas, vinhetas e comerciais. O áudio em reprodução é a linha **NO AR**, e os demais seguem na própria lista. A preparação técnica em lotes de até 12 arquivos é apenas um buffer interno e não deve se apresentar ao operador como outra grade.
+- As linhas mostram **NO AR**, **NA FILA**, **DESATIVADO**, **PROGRAMADO** ou pendências, sem duplicar arquivos já associados aos TXT. A seleção, a rolagem e a pesquisa da lista são preservadas durante atualizações. O estado PROGRAMADO indica que o TXT prevê aquele item, mas ele ainda não foi preparado no buffer de execução.
+- A grade permite pré-escutar no canal CUE e subir, descer, ativar/desativar ou excluir entradas que já tenham entrado no buffer. Códigos futuros podem ser abertos no editor de rascunho sem alterar o AR. Os diagnósticos e ajustes avançados permanecem como ferramentas secundárias, não como outra programação.
+- Ao pressionar **PLAY** com a alimentação TXT habilitada, a programação fica armada para se manter em execução, inclusive quando o próximo bloco só chegar após uma leitura assíncrona. Não é necessário marcar uma segunda opção de continuidade. **STOP** desarma também os disparos comerciais rígidos; reiniciar o aplicativo não inicia transmissão sem novo PLAY.
+- A leitura contempla os dias adjacentes, permitindo seguir pela meia-noite. O motor prepara os próximos arquivos antes do esvaziamento do buffer; **continuidade sem silêncio ainda precisa ser comprovada em teste real de Windows 11**. Arquivos ausentes, comandos bloqueados ou falha de saída podem interromper o AR e continuam exigindo diagnóstico.
+- A grade visual não é um segundo alimentador e não dispara PLAY. Testes simulados cobrem item no AR, buffer, pendências TXT e áudio manual.
+- Layout em preparação: precisa de conferência visual e operacional no Windows 11 antes da geração de nova versão para uso real.
+
 - O leitor de TXT agora separa os erros por fonte **e por dia**. Um erro no MAPA não apaga a GRADE, e uma seção inválida do domingo não descarta os blocos válidos do sábado antes da meia-noite.
 - A fila automática, a visualização de 24 horas, a prévia, o lote manual e o agendador de horários rígidos usam a mesma leitura independente, com mensagens de erro que identificam qual TXT falhou. Nenhuma rotina modifica os TXT originais.
 - Horários rígidos também aplicam a política já testada de ignorar **somente arquivos comprovadamente ausentes**, preservando a sequência dos demais MP3/WAV reais; TTS indisponível, hora certa inválida e conflitos continuam sendo bloqueios, sem inventar áudio.
@@ -275,8 +285,8 @@ não substitui ou instala automaticamente nenhum programa.
 - O workflow Windows executa automaticamente verificações determinísticas de meia-noite, corte, lacuna, adianto, atraso e duração desconhecida antes de publicar o EXE.
 - O ramo `catarina-native-tts-pending` possui uma ação separada para executar testes .NET em Linux, **sem publicar ou compilar um EXE Windows**. Gerar um novo executável permanece uma etapa separada que exige autorização do operador.
 
-- **Continuar se a fila ficar vazia** é um terceiro controle separado, desligado por padrão. Exige confirmação e só arma após o operador apertar PLAY com sucesso. STOP desarma. Retoma apenas quando o alimentador TXT está habilitado e há um bloco TXT preparado na fila.
-- A retomada depende do ciclo de leitura TXT (12 s), portanto **não é gapless**: não use no ar. Um bloco rígido continua sendo tratado pelo relógio separado.
+- A continuidade não exige uma terceira chave: **PLAY arma** a programação automática quando a GRADE/MAPA estiver habilitada; **STOP desarma**. O relógio rígido continua protegido por seu disparo no horário programado e também respeita o STOP.
+- O carregamento de segurança ocorre a cada 12 segundos e também é solicitado quando restam até 3 itens no buffer. Isso reduz a chance de um intervalo, mas ainda não comprova operação *gapless*: não use no ar antes dos testes em Windows 11.
 - **Diagnóstico TXT · 24h** lê GRADE e MAPA sem modificar arquivos, verifica os códigos, comandos TTS já cacheados e conflitos rígidos. Mostra blocos prontos/pendentes/conflitantes e permite exportar CSV.
 - O diagnóstico pode filtrar por GRADE/MAPA, mostrar apenas blocos com problema e pesquisar por horário, código ou mensagem. O CSV continua incluindo todos os blocos.
 - Eventos essenciais de áudio e operação são registrados em `%LOCALAPPDATA%\CatarinaNative\Logs\yyyy-MM-dd.log`. Registro assíncrono; erro ao gravar log não interrompe áudio.

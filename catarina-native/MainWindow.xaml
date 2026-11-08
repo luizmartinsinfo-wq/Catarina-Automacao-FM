@@ -182,7 +182,7 @@
                           Click="EditMainBlockDraftButton_Click"
                           ToolTip="Abre um rascunho independente. Não altera TXT nem fila no AR." />
                   <StackPanel>
-                    <TextBlock Style="{StaticResource PanelTitle}">GRADE + MAPA · PRÓXIMAS 24 HORAS</TextBlock>
+                    <TextBlock Style="{StaticResource PanelTitle}">GRADE CONTÍNUA · 24 HORAS</TextBlock>
                     <TextBlock x:Name="MainTimelineStatus" Foreground="{StaticResource MutedBrush}"
                                FontSize="11" TextWrapping="Wrap">Carregando GRADE e MAPA...</TextBlock>
                   </StackPanel>
@@ -245,10 +245,67 @@
                              VerticalAlignment="Center" FontSize="11" TextWrapping="Wrap"
                              Foreground="#FFE27A" Margin="4,4,0,0" />
                 </Grid>
-                <TabControl x:Name="MainTimelineTabs" Grid.Row="3" SelectedIndex="1"
+                <TabControl x:Name="MainTimelineTabs" Grid.Row="3" SelectedIndex="0"
                             Background="{StaticResource PanelBackground}"
                             BorderBrush="{StaticResource PanelBorder}">
-                  <TabItem Header="RESUMO · 24 HORAS">
+                  <TabItem Header="▶ GRADE 24H">
+                    <Grid Margin="4">
+                      <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                      </Grid.RowDefinitions>
+                      <TextBlock Grid.Row="0" TextWrapping="Wrap" Margin="4,4,4,6"
+                                 Foreground="#A9C5D6" FontSize="11"
+                                 Text="UMA ÚNICA PROGRAMAÇÃO: a faixa destacada está no AR; as seguintes continuam pela GRADE/MAPA, inclusive após a meia-noite. Os áudios seguintes são preparados automaticamente em segundo plano." />
+                      <WrapPanel Grid.Row="1" Margin="1,0,1,5">
+                        <Button Content="▶ Ir para o AR" Click="OperationalGoToAirButton_Click" />
+                        <Button Content="▶ Pré-escutar" Click="OperationalPreviewButton_Click" />
+                        <Button Content="■ Parar prévia" Click="StopPreviewButton_Click" />
+                        <Button Content="↑ Subir na fila" Click="OperationalMoveUpButton_Click" />
+                        <Button Content="↓ Descer na fila" Click="OperationalMoveDownButton_Click" />
+                        <Button Content="Ativar / Desativar" Click="OperationalToggleEnabledButton_Click" />
+                        <Button Content="Excluir da fila" Click="OperationalRemoveButton_Click" />
+                        <Button Content="✎ Ver bloco / editar rascunho" Click="OperationalOpenBlockButton_Click" />
+                      </WrapPanel>
+                      <DataGrid x:Name="OperationalScheduleGrid" Grid.Row="2"
+                                IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False"
+                                CanUserSortColumns="False" EnableRowVirtualization="True"
+                                MouseDoubleClick="OperationalScheduleGrid_MouseDoubleClick"
+                                PreviewKeyDown="OperationalScheduleGrid_PreviewKeyDown">
+                        <DataGrid.RowStyle>
+                          <Style TargetType="DataGridRow">
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding State}" Value="NO AR">
+                                <Setter Property="Background" Value="#235B3E" />
+                                <Setter Property="FontWeight" Value="Bold" />
+                              </DataTrigger>
+                              <DataTrigger Binding="{Binding State}" Value="NA FILA">
+                                <Setter Property="Background" Value="#334957" />
+                              </DataTrigger>
+                              <DataTrigger Binding="{Binding State}" Value="DESATIVADO">
+                                <Setter Property="Opacity" Value="0.52" />
+                              </DataTrigger>
+                              <DataTrigger Binding="{Binding State}" Value="ARQUIVO AUSENTE">
+                                <Setter Property="Background" Value="#432B31" />
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                          <DataGridTextColumn Header="#" Binding="{Binding Order}" Width="40" />
+                          <DataGridTextColumn Header="HORA" Binding="{Binding Time}" Width="95" />
+                          <DataGridTextColumn Header="ORIGEM" Binding="{Binding Source}" Width="75" />
+                          <DataGridTextColumn Header="BLOCO" Binding="{Binding Block}" Width="90" />
+                          <DataGridTextColumn Header="CÓDIGO" Binding="{Binding Code}" Width="85" />
+                          <DataGridTextColumn Header="ÁUDIO / REFERÊNCIA" Binding="{Binding Title}" Width="3*" />
+                          <DataGridTextColumn Header="SITUAÇÃO" Binding="{Binding State}" Width="130" />
+                          <DataGridTextColumn Header="MP3/WAV" Binding="{Binding FileName}" Width="135" />
+                        </DataGrid.Columns>
+                      </DataGrid>
+                    </Grid>
+                  </TabItem>
+                  <TabItem Header="RESUMO">
                     <DataGrid x:Name="MainHoursGrid" IsReadOnly="True" CanUserAddRows="False"
                               AutoGenerateColumns="False" AlternatingRowBackground="#263342"
                               GridLinesVisibility="None" HeadersVisibility="Column"
@@ -308,7 +365,7 @@
                       </DataGrid.Columns>
                     </DataGrid>
                   </TabItem>
-                  <TabItem Header="PROGRAMAÇÃO COMPLETA · ÁUDIO A ÁUDIO">
+                  <TabItem Header="ÁUDIO A ÁUDIO">
                     <Grid>
                       <Grid.RowDefinitions>
                         <RowDefinition Height="*" />
@@ -419,7 +476,7 @@
                     </Expander>
                     </Grid>
                   </TabItem>
-                  <TabItem Header="BLOCOS · GRADE/MAPA">
+                  <TabItem Header="BLOCOS">
                     <DataGrid x:Name="MainBlocksGrid" IsReadOnly="True" CanUserAddRows="False"
                               AutoGenerateColumns="False" AlternatingRowBackground="#263342"
                               GridLinesVisibility="None" HeadersVisibility="Column"
@@ -443,7 +500,7 @@
                       </DataGrid.Columns>
                     </DataGrid>
                   </TabItem>
-                  <TabItem Header="RASCUNHO · EDIÇÃO SEGURA">
+                  <TabItem Header="RASCUNHO">
                     <Grid Margin="9">
                       <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -496,7 +553,7 @@
                 </TabControl>
               </Grid>
             </TabItem>
-            <TabItem Header="FILA DE EXECUÇÃO · AR">
+            <TabItem Header="AJUSTES AVANÇADOS DA FILA">
           <Border CornerRadius="9" Background="{StaticResource PanelBackground}"
                   BorderBrush="{StaticResource PanelBorder}" BorderThickness="1" Padding="9">
             <DockPanel>
@@ -597,13 +654,11 @@
               <TextBlock FontSize="11" Foreground="{StaticResource MutedBrush}"
                          TextWrapping="Wrap">Analisa até 5 s da entrada e 6 s da saída, sem modificar o MP3. Desligado por padrão.</TextBlock>
               <Separator Margin="0,14,0,12" />
-              <TextBlock FontWeight="Bold" Foreground="#FFBC76">ALIMENTADOR TXT · EXPERIMENTAL</TextBlock>
+              <TextBlock FontWeight="Bold" Foreground="#FFBC76">GRADE CONTÍNUA · TESTES</TextBlock>
               <CheckBox x:Name="AutoTxtCheckbox" Margin="5,7,0,5"
-                        Content="Preparar blocos automaticamente"
+                        Content="Manter GRADE/MAPA contínua"
+                        ToolTip="Após PLAY, prepara os próximos áudios automaticamente, inclusive no dia seguinte. STOP encerra."
                         Click="AutoTxtCheckbox_Click" />
-              <CheckBox x:Name="AutoContinueCheckbox" Margin="5,7,0,5"
-                        Content="Continuar se a fila ficar vazia"
-                        Click="AutoContinueCheckbox_Click" />
               <Button Content="Verificar TXT agora" Click="ScanTxtButton_Click" />
               <CheckBox x:Name="HardScheduleCheckbox" Margin="5,7,0,5"
                         Content="Executar horários rígidos (!HH:MM)"

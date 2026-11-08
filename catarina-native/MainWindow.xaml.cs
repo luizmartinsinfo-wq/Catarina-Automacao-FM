@@ -46,6 +46,7 @@ public partial class MainWindow : Window
     private string _mainHoursSignature = "";
     private IReadOnlyList<PlannedTxtBlock> _mainAllBlocks = [];
     private IReadOnlyList<PlannedAudioRow> _mainAllRows = [];
+    private string _operationalScheduleSignature = "";
     private readonly HashSet<string> _airedTimelineRows = new(StringComparer.OrdinalIgnoreCase);
     private string? _currentTimelineRowKey;
     private string _selectedTimelineCode = "";
@@ -151,7 +152,6 @@ public partial class MainWindow : Window
                     " Selecione um bloco e clique em Editar bloco no rascunho.";
             foreach (var key in state.PreparedBlockKeys ?? []) _preparedKeys.Add(key);
             AutoTxtCheckbox.IsChecked = state.AutoTxtEnabled;
-            AutoContinueCheckbox.IsChecked = state.AutoContinueEnabled;
             AutomaticTtsCheckbox.IsChecked = state.AutomaticTtsEnabled;
             HardScheduleCheckbox.IsChecked = state.HardScheduleEnabled;
             var recoveredQueue = StartupQueueRecovery.Filter(state.Queue ?? [], DateTime.Now);
@@ -270,6 +270,7 @@ public partial class MainWindow : Window
                 item.EstimatedAtLabel = prediction.EstimatedAt;
                 item.DurationLabel = prediction.Duration;
             }
+            RefreshOperationalSchedule(_engine.CurrentEntrySnapshot(), _engine.QueueSnapshot());
         }
         catch (Exception ex) { StudioEventLog.Write("PREVISAO_TEMPO_INDISPONIVEL", ex.Message); }
     }
@@ -301,9 +302,55 @@ public partial class MainWindow : Window
 
     private void UpdateTimelineExecutionState()
     {
-        if (_mainAllRows.Count == 0) return;
-        TimelineExecutionProjection.Apply(_mainAllRows, _engine.CurrentEntrySnapshot(),
-            _engine.QueueSnapshot(), _airedTimelineRows, _currentTimelineRowKey);
+        var onAir = _engine.CurrentEntrySnapshot();
+        var queue = _engine.QueueSnapshot();
+        if (_mainAllRows.Count > 0)
+            TimelineExecutionProjection.Apply(_mainAllRows, onAir, queue,
+                _airedTimelineRows, _currentTimelineRowKey);
+        RefreshOperationalSchedule(onAir, queue);
+    }
+
+    private void RefreshOperationalSchedule(QueueEntry? onAir, IReadOnlyList<QueueEntry> queue)
+    {
+        if (OperationalScheduleGrid is null) return;
+        // Forecast labels belong to the UI projection, not the playback
+        // engine; transfer them only to transient copies for this view.
+        var displayQueue = queue.Select(item =>
+        {
+            var forecast = _queue.FirstOrDefault(other => other.Id == item.Id);
+            if (forecast is not null) item.EstimatedAtLabel = forecast.EstimatedAtLabel;
+            return item;
+        }).ToArray();
+        var allRows = OperationalScheduleProjection.Create(onAir, displayQueue, _mainAllRows,
+            _airedTimelineRows, _currentTimelineRowKey);
+        var search = MainTimelineSearchText?.Text.Trim() ?? "";
+        var onlyIssues = OnlyTimelineIssuesCheckbox?.IsChecked == true;
+        var onlyEdited = OnlyEditedBlocksCheckbox?.IsChecked == true;
+        var editedKeys = onlyEdited ? _timelineDraft.Snapshot().Select(draft => draft.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase) : null;
+        var rows = allRows.Where(row =>
+            (!onlyIssues || row.State is ("ARQUIVO AUSENTE" or "COMANDO DINÂMICO")) &&
+            (!onlyEdited || row.PlannedItem is not null &&
+                editedKeys!.Contains(ManualBatchPreparationPlanner.Key(row.PlannedItem.Block))) &&
+            (search.Length == 0 || row.Code.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                row.Title.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                row.Time.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                row.Source.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                row.FileName.Contains(search, StringComparison.OrdinalIgnoreCase))).ToArray();
+        var signature = string.Join("\n", rows.Select(row =>
+            $"{row.Key}|{row.Order}|{row.Time}|{row.State}|{row.Title}|{row.FileName}"));
+        if (signature == _operationalScheduleSignature) return;
+
+        var selectedKey = (OperationalScheduleGrid.SelectedItem as OperationalScheduleRow)?.Key;
+        var viewer = FindTimelineScrollViewer(OperationalScheduleGrid);
+        var offset = viewer?.VerticalOffset ?? 0;
+        OperationalScheduleGrid.ItemsSource = rows;
+        if (selectedKey is not null)
+            OperationalScheduleGrid.SelectedItem = rows.FirstOrDefault(row => row.Key == selectedKey);
+        Dispatcher.BeginInvoke(new Action(() =>
+            FindTimelineScrollViewer(OperationalScheduleGrid)?.ScrollToVerticalOffset(offset)),
+            DispatcherPriority.Loaded);
+        _operationalScheduleSignature = signature;
     }
 
     private void SetStatus(string message, bool isError = false)
@@ -495,13 +542,106 @@ public partial class MainWindow : Window
         SetStatus($"No AR: {row.Code} · {row.Origin} {row.ScheduledAt:dd/MM HH:mm}.");
     }
 
+    private OperationalScheduleRow? SelectedOperationalRow() =>
+        OperationalScheduleGrid.SelectedItem as OperationalScheduleRow;
+
+    private void OperationalGoToAirButton_Click(object sender, RoutedEventArgs e)
+    {
+        var first = (OperationalScheduleGrid.ItemsSource as IEnumerable<OperationalScheduleRow>)?
+            .FirstOrDefault(row => row.State == "NO AR") ??
+            (OperationalScheduleGrid.ItemsSource as IEnumerable<OperationalScheduleRow>)?.FirstOrDefault();
+        if (first is null) { SetStatus("Ainda não há áudio no AR ou na programação."); return; }
+        OperationalScheduleGrid.SelectedItem = first;
+        OperationalScheduleGrid.ScrollIntoView(first);
+    }
+
+    private void OperationalPreviewButton_Click(object sender, RoutedEventArgs e) =>
+        PreviewSelectedOperationalAudio();
+
+    private void OperationalScheduleGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        var row = ItemsControl.ContainerFromElement(OperationalScheduleGrid,
+            e.OriginalSource as DependencyObject) as DataGridRow;
+        if (row?.Item is OperationalScheduleRow) PreviewSelectedOperationalAudio();
+    }
+
+    private void PreviewSelectedOperationalAudio()
+    {
+        var selected = SelectedOperationalRow();
+        if (selected is null) { SetStatus("Selecione um áudio na grade única."); return; }
+        var path = selected.QueuedItem?.Path ?? selected.PlannedItem?.AudioPath;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            SetStatus("Este item ainda não possui MP3/WAV disponível para pré-escuta.", true);
+            return;
+        }
+        try
+        {
+            _engine.Preview(path);
+            SetStatus("Pré-escuta: " + selected.Title + " (somente canal CUE).");
+        }
+        catch (Exception ex) { SetStatus("Pré-escuta indisponível: " + ex.Message, true); }
+    }
+
+    private QueueEntry? SelectedEditableOperationalQueueItem()
+    {
+        var selected = SelectedOperationalRow();
+        if (selected is not null &&
+            (selected.State == "NA FILA" || selected.State == "DESATIVADO") &&
+            selected.QueuedItem is not null)
+            return selected.QueuedItem;
+        SetStatus("Selecione um item que já está NA FILA. O áudio no AR e as previsões TXT não são editados por esses botões.", true);
+        return null;
+    }
+
+    private void OperationalMoveUpButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedEditableOperationalQueueItem() is { } item) _engine.Move(item.Id, -1);
+    }
+
+    private void OperationalMoveDownButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedEditableOperationalQueueItem() is { } item) _engine.Move(item.Id, 1);
+    }
+
+    private void OperationalToggleEnabledButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedEditableOperationalQueueItem() is { } item) _engine.ToggleEnabled(item.Id);
+    }
+
+    private void OperationalRemoveButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedEditableOperationalQueueItem() is { } item) _engine.Remove(item.Id);
+    }
+
+    private void OperationalScheduleGrid_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Delete) return;
+        OperationalRemoveButton_Click(sender, new RoutedEventArgs());
+        e.Handled = true;
+    }
+
+    private void OperationalOpenBlockButton_Click(object sender, RoutedEventArgs e)
+    {
+        var planned = SelectedOperationalRow()?.PlannedItem;
+        if (planned is null)
+        {
+            SetStatus("Esta entrada é manual ou está fora do TXT consultado. Selecione um item da GRADE/MAPA para editar o rascunho.", true);
+            return;
+        }
+        SelectTimelineRow(planned);
+        InlineDraftExpander.IsExpanded = true;
+        OpenInlineDraftForRow(planned);
+        SetStatus("Bloco selecionado no rascunho. A fila e os TXT oficiais permanecem intactos.");
+    }
+
     private void SelectTimelineRow(PlannedAudioRow row)
     {
         MainTimelineSearchText.Clear();
         OnlyTimelineIssuesCheckbox.IsChecked = false;
         OnlyEditedBlocksCheckbox.IsChecked = false;
         ApplyMainTimelineSearch();
-        MainTimelineTabs.SelectedIndex = 1;
+        MainTimelineTabs.SelectedIndex = 2;
         MainAudioTimelineGrid.SelectedItem = row;
         MainAudioTimelineGrid.ScrollIntoView(row);
     }
@@ -583,9 +723,17 @@ public partial class MainWindow : Window
 
     private void OpenInlineDraftButton_Click(object sender, RoutedEventArgs e)
     {
+        if (MainTimelineTabs.SelectedIndex == 0 &&
+            SelectedOperationalRow()?.PlannedItem is PlannedAudioRow operational)
+        {
+            SelectTimelineRow(operational);
+            InlineDraftExpander.IsExpanded = true;
+            OpenInlineDraftForRow(operational);
+            return;
+        }
         if (MainAudioTimelineGrid.SelectedItem is not PlannedAudioRow row)
         {
-            MainTimelineTabs.SelectedIndex = 1;
+            MainTimelineTabs.SelectedIndex = 2;
             SetStatus("Selecione um áudio da programação antes de editar o rascunho.", true);
             return;
         }
@@ -743,7 +891,7 @@ public partial class MainWindow : Window
         _draftBlock = _inlineDraftBlock;
         var index = (InlineDraftGrid.SelectedItem as TimelineDraftToken)?.Position - 1 ?? -1;
         RefreshDraftView(index);
-        MainTimelineTabs.SelectedIndex = 3;
+        MainTimelineTabs.SelectedIndex = 4;
         SetStatus("Editor completo aberto no mesmo bloco de rascunho. TXT e AR preservados.");
     }
 
@@ -815,9 +963,14 @@ public partial class MainWindow : Window
 
     private void PreviewPlannedAudioButton_Click(object sender, RoutedEventArgs e)
     {
-        if (MainTimelineTabs.SelectedIndex != 1)
+        if (MainTimelineTabs.SelectedIndex == 0)
         {
-            MainTimelineTabs.SelectedIndex = 1;
+            PreviewSelectedOperationalAudio();
+            return;
+        }
+        if (MainTimelineTabs.SelectedIndex != 2)
+        {
+            MainTimelineTabs.SelectedIndex = 2;
             SetStatus("Selecione um áudio na linha do tempo para pré-escutar.");
             return;
         }
@@ -858,7 +1011,7 @@ public partial class MainWindow : Window
         OnlyTimelineIssuesCheckbox.IsChecked = true;
         OnlyEditedBlocksCheckbox.IsChecked = false;
         ApplyMainTimelineSearch();
-        MainTimelineTabs.SelectedIndex = 1;
+        MainTimelineTabs.SelectedIndex = 2;
         MainAudioTimelineGrid.SelectedItem = issue;
         MainAudioTimelineGrid.ScrollIntoView(issue);
         SetStatus($"Pendência: {issue.Origin} {issue.ScheduledAt:dd/MM HH:mm} · {issue.Code}.");
@@ -927,6 +1080,7 @@ public partial class MainWindow : Window
                 block.SourceFile.Contains(search, StringComparison.OrdinalIgnoreCase))).ToArray();
         MainAudioTimelineGrid.ItemsSource = audio;
         MainBlocksGrid.ItemsSource = blocks;
+        RefreshOperationalSchedule(_engine.CurrentEntrySnapshot(), _engine.QueueSnapshot());
         MainTimelineFilterStatus.Text = search.Length == 0 && !onlyIssues && !onlyEdited ? "" :
             $"{audio.Length} áudio(s) · {blocks.Length} bloco(s)";
     }
@@ -1060,7 +1214,7 @@ public partial class MainWindow : Window
         OnlyTimelineIssuesCheckbox.IsChecked = false;
         OnlyEditedBlocksCheckbox.IsChecked = false;
         ApplyMainTimelineSearch();
-        MainTimelineTabs.SelectedIndex = 1;
+        MainTimelineTabs.SelectedIndex = 2;
         MainAudioTimelineGrid.SelectedItem = first;
         MainAudioTimelineGrid.ScrollIntoView(first);
     }
@@ -1069,10 +1223,11 @@ public partial class MainWindow : Window
     {
         var block = MainTimelineTabs.SelectedIndex switch
         {
-            0 => (MainHoursGrid.SelectedItem as HourTimelineSlot)?.Items.FirstOrDefault()?.Block,
-            1 => (MainAudioTimelineGrid.SelectedItem as PlannedAudioRow)?.Block,
-            2 => MainBlocksGrid.SelectedItem as PlannedTxtBlock,
-            3 => _draftBlock,
+            0 => SelectedOperationalRow()?.PlannedItem?.Block,
+            1 => (MainHoursGrid.SelectedItem as HourTimelineSlot)?.Items.FirstOrDefault()?.Block,
+            2 => (MainAudioTimelineGrid.SelectedItem as PlannedAudioRow)?.Block,
+            3 => MainBlocksGrid.SelectedItem as PlannedTxtBlock,
+            4 => _draftBlock,
             _ => null
         };
         if (block is null)
@@ -1082,7 +1237,7 @@ public partial class MainWindow : Window
         }
         _draftBlock = block;
         RefreshDraftView();
-        MainTimelineTabs.SelectedIndex = 3;
+        MainTimelineTabs.SelectedIndex = 4;
         SetStatus($"Rascunho aberto: {block.Source} {block.ScheduledAt:dd/MM HH:mm}. TXT e AR preservados.");
     }
 
@@ -1347,13 +1502,14 @@ public partial class MainWindow : Window
     {
         var block = MainTimelineTabs.SelectedIndex switch
         {
-            1 => (MainAudioTimelineGrid.SelectedItem as PlannedAudioRow)?.Block,
-            2 => MainBlocksGrid.SelectedItem as PlannedTxtBlock,
+            0 => SelectedOperationalRow()?.PlannedItem?.Block,
+            2 => (MainAudioTimelineGrid.SelectedItem as PlannedAudioRow)?.Block,
+            3 => MainBlocksGrid.SelectedItem as PlannedTxtBlock,
             _ => null
         };
         if (block is null)
         {
-            SetStatus("Abra a aba ÁUDIOS ou BLOCOS e selecione um bloco antes de preparar.", true);
+            SetStatus("Selecione um bloco na grade única, em ÁUDIOS ou em BLOCOS antes de preparar.", true);
             return;
         }
         if (_engine.IsPlaying || _engine.IsPaused)
@@ -1382,11 +1538,12 @@ public partial class MainWindow : Window
         {
             _mainAllBlocks = [];
             _mainAllRows = [];
+            UpdateTimelineExecutionState();
             ApplyMainTimelineSearch();
             MainHoursGrid.ItemsSource = HourTimelineProjection.Create(DateTime.Now, [], []);
             _mainTimelineSignature = "";
             _mainHoursSignature = "";
-            MainTimelineStatus.Text = "Selecione as pastas GRADE e MAPA na lateral para visualizar os próximos blocos. A fila do AR está na outra aba.";
+            MainTimelineStatus.Text = "Selecione GRADE e MAPA para carregar a sequência contínua de programação.";
             return;
         }
         try
@@ -1511,7 +1668,7 @@ public partial class MainWindow : Window
                 (incomplete ? "⚠ PASTA CONECTADA SEM PROGRAMAÇÃO DO DIA · " : "") +
                 $"24 horas · {result.Blocks.Length} blocos · {result.Rows.Count} áudios/referências · " +
                 $"{pending} pendente(s) · {result.CatalogCount} códigos no cadastro · {sources} · atualização {result.UpdatedAt:HH:mm}. " +
-                "A programação consulta os TXT; indicadores do AR acompanham a fila real sem iniciar áudio.";
+                "A grade contínua acompanha a execução do AR; os próximos áudios são preparados em segundo plano.";
         }
         catch (Exception ex)
         {
@@ -1786,11 +1943,7 @@ public partial class MainWindow : Window
         if (!Keyboard.Modifiers.HasFlag(ModifierKeys.Control) &&
             (e.OriginalSource is TextBox or PasswordBox or ComboBox)) return;
         if (_engine.IsPlaying && !_engine.IsPaused) Execute(_engine.Pause);
-        else
-        {
-            Execute(_engine.Play);
-            _autoContinueArmed = _engine.IsPlaying;
-        }
+        else PlayButton_Click(sender, new RoutedEventArgs());
         e.Handled = true;
     }
 
@@ -1825,11 +1978,20 @@ public partial class MainWindow : Window
     private void PlayButton_Click(object sender, RoutedEventArgs e)
     {
         Execute(_engine.Play);
-        _autoContinueArmed = _engine.IsPlaying;
+        // PLAY arms the continuous station schedule even if the background
+        // feeder is still loading its first block. Only STOP disarms it.
+        _autoContinueArmed = AutoTxtCheckbox.IsChecked == true || _engine.IsPlaying;
         StudioEventLog.Write("OPERADOR_PLAY");
+        if (AutoTxtCheckbox.IsChecked == true && _engine.QueueSnapshot().Count == 0)
+            _ = ScanTxtAsync();
     }
     private void PauseButton_Click(object sender, RoutedEventArgs e) => Execute(_engine.Pause);
-    private void NextButton_Click(object sender, RoutedEventArgs e) => Execute(_engine.Next);
+    private void NextButton_Click(object sender, RoutedEventArgs e)
+    {
+        Execute(_engine.Next);
+        if (AutoTxtCheckbox.IsChecked == true && _engine.IsPlaying)
+            _autoContinueArmed = true;
+    }
     private void StopButton_Click(object sender, RoutedEventArgs e)
     {
         if (_engine.IsPlaying && MessageBox.Show(this,
@@ -1845,7 +2007,7 @@ public partial class MainWindow : Window
     private void TryContinueAir()
     {
         var waiting = _engine.QueueSnapshot();
-        if (_loading || !_autoContinueArmed || AutoContinueCheckbox.IsChecked != true ||
+        if (_loading || !_autoContinueArmed ||
             AutoTxtCheckbox.IsChecked != true || _engine.IsPlaying || _engine.IsPaused ||
             _engine.RequiresManualAudioRecovery ||
             waiting.Count == 0 || string.IsNullOrWhiteSpace(waiting[0].BlockKey)) return;
@@ -1924,18 +2086,10 @@ public partial class MainWindow : Window
         if (_loading) return;
         AutoTxtStatus.Text = AutoTxtCheckbox.IsChecked == true
             ? "Ativado · verificando blocos…" : "Desligado · fila atual preservada.";
+        if (AutoTxtCheckbox.IsChecked == true && _engine.IsPlaying)
+            _autoContinueArmed = true;
         SaveSession();
         if (AutoTxtCheckbox.IsChecked == true) await ScanTxtAsync();
-    }
-
-    private void AutoContinueCheckbox_Click(object sender, RoutedEventArgs e)
-    {
-        if (_loading) return;
-        if (AutoContinueCheckbox.IsChecked == true && MessageBox.Show(this,
-                "A retomada só ocorrerá depois que você pressionar PLAY e apenas com o alimentador TXT ativo. STOP continuará interrompendo a reprodução. Ativar neste protótipo de testes?",
-                "Continuidade experimental", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-            AutoContinueCheckbox.IsChecked = false;
-        SaveSession(silent: true);
     }
 
     private void AutomaticTtsCheckbox_Click(object sender, RoutedEventArgs e)
@@ -2035,7 +2189,9 @@ public partial class MainWindow : Window
     // deadlines are reported, never silently executed several minutes late.
     private async Task ClockTickAsync()
     {
-        if (_loading || HardScheduleCheckbox.IsChecked != true) return;
+        // STOP must disarm the entire station schedule, including the
+        // exact-time commercial clock. A saved checkbox alone cannot start AR.
+        if (_loading || !_autoContinueArmed || HardScheduleCheckbox.IsChecked != true) return;
         var now = DateTime.Now;
         if (!_clockRefreshing && now - _lastClockRefresh > TimeSpan.FromSeconds(20))
             _ = RefreshClockBlocksAsync();
@@ -2080,9 +2236,9 @@ public partial class MainWindow : Window
                 // An asynchronous cache lookup may finish after the eight-
                 // second tolerance. Never interrupt the AR with a late spot.
                 // Also honour a manual switch-off while the lookup was pending.
-                if (HardScheduleCheckbox.IsChecked != true)
+                if (!_autoContinueArmed || HardScheduleCheckbox.IsChecked != true)
                 {
-                    HardScheduleStatus.Text = "Relógio rígido desligado durante a preparação; sem disparo.";
+                    HardScheduleStatus.Text = "Transmissão ou relógio rígido desativado durante a preparação; sem disparo.";
                     return;
                 }
                 var afterPreparation = HardDeadlinePolicy.Check(block.ScheduledAt, DateTime.Now);
@@ -2115,7 +2271,7 @@ public partial class MainWindow : Window
                 }
                 // The catalog can also take time to resolve a large block.
                 // Validate the deadline again immediately before starting AR.
-                if (HardScheduleCheckbox.IsChecked != true) return;
+                if (!_autoContinueArmed || HardScheduleCheckbox.IsChecked != true) return;
                 var beforeStart = HardDeadlinePolicy.Check(block.ScheduledAt, DateTime.Now);
                 if (beforeStart != HardDeadlineState.OnTime)
                 {
@@ -2148,7 +2304,7 @@ public partial class MainWindow : Window
             catch (Exception ex) { HardScheduleStatus.Text = "Agendador bloqueado: " + ex.Message; }
             finally { _hardStartInProgress.Remove(key); }
         }
-        if (HardScheduleCheckbox.IsChecked != true) return;
+        if (!_autoContinueArmed || HardScheduleCheckbox.IsChecked != true) return;
         now = DateTime.Now;
         // TTS generation is deliberately detached from the hard-clock tick:
         // API latency cannot delay checking another exact-time deadline.
@@ -2426,7 +2582,7 @@ public partial class MainWindow : Window
                 CrossfadeSeconds = _engine.CrossfadeSeconds,
                 SkipSilence = _engine.SkipSilence,
                 AutoTxtEnabled = AutoTxtCheckbox.IsChecked == true,
-                AutoContinueEnabled = AutoContinueCheckbox.IsChecked == true,
+                AutoContinueEnabled = true, // Compatibilidade com o estado anterior; PLAY controla a continuidade.
                 HardScheduleEnabled = HardScheduleCheckbox.IsChecked == true,
                 AutomaticTtsEnabled = AutomaticTtsCheckbox.IsChecked == true,
                 PreparedBlockKeys = _preparedKeys.TakeLast(5000).ToList(),

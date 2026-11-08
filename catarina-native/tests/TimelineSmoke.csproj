@@ -27,6 +27,7 @@
     <Compile Include="../Services/PlannedAudioProjection.cs" Link="PlannedAudioProjection.cs" />
     <Compile Include="../Services/TimelineOccurrenceIndex.cs" Link="TimelineOccurrenceIndex.cs" />
     <Compile Include="../Services/TimelineExecutionProjection.cs" Link="TimelineExecutionProjection.cs" />
+    <Compile Include="../Services/OperationalScheduleProjection.cs" Link="OperationalScheduleProjection.cs" />
     <Compile Include="../Services/MissingAudioBlockPolicy.cs" Link="MissingAudioBlockPolicy.cs" />
     <Compile Include="../Services/TimelineDraftWorkspace.cs" Link="TimelineDraftWorkspace.cs" />
     <Compile Include="../Services/TimelineDraftSelection.cs" Link="TimelineDraftSelection.cs" />
