@@ -2856,6 +2856,15 @@ public partial class MainWindow : Window
 
     private void PlayButton_Click(object sender, RoutedEventArgs e)
     {
+        var readyForTxt = File.Exists(_catalogFile) &&
+            (Directory.Exists(_txtGradeFolder) || Directory.Exists(_txtMapFolder));
+        if (AutomaticStartPolicy.EnableTxtOnPlay(AutoTxtCheckbox.IsChecked == true,
+                readyForTxt, _operatorJournal.IsReadOnly, _engine.QueueSnapshot()))
+        {
+            AutoTxtCheckbox.IsChecked = true;
+            AutoTxtStatus.Text = "GRADE/MAPA contínua ativada pelo PLAY.";
+            SaveSession(silent: true);
+        }
         Execute(_engine.Play);
         // PLAY arms the continuous station schedule even if the background
         // feeder is still loading its first block. Only STOP disarms it.

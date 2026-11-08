@@ -177,6 +177,14 @@ Check(!ScheduledSlotAdmissionPolicy.CanPrepare(slotBlocks[1], slotTime.AddMinute
     ScheduledSlotAdmissionPolicy.CanPrepare(slotBlocks[2], slotTime.AddMinutes(14),
         [], slotTime.AddMinutes(30)),
     "GRADE do mesmo horario segue MAPA iniciado, mas reinicio nao ressuscita bloco atrasado");
+Check(AutomaticStartPolicy.EnableTxtOnPlay(false, true, false, []) &&
+    AutomaticStartPolicy.EnableTxtOnPlay(false, true, false, [
+        new QueueEntry { BlockKey = "MAPA|2026-11-08T12:20|domingo.txt" }]) &&
+    !AutomaticStartPolicy.EnableTxtOnPlay(false, true, false, [
+        new QueueEntry { Path = "locucao-manual.mp3" }]) &&
+    !AutomaticStartPolicy.EnableTxtOnPlay(false, false, false, []) &&
+    !AutomaticStartPolicy.EnableTxtOnPlay(false, true, true, []),
+    "PLAY liga automaticamente a grade TXT configurada, sem sequestrar fila manual ou modo protegido");
 var futureTxt = slotBlocks[2];
 var futureKey = ManualBatchPreparationPlanner.Key(futureTxt);
 var queuedFuture = new QueueEntry { BlockKey = futureKey,
