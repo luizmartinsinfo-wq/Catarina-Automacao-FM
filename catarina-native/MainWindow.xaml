@@ -272,16 +272,18 @@
           <Grid>
             <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
               <RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
-            <DockPanel Grid.Row="0" Margin="5,6">
-              <Button Content="＋ Arquivo" DockPanel.Dock="Right" Click="AddFilesButton_Click" />
-              <Button Content="■ Stop" DockPanel.Dock="Right" Click="StopPreviewButton_Click" />
-              <Button Content="♫ Refrão" DockPanel.Dock="Right" Click="PreviewChorusButton_Click"
-                      ToolTip="Play Refrão de até 20 segundos na saída CUE" />
-              <Button Content="▶ Pré-escuta" DockPanel.Dock="Right" Click="PreviewButton_Click" />
-              <Button Content="⌂ Escolher pasta" DockPanel.Dock="Right" Click="BrowseLibraryButton_Click" />
-              <TextBlock VerticalAlignment="Center" FontWeight="Bold"
-                         Foreground="#90E6CB">ACERVO DE ÁUDIOS</TextBlock>
-            </DockPanel>
+            <StackPanel Grid.Row="0" Margin="5,4">
+              <TextBlock FontWeight="Bold" Foreground="#90E6CB"
+                         Margin="5,2,5,3">ACERVO DE ÁUDIOS</TextBlock>
+              <WrapPanel Orientation="Horizontal">
+                <Button Content="⌂ Pasta" Click="BrowseLibraryButton_Click" />
+                <Button Content="＋ Arquivo" Click="AddFilesButton_Click" />
+                <Button Content="▶ Ouvir" Click="PreviewButton_Click" />
+                <Button Content="♫ Refrão" Click="PreviewChorusButton_Click"
+                        ToolTip="Play Refrão de até 20 segundos na saída CUE" />
+                <Button Content="■ Stop" Click="StopPreviewButton_Click" />
+              </WrapPanel>
+            </StackPanel>
             <DockPanel Grid.Row="1" Background="#19334B" Margin="7,1,7,5">
               <Button Content="↑" DockPanel.Dock="Left" Click="LegacyFolderUpButton_Click"
                       ToolTip="Voltar uma pasta, sem alterar o acervo configurado" Padding="8,5" />
