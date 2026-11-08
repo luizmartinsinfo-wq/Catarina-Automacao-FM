@@ -8,6 +8,38 @@ namespace Catarina.Native.Services;
 
 public enum StudioRoute { Air, Cue, Auxiliary }
 
+// This read-only tap forwards every sample unchanged. The broadcast VU is
+// measured before its fader so it stays responsive at low on-air volume.
+internal sealed class AudioPeakTap : ISampleProvider
+{
+    private readonly ISampleProvider _source;
+    private float _left;
+    private float _right;
+
+    public AudioPeakTap(ISampleProvider source) => _source = source;
+    public WaveFormat WaveFormat => _source.WaveFormat;
+    public float Left => System.Threading.Volatile.Read(ref _left);
+    public float Right => System.Threading.Volatile.Read(ref _right);
+
+    public int Read(float[] buffer, int offset, int count)
+    {
+        var read = _source.Read(buffer, offset, count);
+        var channels = Math.Max(1, WaveFormat.Channels);
+        float left = 0, right = 0;
+        for (var i = 0; i < read; i += channels)
+        {
+            var a = Math.Abs(buffer[offset + i]);
+            var b = channels > 1 && i + 1 < read
+                ? Math.Abs(buffer[offset + i + 1]) : a;
+            left = Math.Max(left, a);
+            right = Math.Max(right, b);
+        }
+        System.Threading.Volatile.Write(ref _left, left);
+        System.Threading.Volatile.Write(ref _right, right);
+        return read;
+    }
+}
+
 // Each deck owns its WASAPI stream. AR uses two independent decks for overlaps;
 // preview and auxiliary never take over the broadcast route.
 internal sealed class AudioDeck : IDisposable
@@ -15,6 +47,7 @@ internal sealed class AudioDeck : IDisposable
     private readonly object _sync = new();
     private WasapiPlayer? _player;
     private AudioFileReader? _reader;
+    private AudioPeakTap? _meter;
     private VolumeSampleProvider? _volumeProvider;
     private MMDevice? _device;
     private string? _outputDeviceId;
@@ -97,6 +130,11 @@ internal sealed class AudioDeck : IDisposable
         get { lock (_sync) return _player is not null; }
     }
 
+    public (float Left, float Right) Peaks
+    {
+        get { lock (_sync) return (_meter?.Left ?? 0f, _meter?.Right ?? 0f); }
+    }
+
     public void Play(string file, bool skipSilence = false)
     {
         if (!File.Exists(file)) throw new FileNotFoundException("Áudio não encontrado", file);
@@ -112,7 +150,8 @@ internal sealed class AudioDeck : IDisposable
                 _tailSilenceSeconds = silence.TailSeconds;
                 if (silence.HeadSeconds > 0)
                     _reader.CurrentTime = TimeSpan.FromSeconds(silence.HeadSeconds);
-                _volumeProvider = new VolumeSampleProvider(_reader) { Volume = _volume * _envelope };
+                _meter = new AudioPeakTap(_reader);
+                _volumeProvider = new VolumeSampleProvider(_meter) { Volume = _volume * _envelope };
                 try
                 {
                     var builder = new WasapiPlayerBuilder()
@@ -195,6 +234,7 @@ internal sealed class AudioDeck : IDisposable
             player.Dispose();
         }
         _volumeProvider = null;
+        _meter = null;
         _reader?.Dispose();
         _reader = null;
         _tailSilenceSeconds = 0;
@@ -229,6 +269,8 @@ public sealed class StudioPlaybackEngine : IDisposable
     private readonly AudioDeck _airB = new();
     private readonly AudioDeck _cue = new();
     private readonly AudioDeck _auxiliary = new();
+    private float _airMasterVolume = 1f;
+    private float _gradeVolume = 1f;
     private readonly System.Threading.Timer _transitionTimer;
     private AudioDeck _currentDeck;
     private AudioDeck? _outgoingDeck;
@@ -284,6 +326,27 @@ public sealed class StudioPlaybackEngine : IDisposable
 
     public bool IsPlaying { get { lock (_sync) return _playing; } }
     public bool IsPaused { get { lock (_sync) return _paused; } }
+    public (float Left, float Right) GetAirPeaks()
+    {
+        lock (_sync)
+            if (!_playing || _paused) return (0f, 0f);
+        var a = _airA.Peaks;
+        var b = _airB.Peaks;
+        return (Math.Clamp(a.Left + b.Left, 0f, 1f),
+            Math.Clamp(a.Right + b.Right, 0f, 1f));
+    }
+    public float GradeVolume
+    {
+        get { lock (_sync) return _gradeVolume; }
+        set
+        {
+            lock (_sync)
+            {
+                _gradeVolume = Math.Clamp(value, 0f, 1f);
+                ApplyAirVolumes();
+            }
+        }
+    }
     public bool RequiresManualAudioRecovery
     {
         get { lock (_sync) return _requiresManualAudioRecovery; }
@@ -475,12 +538,22 @@ public sealed class StudioPlaybackEngine : IDisposable
     {
         if (route == StudioRoute.Air)
         {
-            _airA.Volume = volume;
-            _airB.Volume = volume;
+            lock (_sync)
+            {
+                _airMasterVolume = Math.Clamp(volume, 0f, 1f);
+                ApplyAirVolumes();
+            }
         }
         else GetDeck(route).Volume = volume;
     }
-    public float GetVolume(StudioRoute route) => GetDeck(route).Volume;
+    private void ApplyAirVolumes()
+    {
+        var effective = _airMasterVolume * _gradeVolume;
+        _airA.Volume = effective;
+        _airB.Volume = effective;
+    }
+    public float GetVolume(StudioRoute route) => route == StudioRoute.Air
+        ? _airMasterVolume : GetDeck(route).Volume;
 
     public void Play() => PlayCore(userInitiated: true);
 
