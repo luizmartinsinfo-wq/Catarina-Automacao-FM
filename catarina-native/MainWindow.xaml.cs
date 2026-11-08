@@ -46,6 +46,7 @@ public partial class MainWindow : Window
     private string? _queueDragEntryId;
     private Point _operationalDragStart;
     private string? _operationalDragEntryId;
+    private DataGridRow? _operationalDropHighlightRow;
     private sealed record QueueMoveDrag(string Id);
     private bool _loading = true;
     private string _libraryFolder = "";
@@ -888,9 +889,11 @@ public partial class MainWindow : Window
     private void OperationalScheduleGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         _operationalDragEntryId = null;
-        if (IsMouseInsideButton(e.OriginalSource as DependencyObject, OperationalScheduleGrid)) return;
         var row = ItemsControl.ContainerFromElement(OperationalScheduleGrid,
             e.OriginalSource as DependencyObject) as DataGridRow;
+        if (row?.Item is OperationalScheduleRow selected)
+            OperationalScheduleGrid.SelectedItem = selected;
+        if (IsMouseInsideButton(e.OriginalSource as DependencyObject, OperationalScheduleGrid)) return;
         if (row?.Item is OperationalScheduleRow { CanEditQueue: true, QueuedItem: { } queued })
         {
             _operationalDragStart = e.GetPosition(OperationalScheduleGrid);
@@ -920,14 +923,28 @@ public partial class MainWindow : Window
             e.Data.GetDataPresent(typeof(QueueMoveDrag)) ? DragDropEffects.Move :
             AudioPathFromDrop(e.Data) is { } audioPath && File.Exists(audioPath)
                 ? DragDropEffects.Copy : DragDropEffects.None;
+        HighlightOperationalDropRow(e.Effects != DragDropEffects.None &&
+            target?.CanEditQueue == true ? row : null);
         e.Handled = true;
     }
+
+    private void HighlightOperationalDropRow(DataGridRow? row)
+    {
+        if (ReferenceEquals(_operationalDropHighlightRow, row)) return;
+        if (_operationalDropHighlightRow is { } prior) prior.Tag = null;
+        _operationalDropHighlightRow = row;
+        if (row is not null) row.Tag = true;
+    }
+
+    private void OperationalScheduleGrid_DragLeave(object sender, DragEventArgs e) =>
+        HighlightOperationalDropRow(null);
 
     private void OperationalScheduleGrid_Drop(object sender, DragEventArgs e)
     {
         var row = ItemsControl.ContainerFromElement(OperationalScheduleGrid,
             e.OriginalSource as DependencyObject) as DataGridRow;
         var target = row?.Item as OperationalScheduleRow;
+        HighlightOperationalDropRow(null);
         if (target is not null && !target.CanEditQueue)
         {
             SetStatus("Arraste sobre um áudio já carregado NA FILA. O planejamento futuro não é alterado.", true);
