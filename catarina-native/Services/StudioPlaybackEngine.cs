@@ -23,7 +23,7 @@ internal sealed class AudioPeakTap : ISampleProvider
 
     public int Read(float[] buffer, int offset, int count)
     {
-        var read = _source.Read(buffer, offset, count);
+        var read = _source.Read(buffer.AsSpan(offset, count));
         Measure(buffer.AsSpan(offset, read));
         return read;
     }
