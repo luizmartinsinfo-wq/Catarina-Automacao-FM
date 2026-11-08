@@ -129,7 +129,8 @@
             <Border Background="#3D2E1E" CornerRadius="7" Padding="10,6" Margin="2">
               <StackPanel>
                 <TextBlock Foreground="#E7C78D" FontSize="10" FontWeight="Bold">PRÓXIMA PAUSA</TextBlock>
-                <TextBlock FontSize="14" FontWeight="Bold" Margin="0,8,0,0">SEM PAUSA</TextBlock>
+                <TextBlock x:Name="LegacyNextPauseText" FontSize="14" FontWeight="Bold"
+                           Foreground="#FFE4A0" Margin="0,8,0,0">SEM PAUSA</TextBlock>
               </StackPanel>
             </Border>
             <Border Background="#172E40" CornerRadius="7" Padding="10,6" Margin="2">
@@ -231,8 +232,11 @@
               <Button Content="⏭ PRÓXIMO" Background="#78552E" FontWeight="Bold"
                       Padding="3,5"
                       Click="NextButton_Click" />
-              <Button Content="＋ PAUSA GRADE" IsEnabled="False" Padding="3,5"
-                      ToolTip="Comando de pausa: integração nativa em desenvolvimento." />
+              <Button Content="＋ Ⅱ PAUSA GRADE" Background="#675029" FontWeight="Bold"
+                      Padding="3,5" Click="InsertPauseMarkerButton_Click"
+                      PreviewMouseLeftButtonDown="PauseMarkerButton_PreviewMouseLeftButtonDown"
+                      PreviewMouseMove="PauseMarkerButton_PreviewMouseMove"
+                      ToolTip="Clique: insere PAUSA após o selecionado. Arraste: escolha o destino na fila. Retoma somente com PLAY." />
               <Button Content="⌖ CENTRALIZAR" Padding="3,5" Click="OperationalGoToAirButton_Click" />
               <Button Content="■ PARAR TUDO" Background="#7C344D" FontWeight="Bold" Padding="3,5"
                       Click="StopButton_Click" />
@@ -244,16 +248,15 @@
                          FontWeight="Bold" Foreground="#68E6CB" Margin="9,0" FontSize="11" />
             </DockPanel>
             <ContentControl Grid.Row="2" x:Name="LegacyQueueHost" Margin="6,0" />
-            <DockPanel Grid.Row="3" Margin="5,5,5,5">
-              <Button Content="◀ Ouvir seleção" Click="OperationalPreviewButton_Click"
-                      DockPanel.Dock="Left" />
-              <Button Content="↑" Click="OperationalMoveUpButton_Click" DockPanel.Dock="Right" />
-              <Button Content="↓" Click="OperationalMoveDownButton_Click" DockPanel.Dock="Right" />
-              <Button Content="Ativar / Desativar" Click="OperationalToggleEnabledButton_Click"
-                      DockPanel.Dock="Right" />
-              <Button Content="✎ Editar" Click="OperationalOpenBlockButton_Click"
-                      DockPanel.Dock="Right" />
-            </DockPanel>
+            <WrapPanel Grid.Row="3" Margin="5,5,5,5" Orientation="Horizontal">
+              <Button Content="◀ Ouvir seleção" Click="OperationalPreviewButton_Click" />
+              <Button Content="↑" Click="OperationalMoveUpButton_Click" />
+              <Button Content="↓" Click="OperationalMoveDownButton_Click" />
+              <Button Content="Ativar / Desativar" Click="OperationalToggleEnabledButton_Click" />
+              <Button Content="▣ BLOCO ON/OFF" Click="OperationalToggleBlockButton_Click"
+                      ToolTip="Ativa/desativa todos os itens do mesmo bloco que já está na fila, preservando a posição." />
+              <Button Content="✎ Editar" Click="OperationalOpenBlockButton_Click" />
+            </WrapPanel>
           </Grid>
         </Border>
         <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch"
@@ -735,6 +738,9 @@
                         <Button Content="▶ Ir para o AR" Click="OperationalGoToAirButton_Click" />
                         <Button Content="▶ Pré-escutar" Click="OperationalPreviewButton_Click" />
                         <Button Content="■ Parar prévia" Click="StopPreviewButton_Click" />
+                        <Button Content="＋ Ⅱ PAUSA" Click="InsertPauseMarkerButton_Click"
+                                PreviewMouseLeftButtonDown="PauseMarkerButton_PreviewMouseLeftButtonDown"
+                                PreviewMouseMove="PauseMarkerButton_PreviewMouseMove" />
                         <Button Content="✎ Editar bloco futuro" Click="OperationalOpenBlockButton_Click"
                                 ToolTip="Permite salvar mudanças operacionais em GRADE/MAPA, sem alterar o TXT original." />
                         <Expander Header="Ajustar item selecionado" IsExpanded="False" VerticalAlignment="Center"
@@ -743,6 +749,7 @@
                             <Button Content="↑ Subir" Click="OperationalMoveUpButton_Click" />
                             <Button Content="↓ Descer" Click="OperationalMoveDownButton_Click" />
                             <Button Content="Ativar / Desativar" Click="OperationalToggleEnabledButton_Click" />
+                            <Button Content="▣ Bloco ON/OFF" Click="OperationalToggleBlockButton_Click" />
                             <Button Content="Excluir selecionado" Click="OperationalRemoveButton_Click" />
                           </WrapPanel>
                         </Expander>
@@ -917,6 +924,14 @@
                                   </DataTrigger>
                                   <DataTrigger Binding="{Binding State}" Value="DESATIVADO">
                                     <Setter TargetName="Card" Property="Opacity" Value="0.5" />
+                                  </DataTrigger>
+                                  <DataTrigger Binding="{Binding QueuedItem.IsPauseCommand}" Value="True">
+                                    <Setter TargetName="Card" Property="Background" Value="#694A22" />
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="#F7D77E" />
+                                    <Setter TargetName="SourceStripe" Property="Background" Value="#FFD272" />
+                                    <Setter TargetName="SourceIcon" Property="Foreground" Value="#FFE3A2" />
+                                    <Setter TargetName="SourceBadge" Property="Background" Value="#89601F" />
+                                    <Setter TargetName="BlockBand" Property="Background" Value="#80602C" />
                                   </DataTrigger>
                                   <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
                                     <Setter TargetName="Card" Property="BorderBrush" Value="#FFE47B" />

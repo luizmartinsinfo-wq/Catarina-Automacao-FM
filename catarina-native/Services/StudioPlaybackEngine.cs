@@ -294,6 +294,7 @@ public sealed class StudioPlaybackEngine : IDisposable
     private TransitionStyle _transitionStyle = TransitionStyle.Crossfade;
     private bool _playing;
     private bool _paused;
+    private bool _waitingPauseCommand;
     private bool _disposed;
     private bool _pendingAdvance;
     private bool _deferTransition;
@@ -338,6 +339,7 @@ public sealed class StudioPlaybackEngine : IDisposable
 
     public bool IsPlaying { get { lock (_sync) return _playing; } }
     public bool IsPaused { get { lock (_sync) return _paused; } }
+    public bool IsWaitingOnPauseCommand { get { lock (_sync) return _waitingPauseCommand; } }
     public (float Left, float Right) GetAirPeaks()
     {
         lock (_sync)
@@ -389,7 +391,8 @@ public sealed class StudioPlaybackEngine : IDisposable
         {
             if (_playing) throw new InvalidOperationException("Pare a grade antes de restaurá-la.");
             _queue.Clear();
-            _queue.AddRange(items.Where(i => !string.IsNullOrWhiteSpace(i.Path) ||
+            _queue.AddRange(items.Where(i => i.IsPauseCommand ||
+                !string.IsNullOrWhiteSpace(i.Path) ||
                 !string.IsNullOrWhiteSpace(i.ClockFolder)).Select(Copy));
             paths = _skipSilence ? _queue.Select(x => x.Path).Where(File.Exists).Distinct().ToArray() : [];
         }
@@ -446,7 +449,7 @@ public sealed class StudioPlaybackEngine : IDisposable
             // cut or repeatedly retry the broken WASAPI stream.
             if (_requiresManualAudioRecovery) return false;
             if ((_current is not null && string.IsNullOrWhiteSpace(_current.BlockKey)) ||
-                _queue.Any(x => string.IsNullOrWhiteSpace(x.BlockKey))) return false;
+                _queue.Any(x => !x.IsPauseCommand && string.IsNullOrWhiteSpace(x.BlockKey))) return false;
             // Do not replay tracks from a superseded automatic block after
             // its hard-clock cut. Preserve later scheduled blocks in order.
             var remaining = HardClockQueuePolicy.KeepAfterCut(_queue, blockKey);
@@ -462,6 +465,7 @@ public sealed class StudioPlaybackEngine : IDisposable
             _activeHardBlockStarted = false;
             _playing = true;
             _paused = false;
+            _waitingPauseCommand = false;
             _current = null;
             ResetAirDecks();
         }
@@ -530,6 +534,18 @@ public sealed class StudioPlaybackEngine : IDisposable
         QueueChanged?.Invoke();
     }
 
+    public int SetQueuedBlockEnabled(string blockKey, bool enabled)
+    {
+        int count;
+        lock (_sync)
+        {
+            ThrowIfDisposed();
+            count = QueuedBlockControls.SetEnabled(_queue, blockKey, enabled);
+        }
+        if (count > 0) QueueChanged?.Invoke();
+        return count;
+    }
+
     public void SetOutput(StudioRoute route, string? deviceId)
     {
         lock (_sync)
@@ -583,12 +599,14 @@ public sealed class StudioPlaybackEngine : IDisposable
         lock (_sync)
         {
             ThrowIfDisposed();
-            if (!userInitiated && _requiresManualAudioRecovery) return;
+            if (!userInitiated && (_requiresManualAudioRecovery ||
+                !PauseMarkerPolicy.CanAutoResume(_paused))) return;
             if (userInitiated) _requiresManualAudioRecovery = false;
             if (_playing && !_paused) return;
             if (_playing && _paused)
             {
                 _paused = false;
+                _waitingPauseCommand = false;
                 advanceAfterPause = _pendingAdvance;
                 _pendingAdvance = false;
                 if (!advanceAfterPause)
@@ -603,6 +621,7 @@ public sealed class StudioPlaybackEngine : IDisposable
             {
                 _playing = true;
                 _paused = false;
+                _waitingPauseCommand = false;
             }
         }
         PlayNext();
@@ -614,6 +633,7 @@ public sealed class StudioPlaybackEngine : IDisposable
         {
             if (!_playing || _paused) return;
             _paused = true;
+            _waitingPauseCommand = false;
             _airA.Pause();
             _airB.Pause();
         }
@@ -626,6 +646,7 @@ public sealed class StudioPlaybackEngine : IDisposable
             _requiresManualAudioRecovery = false;
             _playing = true;
             _paused = false;
+            _waitingPauseCommand = false;
             ResetAirDecks();
         }
         PlayNext();
@@ -640,6 +661,7 @@ public sealed class StudioPlaybackEngine : IDisposable
             _activeHardBlockStarted = false;
             _playing = false;
             _paused = false;
+            _waitingPauseCommand = false;
             _current = null;
             ResetAirDecks();
         }
@@ -680,6 +702,7 @@ public sealed class StudioPlaybackEngine : IDisposable
                     _current = null;
                     _playing = false;
                     _paused = false;
+                    _waitingPauseCommand = false;
                     _pendingAdvance = false;
                 }
             }
@@ -745,8 +768,9 @@ public sealed class StudioPlaybackEngine : IDisposable
                     _transitioning = false;
                 }
             }
-            else if (!_deferTransition && _current is { Loop: false } &&
-                     _queue.Any(x => x.Enabled) && _currentDeck.IsActive &&
+            else if (!_deferTransition &&
+                     PauseMarkerPolicy.MayPreload(_current, PauseMarkerPolicy.FirstEnabled(_queue)) &&
+                     _currentDeck.IsActive &&
                      _currentDeck.RemainingSeconds <= VinhetaTransitionPolicy.TriggerSeconds(
                          VinhetaTransitionPolicy.Style(_current, _queue.First(x => x.Enabled)), _crossfadeSeconds) &&
                      VinhetaTransitionPolicy.TriggerSeconds(
@@ -820,7 +844,7 @@ public sealed class StudioPlaybackEngine : IDisposable
                 }
             }
             else if (!_deferTransition && _skipSilence && _crossfadeSeconds == 0 &&
-                     _current is { Loop: false } && _queue.Count > 0 &&
+                     PauseMarkerPolicy.MayPreload(_current, PauseMarkerPolicy.FirstEnabled(_queue)) &&
                      _currentDeck.IsActive && _currentDeck.RemainingSeconds <= 0.12)
             {
                 _currentDeck.Stop();
@@ -877,6 +901,7 @@ public sealed class StudioPlaybackEngine : IDisposable
         QueueEntry? started = null;
         bool queueChanged = false;
         bool ended = false;
+        bool pausedAtMarker = false;
         List<string> warnings = [];
         // Hold the transport lock through selection *and* deck start. Without
         // this, a hard-clock cut can replace the queue after an item has been
@@ -903,6 +928,7 @@ public sealed class StudioPlaybackEngine : IDisposable
                 {
                     _playing = false;
                     _current = null;
+                    _waitingPauseCommand = false;
                     ended = true;
                     break;
                 }
@@ -931,6 +957,19 @@ public sealed class StudioPlaybackEngine : IDisposable
                 _queue.RemoveAt(0);
                 queueChanged = true;
                 if (!next.Enabled) continue;
+                if (next.IsPauseCommand)
+                {
+                    // A pause is a queue boundary, never an audio decode or
+                    // early crossfade. The only way past it is operator PLAY.
+                    ResetAirDecks();
+                    _current = null;
+                    _playing = true;
+                    _paused = true;
+                    _waitingPauseCommand = true;
+                    _pendingAdvance = true;
+                    pausedAtMarker = true;
+                    break;
+                }
                 _current = next;
                 try
                 {
@@ -940,6 +979,7 @@ public sealed class StudioPlaybackEngine : IDisposable
                             ?? throw new FileNotFoundException("Hora certa HHmm não encontrada no banco de MP3.");
                     _currentDeck.Play(next.Path, _skipSilence);
                     _deferTransition = false;
+                    _waitingPauseCommand = false;
                     UpdateHardBlockContext(next);
                     started = Copy(next);
                     break;
@@ -985,6 +1025,7 @@ public sealed class StudioPlaybackEngine : IDisposable
         if (queueChanged) QueueChanged?.Invoke();
         foreach (var warning in warnings) Warning?.Invoke(warning);
         if (started is not null) NowPlayingChanged?.Invoke(started);
+        else if (pausedAtMarker) NowPlayingChanged?.Invoke(null);
         else if (ended) NowPlayingChanged?.Invoke(null);
         return started is not null;
     }
@@ -1002,7 +1043,8 @@ public sealed class StudioPlaybackEngine : IDisposable
         Id = item.Id, Code = item.Code, Title = item.Title,
         Kind = item.Kind, Path = item.Path, Loop = item.Loop, Enabled = item.Enabled,
         BlockKey = item.BlockKey, BlockLabel = item.BlockLabel,
-        ClockFolder = item.ClockFolder, IsHardSchedule = item.IsHardSchedule
+        ClockFolder = item.ClockFolder, IsHardSchedule = item.IsHardSchedule,
+        IsPauseCommand = item.IsPauseCommand
     };
 
     private void ThrowIfDisposed()

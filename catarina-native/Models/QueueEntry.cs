@@ -58,6 +58,10 @@ public sealed class QueueEntry : INotifyPropertyChanged
     public string BlockLabel { get => _blockLabel; set => Set(ref _blockLabel, value); }
     public string ClockFolder { get; set; } = "";
 
+    // An explicit operator command in the same queue as audio, not an MP3.
+    // Persisting it prevents a station restart from silently skipping PAUSA.
+    public bool IsPauseCommand { get; set; }
+
     // Persisted with the queue. Normal GRADE/MAPA items remain false; only
     // spots inserted by the exact-time scheduler carry this safety marker.
     public bool IsHardSchedule { get; set; }
@@ -66,6 +70,12 @@ public sealed class QueueEntry : INotifyPropertyChanged
     {
         Title = System.IO.Path.GetFileNameWithoutExtension(path),
         Path = System.IO.Path.GetFullPath(path)
+    };
+
+    public static QueueEntry PauseMarker() => new()
+    {
+        Code = "@PAUSA", Title = "PAUSA · AGUARDANDO PLAY",
+        Kind = "pause", IsPauseCommand = true
     };
 }
 

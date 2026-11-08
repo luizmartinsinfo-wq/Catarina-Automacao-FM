@@ -3,8 +3,8 @@ using Catarina.Native.Models;
 
 namespace Catarina.Native.Services;
 
-// Keep existing WPF row objects as the queue changes. Clearing and rebuilding
-// the entire DataGrid on every audio transition loses scroll/selection state.
+// Reuse WPF row objects so scroll, selected audio and drop target do not jump
+// when the engine publishes a new snapshot every few seconds.
 public static class QueueViewSynchronizer
 {
     public static void Apply(ObservableCollection<QueueEntry> visible,
@@ -42,5 +42,7 @@ public static class QueueViewSynchronizer
         target.BlockKey = source.BlockKey;
         target.BlockLabel = source.BlockLabel;
         target.ClockFolder = source.ClockFolder;
+        target.IsHardSchedule = source.IsHardSchedule;
+        target.IsPauseCommand = source.IsPauseCommand;
     }
 }

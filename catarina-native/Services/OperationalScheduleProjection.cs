@@ -13,7 +13,8 @@ public sealed record OperationalScheduleRow(string Key, string Order, string Tim
     public bool StartsNewBlock { get; init; }
     public string BlockHeader { get; init; } = "";
     public bool IsNextAudio { get; init; }
-    public string BlockType => Source == "MAPA" ? "COMERCIAL" :
+    public string BlockType => QueuedItem?.IsPauseCommand == true ? "PAUSA" :
+        Source == "MAPA" ? "COMERCIAL" :
         Source == "GRADE" ? "MUSICAL" : "AVULSO";
     public string SelectionCaption => QueuedItem is null
         ? PlannedItem?.Block.OperatorConflict == true ? "⚠ CONFLITO COM TXT · EDIÇÃO BLOQUEADA"
@@ -26,13 +27,15 @@ public sealed record OperationalScheduleRow(string Key, string Order, string Tim
         State is ("NA FILA" or "DESATIVADO");
     public bool CanEditFuture => QueuedItem is null && PlannedItem is { } plan &&
         !plan.Block.OperatorConflict && plan.ScheduledAt > DateTime.Now.AddSeconds(30);
-    public bool CanPreview => !string.IsNullOrWhiteSpace(
+    public bool CanPreview => QueuedItem?.IsPauseCommand != true && !string.IsNullOrWhiteSpace(
         QueuedItem?.Path ?? PlannedItem?.AudioPath);
     public string DisplayTime => State == "NO AR" ? "AGORA" :
         Time.Contains(' ') ? Time[(Time.LastIndexOf(' ') + 1)..] : Time;
     public string DisplayTimeDetail => Time.Contains(' ') ?
         Time[..Time.LastIndexOf(' ')] : Order;
-    public string DisplayState => IsNextAudio ? "⏭ PRÓXIMO NA FILA" : State switch
+    public string DisplayState => QueuedItem?.IsPauseCommand == true
+        ? IsNextAudio ? "Ⅱ PRÓXIMA · AGUARDA PLAY" : "Ⅱ PAUSA PROGRAMADA"
+        : IsNextAudio ? "⏭ PRÓXIMO NA FILA" : State switch
     {
         "NO AR" => "● TOCANDO AGORA",
         "NA FILA" => "▶ NA FILA",
@@ -43,7 +46,8 @@ public sealed record OperationalScheduleRow(string Key, string Order, string Tim
         "CONFLITO TXT" => "⚠ CONFLITO COM TXT ORIGINAL",
         _ => State
     };
-    public string DisplayKind => Source == "MAPA" ? "▣" :
+    public string DisplayKind => QueuedItem?.IsPauseCommand == true ? "Ⅱ" :
+        Source == "MAPA" ? "▣" :
         (QueuedItem?.Kind.Contains("vinheta", StringComparison.OrdinalIgnoreCase) == true ||
          Code.StartsWith("VHT", StringComparison.OrdinalIgnoreCase)) ? "▤" : "♫";
     public string Subtitle => $"{Source}  ·  {Code}  ·  {Block}";
@@ -132,10 +136,10 @@ public static class OperationalScheduleProjection
     {
         var time = string.IsNullOrWhiteSpace(fallbackTime) || fallbackTime == "—"
             ? plan?.ScheduledAt.ToString("dd/MM HH:mm") ?? "—" : fallbackTime;
-        var source = plan?.Origin ?? (item.BlockKey?.StartsWith("MAPA|",
+        var source = item.IsPauseCommand ? "PAUSA" : (plan?.Origin ?? (item.BlockKey?.StartsWith("MAPA|",
             StringComparison.OrdinalIgnoreCase) == true ? "MAPA" :
             item.BlockKey?.StartsWith("GRADE|", StringComparison.OrdinalIgnoreCase) == true
-                ? "GRADE" : "MANUAL");
+                ? "GRADE" : "MANUAL"));
         var block = plan is not null
             ? plan.Block.HardStart ? "RÍGIDO" : "NORMAL"
             : string.IsNullOrWhiteSpace(item.BlockLabel) ? "AVULSO" : item.BlockLabel;

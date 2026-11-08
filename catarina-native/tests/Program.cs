@@ -40,6 +40,48 @@ var stale = new QueueEntry { Title = "Bloco anterior", BlockKey = "GRADE|2026-11
 var same = new QueueEntry { Title = "Outro no mesmo horario", BlockKey = cutKey };
 var future = new QueueEntry { Title = "Bloco seguinte", BlockKey = "GRADE|2026-11-08T00:15|domingo.txt" };
 var manual = new QueueEntry { Title = "Entrada manual" };
+var pauseMarker = QueueEntry.PauseMarker();
+Check(pauseMarker.IsPauseCommand && pauseMarker.Code == "@PAUSA" &&
+    string.IsNullOrWhiteSpace(pauseMarker.Path) && pauseMarker.Enabled,
+    "PAUSA e comando persistente da grade, nao arquivo de audio");
+var musicBeforePause = new QueueEntry { Code = "M001", Title = "Musica anterior" };
+var musicAfterPause = new QueueEntry { Code = "M002", Title = "Musica seguinte" };
+Check(!PauseMarkerPolicy.MayPreload(musicBeforePause, pauseMarker) &&
+    PauseMarkerPolicy.MayPreload(musicBeforePause, musicAfterPause) &&
+    !PauseMarkerPolicy.CanAutoResume(true) && PauseMarkerPolicy.CanAutoResume(false),
+    "PAUSA bloqueia crossfade antecipado e retomada automatica");
+var markerForecast = QueueTimeForecast.Estimate(
+    [musicBeforePause, pauseMarker, musicAfterPause],
+    new DateTime(2026, 11, 8, 10, 0, 0), null,
+    _ => TimeSpan.FromSeconds(90));
+Check(markerForecast[1].EstimatedAt == "10:01:30" &&
+    markerForecast[1].Duration == "PAUSA" &&
+    markerForecast[2].EstimatedAt == "APÓS PLAY",
+    "previsao informa pausa e nao inventa horario para faixas apos PLAY");
+Check(StartupQueueRecovery.Filter([pauseMarker],
+        new DateTime(2026, 11, 8, 11, 0, 0)).Items.Count == 1,
+    "PAUSA persiste apos reinicializacao do computador");
+var pauseProjection = OperationalScheduleProjection.Create(null,
+    [pauseMarker, musicAfterPause], []);
+Check(pauseProjection[0].DisplayState.Contains("AGUARDA PLAY") &&
+    pauseProjection[0].BlockType == "PAUSA" &&
+    !pauseProjection[0].CanPreview && pauseProjection[0].CanEditQueue,
+    "cartao de PAUSA aparece na grade com indicador claro e sem falsa previa");
+var blockQueued = new List<QueueEntry>
+{
+    new() { Code = "C001", BlockKey = cutKey },
+    new() { Code = "C002", BlockKey = cutKey },
+    new() { Code = "M100", BlockKey = future.BlockKey }
+};
+var savedPositions = blockQueued.Select(item => item.Code).ToArray();
+Check(QueuedBlockControls.SetEnabled(blockQueued, cutKey, false) == 2 &&
+    !blockQueued[0].Enabled && !blockQueued[1].Enabled && blockQueued[2].Enabled &&
+    QueuedBlockControls.ShouldEnable(blockQueued, cutKey) &&
+    savedPositions.SequenceEqual(blockQueued.Select(item => item.Code)),
+    "desativar bloco comercial nao move itens nem afeta musica seguinte");
+Check(QueuedBlockControls.SetEnabled(blockQueued, cutKey, true) == 2 &&
+    blockQueued.All(item => item.Enabled),
+    "reativar bloco comercial restaura as posicoes originais");
 var kept = HardClockQueuePolicy.KeepAfterCut([stale, same, future, manual], cutKey);
 Check(kept.Count == 1 && ReferenceEquals(kept[0], future),
     "corte rigido elimina blocos vencidos e preserva futuros");

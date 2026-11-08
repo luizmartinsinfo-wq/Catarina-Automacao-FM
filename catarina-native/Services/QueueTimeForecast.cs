@@ -4,7 +4,7 @@ namespace Catarina.Native.Services;
 
 public sealed record ForecastItem(string Id, string EstimatedAt, string Duration);
 
-// A forecast is advisory: it does not drive the audio clock or change the queue.
+// Advisory display only: never drives the audio scheduler or changes its queue.
 public static class QueueTimeForecast
 {
     public static IReadOnlyList<ForecastItem> Estimate(IEnumerable<QueueEntry> items,
@@ -13,6 +13,7 @@ public static class QueueTimeForecast
     {
         var start = now + (playingRemaining ?? TimeSpan.Zero);
         var reliable = !activeLoop;
+        var waitingForPlay = false;
         var result = new List<ForecastItem>();
         foreach (var item in items)
         {
@@ -21,9 +22,17 @@ public static class QueueTimeForecast
                 result.Add(new ForecastItem(item.Id, "IGNORADO", "—"));
                 continue;
             }
+            if (item.IsPauseCommand)
+            {
+                result.Add(new ForecastItem(item.Id,
+                    reliable ? start.ToString("HH:mm:ss") : "A CONFIRMAR", "PAUSA"));
+                waitingForPlay = true;
+                reliable = false;
+                continue;
+            }
             var length = readDuration(item);
             result.Add(new ForecastItem(item.Id,
-                reliable ? start.ToString("HH:mm:ss") : "A CONFIRMAR",
+                waitingForPlay ? "APÓS PLAY" : reliable ? start.ToString("HH:mm:ss") : "A CONFIRMAR",
                 length is null ? "—" : $"{(int)length.Value.TotalMinutes:00}:{length.Value.Seconds:00}"));
             if (length is null || item.Loop) reliable = false;
             else if (reliable) start += length.Value;

@@ -45,10 +45,14 @@ public partial class MainWindow : Window
     private Point _queueDragStart;
     private string? _queueDragEntryId;
     private Point _operationalDragStart;
+    private Point _pauseMarkerDragStart;
+    private bool _pauseMarkerDragArmed;
+    private bool _pauseMarkerDragged;
     private string? _operationalDragEntryId;
     private FuturePlanMoveDrag? _operationalDragFuture;
     private DataGridRow? _operationalDropHighlightRow;
     private sealed record QueueMoveDrag(string Id);
+    private sealed record PauseMarkerDrag;
     private sealed record FuturePlanMoveDrag(string BlockKey, int Position, string Codes);
     private bool _loading = true;
     private string _libraryFolder = "";
@@ -338,7 +342,9 @@ public partial class MainWindow : Window
 
     private void UpdateTransport()
     {
-        PlaybackStateText.Text = _engine.IsPaused ? "PAUSADO" :
+        PlaybackStateText.Text = _engine.IsWaitingOnPauseCommand
+            ? "Ⅱ PAUSA PROGRAMADA · PRESSIONE PLAY PARA CONTINUAR"
+            : _engine.IsPaused ? "PAUSADO" :
             _engine.IsPlaying ? "Reprodução automática em andamento" :
             $"Aguardando reprodução · {_queue.Count} itens na fila";
         PlayButton.Content = _engine.IsPaused ? "▶ RETOMAR" : "▶ PLAY";
@@ -383,8 +389,15 @@ public partial class MainWindow : Window
         LegacyClockText.Text = now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
         LegacyDateText.Text = now.ToString("dddd, dd 'de' MMM", new CultureInfo("pt-BR"));
         var onAir = _engine.CurrentEntrySnapshot();
-        var next = _engine.QueueSnapshot().FirstOrDefault();
+        var waiting = _engine.QueueSnapshot();
+        var next = waiting.FirstOrDefault(item => item.Enabled);
         LegacyNextAudioText.Text = next?.Title ?? "Sem próximo áudio";
+        var pause = waiting.FirstOrDefault(item => item.IsPauseCommand && item.Enabled);
+        LegacyNextPauseText.Text = _engine.IsWaitingOnPauseCommand ? "AGUARDANDO PLAY" :
+            pause is null ? "SEM PAUSA" :
+            pause.EstimatedAtLabel is { Length: > 0 } time &&
+            time != "—" && time != "A CONFIRMAR" && time != "APÓS PLAY"
+                ? "ÀS " + time : "PROGRAMADA";
         var remaining = _engine.CurrentRemaining;
         LegacyRemainingText.Text = remaining is null ? "--:--" :
             "-" + remaining.Value.ToString(@"mm\:ss", CultureInfo.InvariantCulture);
@@ -954,6 +967,7 @@ public partial class MainWindow : Window
             var valid = target is null || target.CanEditQueue;
             e.Effects = !valid ? DragDropEffects.None :
                 e.Data.GetDataPresent(typeof(QueueMoveDrag)) ? DragDropEffects.Move :
+                e.Data.GetDataPresent(typeof(PauseMarkerDrag)) ? DragDropEffects.Copy :
                 AudioPathFromDrop(e.Data) is { } audioPath && File.Exists(audioPath)
                     ? DragDropEffects.Copy : DragDropEffects.None;
         }
@@ -1001,6 +1015,8 @@ public partial class MainWindow : Window
             _engine.MoveToAfter(moving.Id, target?.QueuedItem?.Id);
             SetStatus("Áudio movido na mesma fila contínua do AR.");
         }
+        else if (e.Data.GetDataPresent(typeof(PauseMarkerDrag)))
+            InsertPauseAfter(target?.QueuedItem?.Id);
         else if (e.Data.GetData(typeof(QueueEntry)) is QueueEntry audio)
             AddLibraryAudio(audio, target?.QueuedItem?.Id);
         else if (AudioPathFromDrop(e.Data) is { } localAudio && File.Exists(localAudio))
@@ -1061,6 +1077,64 @@ public partial class MainWindow : Window
     private void OperationalToggleEnabledButton_Click(object sender, RoutedEventArgs e)
     {
         if (SelectedEditableOperationalQueueItem() is { } item) _engine.ToggleEnabled(item.Id);
+    }
+
+    private void OperationalToggleBlockButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedEditableOperationalQueueItem() is not { } item) return;
+        var key = item.BlockKey;
+        if (string.IsNullOrWhiteSpace(key) ||
+            !(key.StartsWith("GRADE|", StringComparison.OrdinalIgnoreCase) ||
+              key.StartsWith("MAPA|", StringComparison.OrdinalIgnoreCase)))
+        {
+            SetStatus("Selecione um item de bloco GRADE ou MAPA já carregado na fila.", true);
+            return;
+        }
+        var nextEnabled = QueuedBlockControls.ShouldEnable(_engine.QueueSnapshot(), key);
+        if (!nextEnabled && MessageBox.Show(this,
+                "Desativar todos os áudios restantes deste bloco, mantendo suas posições? " +
+                "O bloco será ignorado quando chegar sua vez, inclusive se for comercial.",
+                "Confirmar desativação do bloco", MessageBoxButton.YesNo,
+                MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        var affected = _engine.SetQueuedBlockEnabled(key, nextEnabled);
+        SetStatus(affected > 0
+            ? $"Bloco {(nextEnabled ? "REATIVADO" : "DESATIVADO")} · {affected} itens, sem mover a programação."
+            : "O bloco não está mais na fila; nenhuma alteração realizada.");
+    }
+
+    private void PauseMarkerButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _pauseMarkerDragStart = e.GetPosition(this);
+        _pauseMarkerDragArmed = true;
+        _pauseMarkerDragged = false;
+    }
+
+    private void PauseMarkerButton_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_pauseMarkerDragArmed || e.LeftButton != MouseButtonState.Pressed ||
+            sender is not UIElement element) return;
+        var current = e.GetPosition(this);
+        if (Math.Abs(current.X - _pauseMarkerDragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(current.Y - _pauseMarkerDragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+        _pauseMarkerDragArmed = false;
+        _pauseMarkerDragged = true;
+        DragDrop.DoDragDrop(element, new DataObject(typeof(PauseMarkerDrag),
+            new PauseMarkerDrag()), DragDropEffects.Copy);
+    }
+
+    private void InsertPauseMarkerButton_Click(object sender, RoutedEventArgs e)
+    {
+        _pauseMarkerDragArmed = false;
+        if (_pauseMarkerDragged) { _pauseMarkerDragged = false; return; }
+        if (!TryGetStudioInsertionPoint(out var afterId)) return;
+        InsertPauseAfter(afterId);
+    }
+
+    private void InsertPauseAfter(string? afterId)
+    {
+        _engine.Insert(QueueEntry.PauseMarker(), afterId);
+        SetStatus("Ⅱ PAUSA incluída após o item escolhido. A grade aguardará PLAY ao chegar nela.");
+        StudioEventLog.Write("PAUSA_INSERIDA", afterId ?? "FIM_DA_FILA");
     }
 
     private void OperationalRemoveButton_Click(object sender, RoutedEventArgs e)
@@ -2480,6 +2554,7 @@ public partial class MainWindow : Window
     private void QueueGrid_DragOver(object sender, DragEventArgs e)
     {
         e.Effects = e.Data.GetDataPresent(typeof(QueueMoveDrag)) ? DragDropEffects.Move :
+            e.Data.GetDataPresent(typeof(PauseMarkerDrag)) ? DragDropEffects.Copy :
             e.Data.GetDataPresent(typeof(QueueEntry)) ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
@@ -2491,6 +2566,12 @@ public partial class MainWindow : Window
         {
             _engine.MoveToAfter(moving.Id, (row?.Item as QueueEntry)?.Id);
             SetStatus("Posição do áudio alterada na grade. O arquivo em execução não foi interrompido.");
+            e.Handled = true;
+            return;
+        }
+        if (e.Data.GetDataPresent(typeof(PauseMarkerDrag)))
+        {
+            InsertPauseAfter((row?.Item as QueueEntry)?.Id);
             e.Handled = true;
             return;
         }
