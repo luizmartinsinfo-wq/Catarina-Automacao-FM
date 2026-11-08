@@ -145,10 +145,48 @@ public partial class MainWindow
             FileName = File.Exists(pad.Path) ? pad.Path : ""
         };
         if (dialog.ShowDialog(this) != true) return;
+        AssignQuickPadAudio(pad, dialog.FileName);
+    }
+
+    private static string? AudioPathFromDrop(IDataObject data)
+    {
+        if (data.GetData(typeof(QueueEntry)) is QueueEntry entry) return entry.Path;
+        if (data.GetDataPresent(DataFormats.FileDrop) &&
+            data.GetData(DataFormats.FileDrop) is string[] files)
+            return files.FirstOrDefault(path => path.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase) ||
+                                                path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase));
+        return null;
+    }
+
+    private void QuickPadButton_DragOver(object sender, DragEventArgs e)
+    {
+        var path = AudioPathFromDrop(e.Data);
+        e.Effects = PadFromSender(sender) is not null && path is not null && File.Exists(path)
+            ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void QuickPadButton_Drop(object sender, DragEventArgs e)
+    {
+        var path = AudioPathFromDrop(e.Data);
+        if (PadFromSender(sender) is { } pad && path is not null && File.Exists(path))
+            AssignQuickPadAudio(pad, path);
+        e.Handled = true;
+    }
+
+    private void AssignQuickPadAudio(QuickPadSlot pad, string path)
+    {
+        var extension = System.IO.Path.GetExtension(path);
+        if (!File.Exists(path) || (!extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase) &&
+                                   !extension.Equals(".wav", StringComparison.OrdinalIgnoreCase)))
+        {
+            SetStatus("Selecione um arquivo MP3 ou WAV existente.", true);
+            return;
+        }
         _quickPadPlayer.Stop(pad.Id);
-        pad.Path = dialog.FileName;
+        pad.Path = path;
         if (pad.Name.StartsWith("DISPARO", StringComparison.OrdinalIgnoreCase))
-            pad.Name = System.IO.Path.GetFileNameWithoutExtension(dialog.FileName);
+            pad.Name = System.IO.Path.GetFileNameWithoutExtension(path);
         _ = RefreshPadWaveformAsync(pad);
         SaveNativeSurface();
         SetStatus("Áudio do botão salvo: " + pad.Name);
@@ -299,7 +337,22 @@ public partial class MainWindow
         QuickPadColumnsCombo.SelectedIndex = QuickPadColumns - 1;
         ButtonsDeviceCombo.SelectedValue = PickExistingDevice(settings.ButtonsDeviceId);
         _quickPadPlayer.OutputDeviceId = ButtonsDeviceCombo.SelectedValue as string;
+        if (settings.GradePanelShare >= 10 && settings.AcervoPanelShare >= 10 &&
+            settings.MixerPanelShare >= 10)
+        {
+            LegacyGradeColumn.Width = new GridLength(settings.GradePanelShare, GridUnitType.Star);
+            LegacyAcervoColumn.Width = new GridLength(settings.AcervoPanelShare, GridUnitType.Star);
+            LegacyMixerColumn.Width = new GridLength(settings.MixerPanelShare, GridUnitType.Star);
+        }
         ApplyNativeMixerVolumes();
+    }
+
+    private void LegacyColumns_DragCompleted(object sender,
+        System.Windows.Controls.Primitives.DragCompletedEventArgs e)
+    {
+        if (_loading) return;
+        SaveNativeSurface();
+        SetStatus("Largura dos painéis salva para a próxima abertura.");
     }
 
     private void ButtonsDeviceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -401,6 +454,9 @@ public partial class MainWindow
         try
         {
             QuickPadStore.Save(_quickPads);
+            var totalPanelWidth = LegacyGradeColumn.ActualWidth +
+                LegacyAcervoColumn.ActualWidth + LegacyMixerColumn.ActualWidth;
+            var panelScale = totalPanelWidth > 300 ? 100d / totalPanelWidth : 0;
             NativeMixerSettingsStore.Save(new NativeMixerSettings
             {
                 GradeVolume = LegacyGradeSlider.Value,
@@ -411,7 +467,10 @@ public partial class MainWindow
                 MuteCue = LegacyMuteCue.IsChecked == true,
                 MuteAux = LegacyMuteAux.IsChecked == true,
                 ButtonColumns = QuickPadColumns,
-                ButtonsDeviceId = ButtonsDeviceCombo.SelectedValue as string ?? ""
+                ButtonsDeviceId = ButtonsDeviceCombo.SelectedValue as string ?? "",
+                GradePanelShare = panelScale > 0 ? LegacyGradeColumn.ActualWidth * panelScale : 42,
+                AcervoPanelShare = panelScale > 0 ? LegacyAcervoColumn.ActualWidth * panelScale : 40,
+                MixerPanelShare = panelScale > 0 ? LegacyMixerColumn.ActualWidth * panelScale : 18
             });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
