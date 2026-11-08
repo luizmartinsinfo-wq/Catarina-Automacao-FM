@@ -71,6 +71,12 @@ Check(!AudioOutputFailurePolicy.RestoreFront(retainedAfterFailure,
     retainedAfterFailure.Count == 2 &&
     !AudioOutputFailurePolicy.PreserveQueue(new InvalidDataException("MP3 corrompido")),
     "arquivo ausente ou corrompido continua sendo ignorado sem reter fila indevidamente");
+Check(AudioCompletionPolicy.CanAdvance(true, false, true, 4, 4) &&
+    !AudioCompletionPolicy.CanAdvance(true, false, true, 3, 4) &&
+    !AudioCompletionPolicy.CanAdvance(true, false, false, 4, 4) &&
+    !AudioCompletionPolicy.CanAdvance(false, false, true, 4, 4) &&
+    !AudioCompletionPolicy.CanAdvance(true, true, true, 4, 4),
+    "callback atrasado de faixa anterior nao avanca audio novo no mesmo deck WASAPI");
 Check(TransitionFadePolicy.Duration(2, 4) == 2, "crossfade normal de dois segundos");
 Check(TransitionFadePolicy.Duration(2, 1) == 0.5, "vinheta curta utiliza fade reduzido");
 Check(TransitionFadePolicy.Duration(2, 0.1) == 0.05, "vinheta muito curta audivel");

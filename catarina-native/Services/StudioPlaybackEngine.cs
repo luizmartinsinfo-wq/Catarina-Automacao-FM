@@ -21,9 +21,18 @@ internal sealed class AudioDeck : IDisposable
     private float _volume = 1f;
     private float _envelope = 1f;
     private double _tailSilenceSeconds;
+    private long _playGeneration;
     private bool _disposed;
 
-    public event Action<Exception?>? Finished;
+    // The completion callback is dispatched on another thread. Include the
+    // playback generation so a delayed completion from the previous track
+    // cannot advance a newly started track on the same WASAPI deck.
+    public event Action<Exception?, long>? Finished;
+
+    public long PlayGeneration
+    {
+        get { lock (_sync) return _playGeneration; }
+    }
 
     public string? OutputDeviceId
     {
@@ -94,6 +103,7 @@ internal sealed class AudioDeck : IDisposable
         lock (_sync)
         {
             ThrowIfDisposed();
+            _playGeneration++;
             ReleaseCurrent();
             try
             {
@@ -146,7 +156,11 @@ internal sealed class AudioDeck : IDisposable
 
     public void Stop()
     {
-        lock (_sync) ReleaseCurrent();
+        lock (_sync)
+        {
+            _playGeneration++;
+            ReleaseCurrent();
+        }
     }
 
     private void OnPlaybackStopped(object? sender, StoppedEventArgs args)
@@ -155,12 +169,17 @@ internal sealed class AudioDeck : IDisposable
         _ = Task.Run(() =>
         {
             bool notify;
+            long completedGeneration = 0;
             lock (_sync)
             {
                 notify = ReferenceEquals(_player, sender) && !_disposed;
-                if (notify) ReleaseCurrent();
+                if (notify)
+                {
+                    completedGeneration = _playGeneration;
+                    ReleaseCurrent();
+                }
             }
-            if (notify) Finished?.Invoke(args.Exception);
+            if (notify) Finished?.Invoke(args.Exception, completedGeneration);
         });
     }
 
@@ -193,6 +212,7 @@ internal sealed class AudioDeck : IDisposable
         {
             if (_disposed) return;
             _disposed = true;
+            _playGeneration++;
             ReleaseCurrent();
         }
     }
@@ -232,8 +252,8 @@ public sealed class StudioPlaybackEngine : IDisposable
     public StudioPlaybackEngine()
     {
         _currentDeck = _airA;
-        _airA.Finished += error => OnAirFinished(_airA, error);
-        _airB.Finished += error => OnAirFinished(_airB, error);
+        _airA.Finished += (error, generation) => OnAirFinished(_airA, error, generation);
+        _airB.Finished += (error, generation) => OnAirFinished(_airB, error, generation);
         _transitionTimer = new System.Threading.Timer(_ => TransitionTick(), null, 50, 50);
     }
 
@@ -497,15 +517,17 @@ public sealed class StudioPlaybackEngine : IDisposable
     public void TriggerAuxiliary(string path) => _auxiliary.Play(path);
     public void StopAuxiliary() => _auxiliary.Stop();
 
-    private void OnAirFinished(AudioDeck deck, Exception? error)
+    private void OnAirFinished(AudioDeck deck, Exception? error, long generation)
     {
         bool advance;
         lock (_sync)
         {
-            if (!_playing || _disposed) return;
             // A saída antiga pode acabar enquanto a nova já está no ar.
-            // Nesse caso, seu callback não deve avançar a fila outra vez.
-            if (!ReferenceEquals(_currentDeck, deck)) return;
+            // A newer track may also have started on this very same deck
+            // while the previous completion waited to acquire this lock.
+            if (!AudioCompletionPolicy.CanAdvance(_playing, _disposed,
+                    ReferenceEquals(_currentDeck, deck), generation,
+                    deck.PlayGeneration)) return;
             _deferTransition = false;
             if (error is null && _current?.Loop == true)
             {
@@ -518,7 +540,9 @@ public sealed class StudioPlaybackEngine : IDisposable
             advance = !_paused;
         }
         if (error is not null) Warning?.Invoke("Saída AR: " + error.Message);
-        if (advance) PlayNext();
+        // Recheck the same completion inside PlayNext's lock. A manual NEXT,
+        // a hard-time cut or PAUSE may occur after the lock above is released.
+        if (advance) PlayNext(deck, generation);
     }
 
     private void TransitionTick()
@@ -532,6 +556,8 @@ public sealed class StudioPlaybackEngine : IDisposable
         QueueEntry? newCurrent = null;
         bool queueChanged = false;
         bool advanceAfterSilence = false;
+        AudioDeck? silenceDeck = null;
+        long silenceGeneration = 0;
         List<string> warnings = [];
         lock (_sync)
         {
@@ -614,12 +640,14 @@ public sealed class StudioPlaybackEngine : IDisposable
             {
                 _currentDeck.Stop();
                 advanceAfterSilence = true;
+                silenceDeck = _currentDeck;
+                silenceGeneration = silenceDeck.PlayGeneration;
             }
         }
         if (queueChanged) QueueChanged?.Invoke();
         foreach (var warning in warnings) Warning?.Invoke(warning);
         if (newCurrent is not null) NowPlayingChanged?.Invoke(newCurrent);
-        if (advanceAfterSilence) PlayNext();
+        if (advanceAfterSilence) PlayNext(silenceDeck, silenceGeneration);
     }
 
     private void ResetAirDecks()
@@ -635,7 +663,7 @@ public sealed class StudioPlaybackEngine : IDisposable
         _currentDeck = _airA;
     }
 
-    private void PlayNext()
+    private void PlayNext(AudioDeck? completedDeck = null, long completedGeneration = 0)
     {
         QueueEntry? started = null;
         bool queueChanged = false;
@@ -646,6 +674,20 @@ public sealed class StudioPlaybackEngine : IDisposable
         // dequeued but before it actually starts playing on the old deck.
         lock (_sync)
         {
+            if (completedDeck is not null)
+            {
+                if (!AudioCompletionPolicy.CanAdvance(_playing, _disposed,
+                        ReferenceEquals(_currentDeck, completedDeck),
+                        completedGeneration, completedDeck.PlayGeneration)) return;
+                if (_paused)
+                {
+                    // PAUSE may have arrived between the completion event
+                    // and this lock. PLAY must advance rather than resume
+                    // a deck whose file has already finished.
+                    _pendingAdvance = true;
+                    return;
+                }
+            }
             while (_playing && !_paused && !_disposed)
             {
                 if (_queue.Count == 0)

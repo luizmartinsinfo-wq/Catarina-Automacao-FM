@@ -38,6 +38,7 @@
     <Compile Include="../Services/BlockPreparationCapacity.cs" Link="BlockPreparationCapacity.cs" />
     <Compile Include="../Services/AutomaticFeederCapacityPolicy.cs" Link="AutomaticFeederCapacityPolicy.cs" />
     <Compile Include="../Services/AudioOutputFailurePolicy.cs" Link="AudioOutputFailurePolicy.cs" />
+    <Compile Include="../Services/AudioCompletionPolicy.cs" Link="AudioCompletionPolicy.cs" />
     <Compile Include="../Services/HardDeadlinePolicy.cs" Link="HardDeadlinePolicy.cs" />
     <Compile Include="../Services/AtomicQueueAdmissionPolicy.cs" Link="AtomicQueueAdmissionPolicy.cs" />
     <Compile Include="../Services/QueueTimeForecast.cs" Link="QueueTimeForecast.cs" />
