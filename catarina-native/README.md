@@ -188,6 +188,8 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - A fila automática, a visualização de 24 horas, a prévia, o lote manual e o agendador de horários rígidos usam a mesma leitura independente, com mensagens de erro que identificam qual TXT falhou. Nenhuma rotina modifica os TXT originais.
 - Horários rígidos também aplicam a política já testada de ignorar **somente arquivos comprovadamente ausentes**, preservando a sequência dos demais MP3/WAV reais; TTS indisponível, hora certa inválida e conflitos continuam sendo bloqueios, sem inventar áudio.
 - Antes de reservar as 12 posições máximas da fila automática, o alimentador agora conta os **MP3/WAV realmente disponíveis** e os comandos TTS previstos. Códigos do TXT ainda sem arquivo manualmente associado não ocupam vagas fictícias nem fazem um bloco válido parecer grande demais.
+- O motor distingue falha ao **abrir a saída WASAPI** de falha ao ler um MP3: quando a placa de áudio não inicia, o item é devolvido ao começo da fila e os próximos comerciais e músicas são preservados. Se a saída auxiliar de crossfade falhar, a faixa atual segue até o fim, sem tentar o mesmo erro a cada 50 ms.
+- Essa proteção usa uma política de recuperação de fila verificável por testes sem placa de som. Ainda faltam compilar e confirmar o comportamento físico com saída AR, pré-escuta e botões no Windows 11.
 - Novos testes simulam falha isolada de uma fonte, erro em um dia após meia-noite, bloco rígido parcialmente recuperado, bloco sem áudio real e hora certa ausente.
 - **Atenção:** estas alterações são código em preparação para a próxima compilação Windows. Não são garantia de uso no AR; a validação em Windows 11 com o acervo real ainda é necessária.
 

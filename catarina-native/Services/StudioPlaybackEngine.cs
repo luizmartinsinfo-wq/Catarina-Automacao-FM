@@ -103,20 +103,28 @@ internal sealed class AudioDeck : IDisposable
                 if (silence.HeadSeconds > 0)
                     _reader.CurrentTime = TimeSpan.FromSeconds(silence.HeadSeconds);
                 _volumeProvider = new VolumeSampleProvider(_reader) { Volume = _volume * _envelope };
-                var builder = new WasapiPlayerBuilder()
-                    .WithSharedMode()
-                    .WithEventSync()
-                    .WithLatency(100);
-                if (!string.IsNullOrWhiteSpace(_outputDeviceId))
+                try
                 {
-                    using var enumerator = new MMDeviceEnumerator();
-                    _device = enumerator.GetDevice(_outputDeviceId);
-                    builder.WithDevice(_device);
+                    var builder = new WasapiPlayerBuilder()
+                        .WithSharedMode()
+                        .WithEventSync()
+                        .WithLatency(100);
+                    if (!string.IsNullOrWhiteSpace(_outputDeviceId))
+                    {
+                        using var enumerator = new MMDeviceEnumerator();
+                        _device = enumerator.GetDevice(_outputDeviceId);
+                        builder.WithDevice(_device);
+                    }
+                    _player = builder.Build();
+                    _player.PlaybackStopped += OnPlaybackStopped;
+                    _player.Init(_volumeProvider);
+                    _player.Play();
                 }
-                _player = builder.Build();
-                _player.PlaybackStopped += OnPlaybackStopped;
-                _player.Init(_volumeProvider);
-                _player.Play();
+                catch (Exception ex)
+                {
+                    throw new AudioOutputUnavailableException(
+                        "Não foi possível iniciar a saída de áudio configurada.", ex);
+                }
             }
             catch
             {
@@ -213,6 +221,7 @@ public sealed class StudioPlaybackEngine : IDisposable
     private bool _paused;
     private bool _disposed;
     private bool _pendingAdvance;
+    private bool _deferTransition;
     private bool _skipSilence;
     private QueueEntry? _current;
 
@@ -497,6 +506,7 @@ public sealed class StudioPlaybackEngine : IDisposable
             // A saída antiga pode acabar enquanto a nova já está no ar.
             // Nesse caso, seu callback não deve avançar a fila outra vez.
             if (!ReferenceEquals(_currentDeck, deck)) return;
+            _deferTransition = false;
             if (error is null && _current?.Loop == true)
             {
                 _queue.Insert(0, Copy(_current));
@@ -546,7 +556,7 @@ public sealed class StudioPlaybackEngine : IDisposable
                     _transitioning = false;
                 }
             }
-            else if (_current is { Loop: false } &&
+            else if (!_deferTransition && _current is { Loop: false } &&
                      _queue.Any(x => x.Enabled) && _currentDeck.IsActive &&
                      _currentDeck.RemainingSeconds <= VinhetaTransitionPolicy.TriggerSeconds(
                          VinhetaTransitionPolicy.Style(_current, _queue.First(x => x.Enabled)), _crossfadeSeconds) &&
@@ -585,11 +595,20 @@ public sealed class StudioPlaybackEngine : IDisposable
                     }
                     catch (Exception ex)
                     {
+                        if (AudioOutputFailurePolicy.RestoreFront(_queue, candidate, ex))
+                        {
+                            // The file is good. The spare WASAPI deck could
+                            // not open, so preserve this candidate and let
+                            // the currently playing audio finish normally.
+                            _deferTransition = true;
+                            warnings.Add("Transição adiada; arquivo preservado na fila: " + ex.Message);
+                            break;
+                        }
                         warnings.Add("Áudio ignorado (" + candidate.Title + "): " + ex.Message);
                     }
                 }
             }
-            else if (_skipSilence && _crossfadeSeconds == 0 &&
+            else if (!_deferTransition && _skipSilence && _crossfadeSeconds == 0 &&
                      _current is { Loop: false } && _queue.Count > 0 &&
                      _currentDeck.IsActive && _currentDeck.RemainingSeconds <= 0.12)
             {
@@ -607,6 +626,7 @@ public sealed class StudioPlaybackEngine : IDisposable
     {
         _transitioning = false;
         _pendingAdvance = false;
+        _deferTransition = false;
         _outgoingDeck = null;
         _airA.Stop();
         _airB.Stop();
@@ -647,11 +667,23 @@ public sealed class StudioPlaybackEngine : IDisposable
                         next.Path = HourClockBank.Resolve(next.ClockFolder, DateTime.Now)
                             ?? throw new FileNotFoundException("Hora certa HHmm não encontrada no banco de MP3.");
                     _currentDeck.Play(next.Path, _skipSilence);
+                    _deferTransition = false;
                     started = Copy(next);
                     break;
                 }
                 catch (Exception ex)
                 {
+                    if (AudioOutputFailurePolicy.RestoreFront(_queue, next, ex))
+                    {
+                        // A device failure must never drain the remaining
+                        // music/commercial queue. The operator can reselect
+                        // the device and press PLAY; auto-resume may retry.
+                        _current = null;
+                        _playing = false;
+                        ended = true;
+                        warnings.Add("Saída AR indisponível; programação preservada. " + ex.Message);
+                        break;
+                    }
                     warnings.Add("Áudio ignorado (" + next.Title + "): " + ex.Message);
                     // One corrupt MP3 must not block the remaining queue.
                 }

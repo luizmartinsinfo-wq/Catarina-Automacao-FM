@@ -55,6 +55,22 @@ Check(restartRecovery.Discarded == 2 && restartRecovery.Items.Count == 3 &&
     "reinicio preserva fila manual, blocos recentes e futuros sem repetir vencidos");
 Check(StartupQueueRecovery.Filter([recent], new DateTime(2026, 11, 8, 0, 20, 0)).Items.Count == 1,
     "limite inclusivo de trinta minutos");
+var nextAfterDeviceError = new QueueEntry { Code = "M002", Title = "Segunda musica" };
+var currentAttempt = new QueueEntry { Code = "M001", Title = "Musica que tentou iniciar" };
+var retainedAfterFailure = new List<QueueEntry> { nextAfterDeviceError };
+var deviceUnavailable = new AudioOutputUnavailableException("Saida indisponivel",
+    new InvalidOperationException("Placa desconectada"));
+Check(AudioOutputFailurePolicy.RestoreFront(retainedAfterFailure, currentAttempt,
+        deviceUnavailable) &&
+    retainedAfterFailure.Count == 2 &&
+    ReferenceEquals(retainedAfterFailure[0], currentAttempt) &&
+    ReferenceEquals(retainedAfterFailure[1], nextAfterDeviceError),
+    "falha ao iniciar WASAPI preserva musica atual antes do restante da fila");
+Check(!AudioOutputFailurePolicy.RestoreFront(retainedAfterFailure,
+        new QueueEntry { Code = "M999" }, new FileNotFoundException("MP3 ausente")) &&
+    retainedAfterFailure.Count == 2 &&
+    !AudioOutputFailurePolicy.PreserveQueue(new InvalidDataException("MP3 corrompido")),
+    "arquivo ausente ou corrompido continua sendo ignorado sem reter fila indevidamente");
 Check(TransitionFadePolicy.Duration(2, 4) == 2, "crossfade normal de dois segundos");
 Check(TransitionFadePolicy.Duration(2, 1) == 0.5, "vinheta curta utiliza fade reduzido");
 Check(TransitionFadePolicy.Duration(2, 0.1) == 0.05, "vinheta muito curta audivel");
