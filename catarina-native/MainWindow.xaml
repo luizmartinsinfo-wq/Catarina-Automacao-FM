@@ -354,48 +354,172 @@
                 BorderThickness="1" CornerRadius="9" Margin="3,0,0,0">
           <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="8">
-              <TextBlock FontWeight="Bold" Foreground="#8DE3CC" FontSize="14"
-                         Margin="4,2,0,6">MIXER · SAÍDAS</TextBlock>
+              <DockPanel Margin="2,2,2,6">
+                <TextBlock FontWeight="Bold" Foreground="#8DE3CC" FontSize="14">MIXER · SAÍDAS</TextBlock>
+              </DockPanel>
               <UniformGrid Columns="2">
-                <Border Background="#123D37" CornerRadius="6" Padding="5" Margin="2">
+                <Border Background="#123D37" CornerRadius="6" Padding="6" Margin="2">
                   <StackPanel>
-                    <TextBlock FontWeight="Bold" Foreground="#8DE3CC">AR</TextBlock>
+                    <DockPanel><CheckBox x:Name="LegacyMuteAir" DockPanel.Dock="Right"
+                                         Content="M" ToolTip="Mute AR" FontSize="10"
+                                         Click="NativeMixerMute_Click" />
+                      <TextBlock FontWeight="Bold" Foreground="#8DE3CC">AR</TextBlock></DockPanel>
                     <Slider Value="{Binding Value, ElementName=AirVolumeSlider, Mode=TwoWay}" />
                   </StackPanel>
                 </Border>
                 <Border Background="#433423" CornerRadius="6" Padding="5" Margin="2">
                   <StackPanel>
-                    <TextBlock FontWeight="Bold" Foreground="#E7C188">GRADE</TextBlock>
-                    <TextBlock FontSize="10" Foreground="#CFBFAC">Volume do AR</TextBlock>
-                    <Slider Value="{Binding Value, ElementName=AirVolumeSlider, Mode=TwoWay}" />
+                    <DockPanel><CheckBox x:Name="LegacyMuteGrade" DockPanel.Dock="Right"
+                                         Content="M" ToolTip="Mute somente grade" FontSize="10"
+                                         Click="NativeMixerMute_Click" />
+                      <TextBlock FontWeight="Bold" Foreground="#E7C188">GRADE</TextBlock></DockPanel>
+                    <Slider x:Name="LegacyGradeSlider" Value="100"
+                            ValueChanged="NativeMixerSlider_ValueChanged" />
                   </StackPanel>
                 </Border>
                 <Border Background="#19384A" CornerRadius="6" Padding="5" Margin="2">
                   <StackPanel>
-                    <TextBlock FontWeight="Bold">BOTÕES</TextBlock>
-                    <Slider Value="{Binding Value, ElementName=AuxVolumeSlider, Mode=TwoWay}" />
+                    <DockPanel><CheckBox x:Name="LegacyMuteButtons" DockPanel.Dock="Right"
+                                         Content="M" ToolTip="Mute botões" FontSize="10"
+                                         Click="NativeMixerMute_Click" />
+                      <TextBlock FontWeight="Bold">BOTÕES</TextBlock></DockPanel>
+                    <Slider x:Name="LegacyButtonsSlider" Value="100"
+                            ValueChanged="NativeMixerSlider_ValueChanged" />
                   </StackPanel>
                 </Border>
                 <Border Background="#19384A" CornerRadius="6" Padding="5" Margin="2">
                   <StackPanel>
-                    <TextBlock FontWeight="Bold">PRÉ-ESCUTA</TextBlock>
+                    <DockPanel><CheckBox x:Name="LegacyMuteCue" DockPanel.Dock="Right"
+                                         Content="M" ToolTip="Mute pré-escuta" FontSize="10"
+                                         Click="NativeMixerMute_Click" />
+                      <TextBlock FontWeight="Bold">PRÉ-ESCUTA</TextBlock></DockPanel>
                     <Slider Value="{Binding Value, ElementName=CueVolumeSlider, Mode=TwoWay}" />
                   </StackPanel>
                 </Border>
+                <Border Background="#19384A" CornerRadius="6" Padding="5" Margin="2">
+                  <StackPanel>
+                    <DockPanel><CheckBox x:Name="LegacyMuteAux" DockPanel.Dock="Right"
+                                         Content="M" ToolTip="Mute auxiliar" FontSize="10"
+                                         Click="NativeMixerMute_Click" />
+                      <TextBlock FontWeight="Bold">AUXILIAR</TextBlock></DockPanel>
+                    <Slider Value="{Binding Value, ElementName=AuxVolumeSlider, Mode=TwoWay}" />
+                  </StackPanel>
+                </Border>
+                <Border Background="#19384A" CornerRadius="6" Padding="5" Margin="2"
+                        Opacity="0.65" ToolTip="Fader TTS separado: depende do motor de voz nativo">
+                  <StackPanel>
+                    <TextBlock FontWeight="Bold">VOZ / TTS</TextBlock>
+                    <Slider Value="100" IsEnabled="False" />
+                  </StackPanel>
+                </Border>
+                <Border Background="#19384A" CornerRadius="6" Padding="5" Margin="2"
+                        Opacity="0.65" ToolTip="Trilha de fundo TTS: integração pendente">
+                  <StackPanel>
+                    <TextBlock FontWeight="Bold">TRILHA</TextBlock>
+                    <Slider Value="100" IsEnabled="False" />
+                  </StackPanel>
+                </Border>
               </UniformGrid>
-              <Button Content="↘ FADE GRADE" IsEnabled="False"
-                      ToolTip="Fader de grade independente ainda não disponível no motor nativo."
-                      HorizontalAlignment="Left" />
+              <DockPanel Margin="2,4,2,5">
+                <ComboBox x:Name="LegacyFadeDurationCombo" DockPanel.Dock="Right"
+                          Width="78" SelectedIndex="2" ToolTip="Duração do fade da grade">
+                  <ComboBoxItem Content="1 s" /><ComboBoxItem Content="2 s" />
+                  <ComboBoxItem Content="3 s" /><ComboBoxItem Content="5 s" />
+                </ComboBox>
+                <Button x:Name="LegacyFadeGradeButton" Content="↘ FADE GRADE"
+                        Click="LegacyFadeGradeButton_Click" Background="#72512D" />
+              </DockPanel>
+              <DockPanel Margin="3,6,3,4">
+                <ComboBox x:Name="QuickPadColumnsCombo" DockPanel.Dock="Right" Width="97"
+                          SelectedIndex="0" SelectionChanged="QuickPadColumnsCombo_SelectionChanged">
+                  <ComboBoxItem Content="1 coluna" />
+                  <ComboBoxItem Content="2 colunas" />
+                  <ComboBoxItem Content="3 colunas" />
+                </ComboBox>
+                <TextBlock FontWeight="Bold" FontSize="13" VerticalAlignment="Center">BOTÕES · DISPARO RÁPIDO</TextBlock>
+              </DockPanel>
+              <TextBlock Margin="6,0,4,5" FontSize="10" Foreground="#8FBECF"
+                         Text="Clique: tocar/parar · botão direito: configurar" />
+              <ItemsControl x:Name="QuickPadList">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <UniformGrid Columns="{Binding QuickPadColumns, RelativeSource={RelativeSource AncestorType=Window}}" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Button Tag="{Binding}" Click="QuickPadButton_Click" Background="{Binding Color}"
+                            BorderBrush="#508C8F" BorderThickness="1" Padding="6,5" Margin="2,2"
+                            HorizontalContentAlignment="Stretch" ToolTip="{Binding Path}" MinHeight="75">
+                      <Button.ContextMenu>
+                        <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                          <MenuItem Header="Escolher ou trocar áudio..." Tag="{Binding}" Click="QuickPadChooseFile_Click" />
+                          <MenuItem Header="Renomear botão..." Tag="{Binding}" Click="QuickPadRename_Click" />
+                          <MenuItem Header="Configurar atalho..." Tag="{Binding}" Click="QuickPadShortcut_Click" />
+                          <MenuItem Header="Ativar / desativar LOOP" Tag="{Binding}" Click="QuickPadLoop_Click" />
+                          <MenuItem Header="Alterar cor" Tag="{Binding}" Click="QuickPadColor_Click" />
+                          <Separator />
+                          <MenuItem Header="Limpar botão" Tag="{Binding}" Click="QuickPadClear_Click" />
+                        </ContextMenu>
+                      </Button.ContextMenu>
+                      <Grid>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" />
+                          <RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <DockPanel Grid.Row="0">
+                          <TextBlock x:Name="PadState" Foreground="#C1ECDD" FontSize="9"
+                                     Text="▶ DISPARO" />
+                          <TextBlock Text="{Binding Shortcut}" DockPanel.Dock="Right"
+                                     HorizontalAlignment="Right" Foreground="#E5DCF7" FontSize="9" />
+                        </DockPanel>
+                        <TextBlock Grid.Row="1" Text="{Binding Name}" FontSize="11"
+                                   FontWeight="Bold" Foreground="White" TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" />
+                        <DockPanel Grid.Row="2">
+                          <TextBlock x:Name="PadLoopLabel" DockPanel.Dock="Right" Text="⟳ LOOP"
+                                     Foreground="#F5DDFF" FontSize="10" Visibility="Collapsed" />
+                          <TextBlock Text="{Binding Waveform}" FontFamily="Consolas" FontSize="11"
+                                     Foreground="#A9D9E6" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                      </Grid>
+                    </Button>
+                    <DataTemplate.Triggers>
+                      <DataTrigger Binding="{Binding Loop}" Value="True">
+                        <Setter TargetName="PadLoopLabel" Property="Visibility" Value="Visible" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                        <Setter TargetName="PadState" Property="Text" Value="● TOCANDO" />
+                        <Setter TargetName="PadState" Property="Foreground" Value="#FFE7A3" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding HasAudio}" Value="False">
+                        <Setter TargetName="PadState" Property="Text" Value="＋ CONFIGURAR" />
+                      </DataTrigger>
+                    </DataTemplate.Triggers>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <DockPanel Margin="2,3,2,2">
+                <Button Content="＋ BOTÃO" DockPanel.Dock="Left" Click="QuickPadAddButton_Click" />
+                <Button Content="■ PARAR BOTÕES" Background="#5A344C"
+                        Click="QuickPadsStopButton_Click" />
+              </DockPanel>
               <Separator Margin="0,8" />
-              <TextBlock FontSize="14" FontWeight="Bold" Margin="4,3,0,7">COMANDOS E DISPAROS</TextBlock>
-              <Button Content="▶ Disparar arquivo" Click="AuxiliaryButton_Click" />
-              <Button Content="■ Parar botões" Click="StopAuxiliaryButton_Click" />
-              <Button Content="◷ HORA CERTA" Click="InsertHourClockButton_Click" />
-              <Button Content="≋ LOCUTORES TTS" Click="OpenTtsStudioButton_Click" />
-              <Button Content="▦ Escolher GRADE" Click="ChooseTxtFolderButton_Click" />
-              <Button Content="▦ Escolher MAPA" Click="ChooseMapFolderButton_Click" />
-              <Button Content="☷ Vincular cadastro" Click="ChooseLegacyCatalogButton_Click" />
-              <Button Content="⚙ Ajustes avançados" Click="LegacyToggleAdvancedButton_Click" />
+              <Expander Header="COMANDOS DA GRADE E CONFIGURAÇÕES" IsExpanded="False">
+                <StackPanel Margin="1,5,1,3">
+                  <TextBlock Foreground="#92D5C8" FontSize="11" Margin="6,5,0,0"
+                             Text="SAÍDA DOS BOTÕES" />
+                  <ComboBox x:Name="ButtonsDeviceCombo" DisplayMemberPath="Name"
+                            SelectedValuePath="Id" SelectionChanged="ButtonsDeviceCombo_SelectionChanged"
+                            ToolTip="Placa dedicada aos botões; independente do AR e da pré-escuta" />
+                  <Button Content="▶ Disparar auxiliar" Click="AuxiliaryButton_Click" />
+                  <Button Content="■ Parar auxiliar" Click="StopAuxiliaryButton_Click" />
+                  <Button Content="◷ HORA CERTA" Click="InsertHourClockButton_Click" />
+                  <Button Content="≋ LOCUTORES TTS" Click="OpenTtsStudioButton_Click" />
+                  <Button Content="▦ Escolher GRADE" Click="ChooseTxtFolderButton_Click" />
+                  <Button Content="▦ Escolher MAPA" Click="ChooseMapFolderButton_Click" />
+                  <Button Content="☷ Vincular cadastro" Click="ChooseLegacyCatalogButton_Click" />
+                  <Button Content="⚙ Ajustes avançados" Click="LegacyToggleAdvancedButton_Click" />
+                </StackPanel>
+              </Expander>
               <TextBlock Foreground="#DFAF73" FontSize="10" TextWrapping="Wrap"
                          Margin="5,7">TESTE NATIVO · R4P47 permanece independente</TextBlock>
             </StackPanel>
