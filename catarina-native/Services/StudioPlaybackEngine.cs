@@ -179,7 +179,8 @@ internal sealed class AudioDeck : IDisposable
                     ReleaseCurrent();
                 }
             }
-            if (notify) Finished?.Invoke(args.Exception, completedGeneration);
+            if (notify) Finished?.Invoke(
+                AudioOutputFailurePolicy.ClassifyPlaybackStop(args.Exception), completedGeneration);
         });
     }
 
@@ -242,8 +243,10 @@ public sealed class StudioPlaybackEngine : IDisposable
     private bool _disposed;
     private bool _pendingAdvance;
     private bool _deferTransition;
+    private bool _requiresManualAudioRecovery;
     private bool _skipSilence;
     private QueueEntry? _current;
+    private string? _activeHardBlockKey;
 
     public event Action? QueueChanged;
     public event Action<QueueEntry?>? NowPlayingChanged;
@@ -280,6 +283,10 @@ public sealed class StudioPlaybackEngine : IDisposable
 
     public bool IsPlaying { get { lock (_sync) return _playing; } }
     public bool IsPaused { get { lock (_sync) return _paused; } }
+    public bool RequiresManualAudioRecovery
+    {
+        get { lock (_sync) return _requiresManualAudioRecovery; }
+    }
     public TimeSpan? CurrentRemaining
     {
         get
@@ -355,6 +362,9 @@ public sealed class StudioPlaybackEngine : IDisposable
         lock (_sync)
         {
             ThrowIfDisposed();
+            // A disconnected output must not silently consume a commercial
+            // cut or repeatedly retry the broken WASAPI stream.
+            if (_requiresManualAudioRecovery) return false;
             if ((_current is not null && string.IsNullOrWhiteSpace(_current.BlockKey)) ||
                 _queue.Any(x => string.IsNullOrWhiteSpace(x.BlockKey))) return false;
             // Do not replay tracks from a superseded automatic block after
@@ -363,14 +373,26 @@ public sealed class StudioPlaybackEngine : IDisposable
             _queue.Clear();
             _queue.AddRange(remaining);
             _queue.InsertRange(0, entries.Select(Copy));
+            _activeHardBlockKey = blockKey;
             _playing = true;
             _paused = false;
             _current = null;
             ResetAirDecks();
         }
         QueueChanged?.Invoke();
-        PlayNext();
-        return true;
+        // An output failure or a file removed after preflight must not be
+        // reported as an executed commercial. Do not start a future block in
+        // place of this failed exact-time break.
+        var started = PlayNext(requiredBlockKey: blockKey);
+        if (!started)
+        {
+            bool discarded;
+            lock (_sync)
+                discarded = _queue.RemoveAll(item =>
+                    string.Equals(item.BlockKey, blockKey, StringComparison.OrdinalIgnoreCase)) > 0;
+            if (discarded) QueueChanged?.Invoke();
+        }
+        return started;
     }
 
     public void Remove(string id)
@@ -449,12 +471,24 @@ public sealed class StudioPlaybackEngine : IDisposable
     }
     public float GetVolume(StudioRoute route) => GetDeck(route).Volume;
 
-    public void Play()
+    public void Play() => PlayCore(userInitiated: true);
+
+    // Auto-continue may refill an empty queue, but it cannot clear a device
+    // fault. Only the operator's PLAY/NEXT can authorize another attempt.
+    public bool TryPlayAutomatically()
+    {
+        PlayCore(userInitiated: false);
+        return IsPlaying;
+    }
+
+    private void PlayCore(bool userInitiated)
     {
         bool advanceAfterPause = false;
         lock (_sync)
         {
             ThrowIfDisposed();
+            if (!userInitiated && _requiresManualAudioRecovery) return;
+            if (userInitiated) _requiresManualAudioRecovery = false;
             if (_playing && !_paused) return;
             if (_playing && _paused)
             {
@@ -493,6 +527,7 @@ public sealed class StudioPlaybackEngine : IDisposable
     {
         lock (_sync)
         {
+            _requiresManualAudioRecovery = false;
             _playing = true;
             _paused = false;
             ResetAirDecks();
@@ -504,6 +539,8 @@ public sealed class StudioPlaybackEngine : IDisposable
     {
         lock (_sync)
         {
+            _requiresManualAudioRecovery = false;
+            _activeHardBlockKey = null;
             _playing = false;
             _paused = false;
             _current = null;
@@ -520,6 +557,8 @@ public sealed class StudioPlaybackEngine : IDisposable
     private void OnAirFinished(AudioDeck deck, Exception? error, long generation)
     {
         bool advance;
+        bool outputFailed = false;
+        bool hardCommercialInterrupted = false;
         lock (_sync)
         {
             // A saída antiga pode acabar enquanto a nova já está no ar.
@@ -529,15 +568,42 @@ public sealed class StudioPlaybackEngine : IDisposable
                     ReferenceEquals(_currentDeck, deck), generation,
                     deck.PlayGeneration)) return;
             _deferTransition = false;
-            if (error is null && _current?.Loop == true)
+            if (error is not null && _current is not null)
             {
-                _queue.Insert(0, Copy(_current));
+                var recovery = AudioOutputFailurePolicy.RecoverInterrupted(_queue,
+                    Copy(_current), error, item =>
+                        !string.IsNullOrWhiteSpace(_activeHardBlockKey) &&
+                        string.Equals(item.BlockKey, _activeHardBlockKey,
+                            StringComparison.OrdinalIgnoreCase));
+                outputFailed = recovery != InterruptedAudioRecovery.NotOutputFailure;
+                hardCommercialInterrupted = recovery == InterruptedAudioRecovery.DiscardedHardBlock;
+                if (outputFailed)
+                {
+                    _requiresManualAudioRecovery = true;
+                    _current = null;
+                    _playing = false;
+                    _paused = false;
+                    _pendingAdvance = false;
+                }
             }
+            if (error is null && _current?.Loop == true)
+                _queue.Insert(0, Copy(_current));
             _outgoingDeck?.Stop();
             _outgoingDeck = null;
             _transitioning = false;
-            _pendingAdvance = _paused;
-            advance = !_paused;
+            if (!outputFailed) _pendingAdvance = _paused;
+            advance = !outputFailed && !_paused;
+        }
+        if (outputFailed)
+        {
+            QueueChanged?.Invoke();
+            Warning?.Invoke(hardCommercialInterrupted
+                ? "Saída AR interrompida durante comercial de horário exato; " +
+                  "o bloco não será repetido fora do horário. " + error!.Message
+                : "Saída AR interrompida; áudio preservado na fila. " + error!.Message +
+                  " Confira a placa e pressione PLAY para tentar novamente.");
+            NowPlayingChanged?.Invoke(null);
+            return;
         }
         if (error is not null) Warning?.Invoke("Saída AR: " + error.Message);
         // Recheck the same completion inside PlayNext's lock. A manual NEXT,
@@ -663,7 +729,8 @@ public sealed class StudioPlaybackEngine : IDisposable
         _currentDeck = _airA;
     }
 
-    private void PlayNext(AudioDeck? completedDeck = null, long completedGeneration = 0)
+    private bool PlayNext(AudioDeck? completedDeck = null, long completedGeneration = 0,
+        string? requiredBlockKey = null)
     {
         QueueEntry? started = null;
         bool queueChanged = false;
@@ -678,20 +745,31 @@ public sealed class StudioPlaybackEngine : IDisposable
             {
                 if (!AudioCompletionPolicy.CanAdvance(_playing, _disposed,
                         ReferenceEquals(_currentDeck, completedDeck),
-                        completedGeneration, completedDeck.PlayGeneration)) return;
+                        completedGeneration, completedDeck.PlayGeneration)) return false;
                 if (_paused)
                 {
                     // PAUSE may have arrived between the completion event
                     // and this lock. PLAY must advance rather than resume
                     // a deck whose file has already finished.
                     _pendingAdvance = true;
-                    return;
+                    return false;
                 }
             }
             while (_playing && !_paused && !_disposed)
             {
                 if (_queue.Count == 0)
                 {
+                    _playing = false;
+                    _current = null;
+                    ended = true;
+                    break;
+                }
+                if (requiredBlockKey is not null && !string.Equals(
+                        _queue[0].BlockKey, requiredBlockKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    // Every audio in the hard block failed or was disabled.
+                    // Keep later scheduled items queued instead of playing
+                    // them prematurely at the failed commercial boundary.
                     _playing = false;
                     _current = null;
                     ended = true;
@@ -719,7 +797,9 @@ public sealed class StudioPlaybackEngine : IDisposable
                     {
                         // A device failure must never drain the remaining
                         // music/commercial queue. The operator can reselect
-                        // the device and press PLAY; auto-resume may retry.
+                        // the device and explicitly press PLAY. Auto-resume
+                        // cannot clear a device fault on its own.
+                        _requiresManualAudioRecovery = true;
                         _current = null;
                         _playing = false;
                         ended = true;
@@ -735,6 +815,7 @@ public sealed class StudioPlaybackEngine : IDisposable
         foreach (var warning in warnings) Warning?.Invoke(warning);
         if (started is not null) NowPlayingChanged?.Invoke(started);
         else if (ended) NowPlayingChanged?.Invoke(null);
+        return started is not null;
     }
 
     private AudioDeck GetDeck(StudioRoute route) => route switch

@@ -71,6 +71,41 @@ Check(!AudioOutputFailurePolicy.RestoreFront(retainedAfterFailure,
     retainedAfterFailure.Count == 2 &&
     !AudioOutputFailurePolicy.PreserveQueue(new InvalidDataException("MP3 corrompido")),
     "arquivo ausente ou corrompido continua sendo ignorado sem reter fila indevidamente");
+var deviceDisconnected = new System.Runtime.InteropServices.COMException("Saida desconectada");
+var playbackFailure = AudioOutputFailurePolicy.ClassifyPlaybackStop(deviceDisconnected);
+var decodeFailure = new InvalidDataException("Arquivo de audio corrompido");
+Check(playbackFailure is AudioOutputUnavailableException &&
+    ReferenceEquals(playbackFailure?.InnerException, deviceDisconnected) &&
+    ReferenceEquals(AudioOutputFailurePolicy.ClassifyPlaybackStop(decodeFailure), decodeFailure) &&
+    AudioOutputFailurePolicy.ClassifyPlaybackStop(null) is null,
+    "WASAPI interrompido preserva fila sem tratar falha de decodificacao como placa desconectada");
+var retainedAfterPlaybackFault = new List<QueueEntry> { nextAfterDeviceError };
+Check(AudioOutputFailurePolicy.RestoreFront(retainedAfterPlaybackFault, currentAttempt,
+        playbackFailure!) && retainedAfterPlaybackFault.Count == 2 &&
+    ReferenceEquals(retainedAfterPlaybackFault[0], currentAttempt) &&
+    !AudioOutputFailurePolicy.RestoreFront(retainedAfterPlaybackFault,
+        new QueueEntry { Code = "CORROMPIDO" }, decodeFailure) &&
+    retainedAfterPlaybackFault.Count == 2,
+    "falha da saida durante o AR reencaminha somente a faixa interrompida e mantem a ordem");
+var interruptedHard = new QueueEntry { Code = "C001", BlockKey = cutKey };
+var followingHard = new QueueEntry { Code = "C002", BlockKey = cutKey };
+var afterHard = new QueueEntry { Code = "M010", BlockKey = future.BlockKey };
+var duringHardFailure = new List<QueueEntry> { followingHard, afterHard };
+Check(AudioOutputFailurePolicy.RecoverInterrupted(duringHardFailure, interruptedHard,
+        playbackFailure!, entry => entry.BlockKey == cutKey) ==
+        InterruptedAudioRecovery.DiscardedHardBlock &&
+    duringHardFailure.Count == 1 && ReferenceEquals(duringHardFailure[0], afterHard),
+    "falha de placa em comercial rigido nao deixa spots vencidos para reinicio tardio");
+var duringSoftFailure = new List<QueueEntry> { afterHard };
+Check(AudioOutputFailurePolicy.RecoverInterrupted(duringSoftFailure, currentAttempt,
+        playbackFailure!, entry => entry.BlockKey == cutKey) ==
+        InterruptedAudioRecovery.RetainedForManualReplay &&
+    duringSoftFailure.Count == 2 && ReferenceEquals(duringSoftFailure[0], currentAttempt) &&
+    AudioOutputFailurePolicy.RecoverInterrupted(duringSoftFailure,
+        new QueueEntry { Code = "MP3_DANIFICADO" }, decodeFailure,
+        entry => entry.BlockKey == cutKey) == InterruptedAudioRecovery.NotOutputFailure &&
+    duringSoftFailure.Count == 2,
+    "falha de saida em musica preserva a faixa; MP3 danificado nao entra em repeticao infinita");
 Check(AudioCompletionPolicy.CanAdvance(true, false, true, 4, 4) &&
     !AudioCompletionPolicy.CanAdvance(true, false, true, 3, 4) &&
     !AudioCompletionPolicy.CanAdvance(true, false, false, 4, 4) &&

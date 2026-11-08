@@ -1830,10 +1830,11 @@ public partial class MainWindow : Window
         var waiting = _engine.QueueSnapshot();
         if (_loading || !_autoContinueArmed || AutoContinueCheckbox.IsChecked != true ||
             AutoTxtCheckbox.IsChecked != true || _engine.IsPlaying || _engine.IsPaused ||
+            _engine.RequiresManualAudioRecovery ||
             waiting.Count == 0 || string.IsNullOrWhiteSpace(waiting[0].BlockKey)) return;
         try
         {
-            _engine.Play();
+            if (!_engine.TryPlayAutomatically()) return;
             StudioEventLog.Write("RETOMADA_AUTOMATICA", "fila alimentada após ficar vazia");
             SetStatus("Fila de testes retomada automaticamente após receber um bloco TXT.");
         }
@@ -2112,7 +2113,9 @@ public partial class MainWindow : Window
                 }
                 if (!_engine.TryStartHardBlock(prepared.Items, key))
                 {
-                    HardScheduleStatus.Text = "Horário rígido bloqueado: áudio manual na fila ou bloco inválido/acima de 12 itens.";
+                    HardScheduleStatus.Text = _engine.RequiresManualAudioRecovery
+                        ? "Horário rígido não executado: saída AR indisponível. Confira a placa e pressione PLAY."
+                        : "Horário rígido bloqueado: áudio manual, bloco inválido ou nenhum áudio conseguiu iniciar.";
                     return;
                 }
                 _preparedKeys.Add(key);
