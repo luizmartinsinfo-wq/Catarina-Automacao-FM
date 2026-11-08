@@ -43,6 +43,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _mainTimelineTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private int _mainTimelineRevision;
     private string _mainTimelineSignature = "";
+    private string _mainHoursSignature = "";
     private IReadOnlyList<PlannedTxtBlock> _mainAllBlocks = [];
     private IReadOnlyList<PlannedAudioRow> _mainAllRows = [];
     private readonly HashSet<string> _airedTimelineRows = new(StringComparer.OrdinalIgnoreCase);
@@ -1365,6 +1366,7 @@ public partial class MainWindow : Window
             ApplyMainTimelineSearch();
             MainHoursGrid.ItemsSource = HourTimelineProjection.Create(DateTime.Now, [], []);
             _mainTimelineSignature = "";
+            _mainHoursSignature = "";
             MainTimelineStatus.Text = "Selecione as pastas GRADE e MAPA na lateral para visualizar os próximos blocos. A fila do AR está na outra aba.";
             return;
         }
@@ -1405,9 +1407,11 @@ public partial class MainWindow : Window
                     $"{block.ScheduledAt:O}|{block.Source}|{block.Codes}|{block.Program}|" +
                     $"{block.Resolution}|{block.ResolutionDetails}|{block.HardStart}")) + "\n" +
                 string.Join("\n", result.Rows.Select(row =>
-                    $"{row.ScheduledAt:O}|{row.Origin}|{row.Code}|{row.Description}|{row.Status}")) + "\n" +
-                string.Join("\n", result.Hours.Select(hour =>
-                    $"{hour.Start:O}|{hour.QueuedBlocks}|{hour.PreparedBlocks}"));
+                    $"{row.ScheduledAt:O}|{row.Origin}|{row.Code}|{row.Description}|{row.Status}"));
+            // AR queue occupancy changes frequently; it must not force a
+            // complete rebind of the editable 24-hour audio/block lists.
+            var hoursSignature = string.Join("\n", result.Hours.Select(hour =>
+                $"{hour.Start:O}|{hour.QueuedBlocks}|{hour.PreparedBlocks}|{hour.Status}"));
             if (_mainTimelineSignature != signature)
             {
                 var audioScroll = FindTimelineScrollViewer(MainAudioTimelineGrid);
@@ -1448,6 +1452,19 @@ public partial class MainWindow : Window
                     FindTimelineScrollViewer(MainHoursGrid)?.ScrollToVerticalOffset(hoursOffset);
                 }), DispatcherPriority.Loaded);
                 _mainTimelineSignature = signature;
+                _mainHoursSignature = hoursSignature;
+            }
+            else if (_mainHoursSignature != hoursSignature)
+            {
+                var hoursOffset = FindTimelineScrollViewer(MainHoursGrid)?.VerticalOffset ?? 0;
+                var selectedHour = (MainHoursGrid.SelectedItem as HourTimelineSlot)?.Start;
+                MainHoursGrid.ItemsSource = result.Hours;
+                if (selectedHour is not null)
+                    MainHoursGrid.SelectedItem = result.Hours.FirstOrDefault(hour => hour.Start == selectedHour);
+                Dispatcher.BeginInvoke(new Action(() =>
+                    FindTimelineScrollViewer(MainHoursGrid)?.ScrollToVerticalOffset(hoursOffset)),
+                    DispatcherPriority.Loaded);
+                _mainHoursSignature = hoursSignature;
             }
             UpdateTimelineExecutionState();
             var pending = result.Rows.Count(row => row.Status is "PENDENTE" or "DINÂMICO" or "SEM CADASTRO");
