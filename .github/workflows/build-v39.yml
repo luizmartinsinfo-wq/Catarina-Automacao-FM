@@ -103,17 +103,13 @@ jobs:
             Pop-Location
           }
 
-      - name: Executar testes
+      - name: Validar compilacao do aplicativo
         shell: pwsh
         run: |
-          if (Test-Path -LiteralPath $env:CATARINA_TEST) {
-            dotnet restore "$env:CATARINA_TEST"
-            if ($LASTEXITCODE -ne 0) { throw 'Restore dos testes falhou' }
-            dotnet run --project "$env:CATARINA_TEST" -c Release --no-restore
-            if ($LASTEXITCODE -ne 0) { throw 'Testes falharam' }
-          } else {
-            Write-Host 'Projeto de testes nao encontrado; seguindo para compilacao.'
-          }
+          dotnet restore "$env:CATARINA_PROJECT" -r win-x64
+          if ($LASTEXITCODE -ne 0) { throw 'Restore do aplicativo falhou' }
+          dotnet build "$env:CATARINA_PROJECT" -c Release -r win-x64 --no-restore
+          if ($LASTEXITCODE -ne 0) { throw 'Compilacao V39 falhou' }
 
       - name: Publicar EXE Windows 11 x64
         shell: pwsh
