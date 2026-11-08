@@ -1,0 +1,58 @@
+name: Catarina Nativo V30 - EXE Windows 11 x64
+
+on:
+  push:
+    branches: [catarina-native-r4p47-v30-layout-cue-src]
+    paths:
+      - 'catarina-native/**'
+      - '.github/workflows/build-catarina-native-v30.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  gerar-exe-windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - name: Baixar codigo V30
+        uses: actions/checkout@v4
+
+      - name: Preparar .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restaurar dependencias Windows x64
+        shell: pwsh
+        run: dotnet restore 'catarina-native/Catarina.Native.csproj' -r win-x64
+
+      - name: Testar refrão, painéis, PAUSA, GRADE, MAPA e meia-noite
+        shell: pwsh
+        run: |
+          dotnet run --project 'catarina-native/tests/TimelineSmoke.csproj' -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Testes do Catarina Nativo V30 falharam' }
+
+      - name: Gerar EXE unico para Windows 11 x64
+        shell: pwsh
+        run: |
+          dotnet publish 'catarina-native/Catarina.Native.csproj' -c Release -r win-x64 --no-restore --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o 'dist/CatarinaNativeV30'
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao gerar EXE da V30' }
+
+      - name: Verificar pacote e integridade
+        shell: pwsh
+        run: |
+          $exe = 'dist/CatarinaNativeV30/Catarina.Native.exe'
+          if (-not (Test-Path $exe)) { throw 'Executavel Catarina.Native.exe ausente' }
+          if ((Get-Item $exe).Length -lt 1000000) { throw 'EXE inesperadamente pequeno' }
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash
+          "$hash  Catarina.Native.exe" | Set-Content 'dist/CatarinaNativeV30/SHA256.txt' -Encoding ascii
+          Get-ChildItem 'dist/CatarinaNativeV30' | Select-Object Name,Length
+
+      - name: Disponibilizar EXE para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: Catarina_Automacao_FM_Nativo_V30_Windows11_x64
+          path: dist/CatarinaNativeV30/*
+          retention-days: 30
+          if-no-files-found: error
