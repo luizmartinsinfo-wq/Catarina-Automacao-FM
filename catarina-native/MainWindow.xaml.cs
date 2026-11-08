@@ -383,17 +383,19 @@ public partial class MainWindow : Window
     {
         using var reader = new AudioFileReader(path);
         var peaks = new double[buckets];
-        var sampleBuffer = new float[16384];
+        var sampleBuffer = new byte[16384];
         var totalSamples = Math.Max(1L, reader.Length / sizeof(float));
         long offset = 0;
-        int count;
-        while ((count = reader.Read(sampleBuffer, 0, sampleBuffer.Length)) > 0)
+        int bytes;
+        while ((bytes = reader.Read(sampleBuffer, 0, sampleBuffer.Length)) > 0)
         {
+            var count = bytes / sizeof(float);
             for (var i = 0; i < count; i++)
             {
                 var bucket = (int)Math.Min(buckets - 1,
                     (offset + i) * buckets / totalSamples);
-                peaks[bucket] = Math.Max(peaks[bucket], Math.Abs(sampleBuffer[i]));
+                peaks[bucket] = Math.Max(peaks[bucket],
+                    Math.Abs(BitConverter.ToSingle(sampleBuffer, i * sizeof(float))));
             }
             offset += count;
         }
