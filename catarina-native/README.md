@@ -310,6 +310,7 @@ não substitui ou instala automaticamente nenhum programa.
 - Escolha uma pasta com `0000.mp3`, `0001.mp3` … `2359.mp3` (WAV também é aceito). O código `+HC` pode ser inserido manualmente ou em um bloco TXT.
 - A hora certa é resolvida **no instante da reprodução**, evitando anunciar a hora do momento em que a grade foi carregada.
 - A fila do protótipo é salva automaticamente a cada 15 segundos para recuperar itens pendentes após fechar ou reiniciar. O áudio que estava tocando não retoma na posição exata após uma queda de energia.
+- Entradas inseridas pelo relógio rígido recebem marcação persistente: após reiniciar, um comercial de horário exato só pode **começar** dentro da janela original de 8 segundos. Passado o prazo, os spots pendentes desse corte são descartados com aviso; músicas e blocos normais conservam as regras próprias de recuperação. Se o primeiro spot já começou no horário correto, os demais do mesmo bloco podem terminar depois dos 8 segundos, sem truncamento.
 - Se faltar o arquivo exato `HHmm`, o comando gera aviso e é ignorado; não reproduz uma hora errada.
 
 - O alimentador TXT é opcional e acrescenta somente blocos com todos os arquivos resolvidos; limita a preparação a 12 itens na fila e 2 blocos por leitura.
@@ -320,3 +321,4 @@ não substitui ou instala automaticamente nenhum programa.
 - Fila com áudio manual (inclusive o atual) impede o corte automático. Códigos dinâmicos não resolvidos permanecem bloqueados; grupos comerciais válidos podem selecionar um áudio por data/horário.
 - Os blocos preparados/executados são registrados exclusivamente no estado do protótipo em `%LOCALAPPDATA%\CatarinaNative`. Nada é gravado no TXT/MAPA/cadastro original.
 - **Não usar no ar.** Ainda faltam validação de relógio sob carga, testes prolongados de 24 horas e recuperação após falhas de energia.
+- Preparação de código para revisão; nenhuma nova compilação Windows ou geração de `.exe` foi realizada nesta etapa.

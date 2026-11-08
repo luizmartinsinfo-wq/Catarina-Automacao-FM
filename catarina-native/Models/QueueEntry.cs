@@ -58,6 +58,10 @@ public sealed class QueueEntry : INotifyPropertyChanged
     public string BlockLabel { get => _blockLabel; set => Set(ref _blockLabel, value); }
     public string ClockFolder { get; set; } = "";
 
+    // Persisted with the queue. Normal GRADE/MAPA items remain false; only
+    // spots inserted by the exact-time scheduler carry this safety marker.
+    public bool IsHardSchedule { get; set; }
+
     public static QueueEntry FromFile(string path) => new()
     {
         Title = System.IO.Path.GetFileNameWithoutExtension(path),

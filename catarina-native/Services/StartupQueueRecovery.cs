@@ -18,6 +18,16 @@ public static class StartupQueueRecovery
         var discarded = 0;
         foreach (var item in saved)
         {
+            if (item.IsHardSchedule)
+            {
+                // Eight seconds is a START deadline, not a new 30-minute
+                // lease after a restart. Hard-clock audio cannot begin late.
+                if (HardClockQueuePolicy.TryReadTime(item.BlockKey, out var hardAt) &&
+                    HardDeadlinePolicy.Check(hardAt, now) == HardDeadlineState.OnTime)
+                    ready.Add(item);
+                else discarded++;
+                continue;
+            }
             if (string.IsNullOrWhiteSpace(item.BlockKey))
             {
                 ready.Add(item);

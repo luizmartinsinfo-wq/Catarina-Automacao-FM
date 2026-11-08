@@ -55,6 +55,22 @@ Check(restartRecovery.Discarded == 2 && restartRecovery.Items.Count == 3 &&
     "reinicio preserva fila manual, blocos recentes e futuros sem repetir vencidos");
 Check(StartupQueueRecovery.Filter([recent], new DateTime(2026, 11, 8, 0, 20, 0)).Items.Count == 1,
     "limite inclusivo de trinta minutos");
+var savedHardSpot = new QueueEntry { Code = "C001", BlockKey = cutKey, IsHardSchedule = true };
+var savedSoftSpot = new QueueEntry { Code = "C002", BlockKey = cutKey };
+var hardWithinWindow = StartupQueueRecovery.Filter([savedHardSpot, savedSoftSpot],
+    new DateTime(2026, 11, 8, 0, 0, 8));
+Check(hardWithinWindow.Discarded == 0 && hardWithinWindow.Items.Count == 2,
+    "reinicio no ultimo segundo permitido conserva inicio do comercial rigido");
+var hardAfterWindow = StartupQueueRecovery.Filter([savedHardSpot, savedSoftSpot],
+    new DateTime(2026, 11, 8, 0, 0, 9));
+Check(hardAfterWindow.Discarded == 1 && hardAfterWindow.Items.Count == 1 &&
+    ReferenceEquals(hardAfterWindow.Items[0], savedSoftSpot),
+    "reinicio atrasado descarta somente comercial rigido e preserva bloco normal");
+Check(StartupQueueRecovery.Filter([savedHardSpot],
+        new DateTime(2026, 11, 7, 23, 59, 59)).Discarded == 1 &&
+    StartupQueueRecovery.Filter([new QueueEntry { IsHardSchedule = true, BlockKey = "invalido" }],
+        new DateTime(2026, 11, 8, 0, 0, 0)).Discarded == 1,
+    "comercial rigido antecipado ou sem horario valido nunca inicia apos recuperar a fila");
 var nextAfterDeviceError = new QueueEntry { Code = "M002", Title = "Segunda musica" };
 var currentAttempt = new QueueEntry { Code = "M001", Title = "Musica que tentou iniciar" };
 var retainedAfterFailure = new List<QueueEntry> { nextAfterDeviceError };
@@ -994,6 +1010,12 @@ try
             "MAPA|2026-11-08T10:00|domingo.txt" }] }, disabledStatePath);
     Check(PrototypeStateStore.LoadFrom(disabledStatePath).Queue.Single().Enabled == false,
         "item desativado permanece na mesma fila apos salvar e reabrir");
+    var hardStatePath = Path.Combine(testRoot, "hard-schedule.json");
+    PrototypeStateStore.SaveTo(new PrototypeState {
+        Queue = [new QueueEntry { Code = "C001", BlockKey = cutKey, IsHardSchedule = true }]
+    }, hardStatePath);
+    Check(PrototypeStateStore.LoadFrom(hardStatePath).Queue.Single().IsHardSchedule,
+        "marcacao de comercial rigido sobrevive ao salvamento e reinicio");
     PrototypeStateStore.SaveTo(new PrototypeState { LibraryFolder = "segunda" }, statePath);
     Check(PrototypeStateStore.LoadFrom(statePath).LibraryFolder == "segunda", "estado principal salvo");
     File.WriteAllText(statePath, "{ json incompleto");

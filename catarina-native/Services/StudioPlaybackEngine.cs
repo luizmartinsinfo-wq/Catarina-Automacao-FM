@@ -247,6 +247,7 @@ public sealed class StudioPlaybackEngine : IDisposable
     private bool _skipSilence;
     private QueueEntry? _current;
     private string? _activeHardBlockKey;
+    private bool _activeHardBlockStarted;
 
     public event Action? QueueChanged;
     public event Action<QueueEntry?>? NowPlayingChanged;
@@ -372,8 +373,14 @@ public sealed class StudioPlaybackEngine : IDisposable
             var remaining = HardClockQueuePolicy.KeepAfterCut(_queue, blockKey);
             _queue.Clear();
             _queue.AddRange(remaining);
-            _queue.InsertRange(0, entries.Select(Copy));
+            _queue.InsertRange(0, entries.Select(item =>
+            {
+                var queued = Copy(item);
+                queued.IsHardSchedule = true;
+                return queued;
+            }));
             _activeHardBlockKey = blockKey;
+            _activeHardBlockStarted = false;
             _playing = true;
             _paused = false;
             _current = null;
@@ -541,6 +548,7 @@ public sealed class StudioPlaybackEngine : IDisposable
         {
             _requiresManualAudioRecovery = false;
             _activeHardBlockKey = null;
+            _activeHardBlockStarted = false;
             _playing = false;
             _paused = false;
             _current = null;
@@ -661,6 +669,14 @@ public sealed class StudioPlaybackEngine : IDisposable
                     var candidate = _queue[0];
                     _queue.RemoveAt(0);
                     queueChanged = true;
+                    if (!CanStartQueuedHardAudio(candidate))
+                    {
+                        _queue.RemoveAll(item => item.IsHardSchedule &&
+                            string.Equals(item.BlockKey, candidate.BlockKey,
+                                StringComparison.OrdinalIgnoreCase));
+                        warnings.Add("Comercial rígido vencido retirado da fila: " + candidate.BlockLabel);
+                        continue;
+                    }
                     if (!candidate.Enabled) continue;
                     try
                     {
@@ -673,6 +689,7 @@ public sealed class StudioPlaybackEngine : IDisposable
                         _outgoingDeck = _currentDeck;
                         _currentDeck = idle;
                         _current = candidate;
+                        UpdateHardBlockContext(candidate);
                         _fadeElapsed = 0;
                         _transitionStyle = style;
                         _fadeDuration = style == TransitionStyle.Crossfade
@@ -687,6 +704,19 @@ public sealed class StudioPlaybackEngine : IDisposable
                     }
                     catch (Exception ex)
                     {
+                        if (candidate.IsHardSchedule &&
+                            AudioOutputFailurePolicy.PreserveQueue(ex))
+                        {
+                            // A spare WASAPI deck failed before this spot
+                            // started. Never leave hard spots queued for an
+                            // eventual manual replay outside the deadline.
+                            _queue.RemoveAll(item => item.IsHardSchedule &&
+                                string.Equals(item.BlockKey, candidate.BlockKey,
+                                    StringComparison.OrdinalIgnoreCase));
+                            warnings.Add("Saída AR indisponível: bloco rígido não iniciado/continuado; " +
+                                "comerciais restantes descartados. " + ex.Message);
+                            continue;
+                        }
                         if (AudioOutputFailurePolicy.RestoreFront(_queue, candidate, ex))
                         {
                             // The file is good. The spare WASAPI deck could
@@ -727,6 +757,29 @@ public sealed class StudioPlaybackEngine : IDisposable
         _airA.Envelope = 1;
         _airB.Envelope = 1;
         _currentDeck = _airA;
+    }
+
+    private bool CanStartQueuedHardAudio(QueueEntry entry)
+    {
+        if (!entry.IsHardSchedule) return true;
+        if (_activeHardBlockStarted && string.Equals(entry.BlockKey,
+                _activeHardBlockKey, StringComparison.OrdinalIgnoreCase)) return true;
+        return HardClockQueuePolicy.TryReadTime(entry.BlockKey, out var scheduled) &&
+            HardDeadlinePolicy.Check(scheduled, DateTime.Now) == HardDeadlineState.OnTime;
+    }
+
+    private void UpdateHardBlockContext(QueueEntry started)
+    {
+        if (started.IsHardSchedule)
+        {
+            _activeHardBlockKey = started.BlockKey;
+            _activeHardBlockStarted = true;
+        }
+        else
+        {
+            _activeHardBlockKey = null;
+            _activeHardBlockStarted = false;
+        }
     }
 
     private bool PlayNext(AudioDeck? completedDeck = null, long completedGeneration = 0,
@@ -775,6 +828,16 @@ public sealed class StudioPlaybackEngine : IDisposable
                     ended = true;
                     break;
                 }
+                if (!CanStartQueuedHardAudio(_queue[0]))
+                {
+                    var expired = _queue[0];
+                    _queue.RemoveAll(item => item.IsHardSchedule &&
+                        string.Equals(item.BlockKey, expired.BlockKey,
+                            StringComparison.OrdinalIgnoreCase));
+                    queueChanged = true;
+                    warnings.Add("Comercial rígido vencido retirado da fila: " + expired.BlockLabel);
+                    continue;
+                }
                 var next = _queue[0];
                 _queue.RemoveAt(0);
                 queueChanged = true;
@@ -788,11 +851,30 @@ public sealed class StudioPlaybackEngine : IDisposable
                             ?? throw new FileNotFoundException("Hora certa HHmm não encontrada no banco de MP3.");
                     _currentDeck.Play(next.Path, _skipSilence);
                     _deferTransition = false;
+                    UpdateHardBlockContext(next);
                     started = Copy(next);
                     break;
                 }
                 catch (Exception ex)
                 {
+                    if (next.IsHardSchedule && AudioOutputFailurePolicy.PreserveQueue(ex))
+                    {
+                        // Hard spots are the exception to front-of-queue
+                        // recovery: keeping them could replay a commercial
+                        // minutes after its exact-time window.
+                        _queue.RemoveAll(item => item.IsHardSchedule &&
+                            string.Equals(item.BlockKey, next.BlockKey,
+                                StringComparison.OrdinalIgnoreCase));
+                        _activeHardBlockKey = null;
+                        _activeHardBlockStarted = false;
+                        _requiresManualAudioRecovery = true;
+                        _current = null;
+                        _playing = false;
+                        ended = true;
+                        warnings.Add("Saída AR indisponível durante comercial rígido; " +
+                            "bloco não será repetido após recuperar a placa. " + ex.Message);
+                        break;
+                    }
                     if (AudioOutputFailurePolicy.RestoreFront(_queue, next, ex))
                     {
                         // A device failure must never drain the remaining
@@ -831,7 +913,7 @@ public sealed class StudioPlaybackEngine : IDisposable
         Id = item.Id, Code = item.Code, Title = item.Title,
         Kind = item.Kind, Path = item.Path, Loop = item.Loop, Enabled = item.Enabled,
         BlockKey = item.BlockKey, BlockLabel = item.BlockLabel,
-        ClockFolder = item.ClockFolder
+        ClockFolder = item.ClockFolder, IsHardSchedule = item.IsHardSchedule
     };
 
     private void ThrowIfDisposed()
