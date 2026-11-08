@@ -329,7 +329,11 @@ public sealed class StudioPlaybackEngine : IDisposable
         {
             ThrowIfDisposed();
             var i = afterId is null ? -1 : _queue.FindIndex(x => x.Id == afterId);
-            if (i < 0) _queue.Add(Copy(entry));
+            // "After the audio on air" means NEXT, not the end of the
+            // internal look-ahead buffer. Do not alter the planned TXT feed.
+            if (afterId is not null && afterId == _current?.Id)
+                _queue.Insert(0, Copy(entry));
+            else if (i < 0) _queue.Add(Copy(entry));
             else _queue.Insert(i + 1, Copy(entry));
             warm = _skipSilence;
         }
