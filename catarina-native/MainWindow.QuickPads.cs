@@ -344,7 +344,61 @@ public partial class MainWindow
             LegacyAcervoColumn.Width = new GridLength(settings.AcervoPanelShare, GridUnitType.Star);
             LegacyMixerColumn.Width = new GridLength(settings.MixerPanelShare, GridUnitType.Star);
         }
+        LegacyLayoutLocked.IsChecked = settings.PanelLayoutLocked;
+        ApplyLegacyLayoutLock();
         ApplyNativeMixerVolumes();
+    }
+
+    private void LegacyLayoutMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { ContextMenu: { } menu } button)
+        {
+            menu.PlacementTarget = button;
+            menu.IsOpen = true;
+        }
+    }
+
+    private void LegacyLayoutPreset_Click(object sender, RoutedEventArgs e)
+    {
+        if (LegacyLayoutLocked.IsChecked == true)
+        {
+            SetStatus("Destrave o cadeado do layout antes de mudar o tamanho dos painéis.", true);
+            return;
+        }
+        var preset = (sender as MenuItem)?.Tag as string;
+        var (grade, acervo, mixer) = preset switch
+        {
+            "grade" => (56d, 28d, 16d),
+            "acervo" => (30d, 52d, 18d),
+            "mixer" => (34d, 32d, 34d),
+            _ => (42d, 40d, 18d)
+        };
+        LegacyGradeColumn.Width = new GridLength(grade, GridUnitType.Star);
+        LegacyAcervoColumn.Width = new GridLength(acervo, GridUnitType.Star);
+        LegacyMixerColumn.Width = new GridLength(mixer, GridUnitType.Star);
+        // Persistir as larguras efetivamente calculadas, não as dimensões do preset anterior.
+        UpdateLayout();
+        SaveNativeSurface();
+        SetStatus("Novo layout aplicado e salvo. Também é possível ajustar pelas divisórias.");
+    }
+
+    private void LegacyLayoutLock_Click(object sender, RoutedEventArgs e)
+    {
+        ApplyLegacyLayoutLock();
+        if (_loading) return;
+        SaveNativeSurface();
+        SetStatus(LegacyLayoutLocked.IsChecked == true
+            ? "Painéis travados. A largura será preservada." :
+            "Painéis destravados. Arraste as divisórias para ajustar.");
+    }
+
+    private void ApplyLegacyLayoutLock()
+    {
+        var unlocked = LegacyLayoutLocked.IsChecked != true;
+        LegacySplitterLeft.IsEnabled = unlocked;
+        LegacySplitterRight.IsEnabled = unlocked;
+        LegacyLayoutLocked.ToolTip = unlocked
+            ? "Clique para travar o layout atual" : "Clique para destravar as divisórias";
     }
 
     private void LegacyColumns_DragCompleted(object sender,
@@ -470,7 +524,8 @@ public partial class MainWindow
                 ButtonsDeviceId = ButtonsDeviceCombo.SelectedValue as string ?? "",
                 GradePanelShare = panelScale > 0 ? LegacyGradeColumn.ActualWidth * panelScale : 42,
                 AcervoPanelShare = panelScale > 0 ? LegacyAcervoColumn.ActualWidth * panelScale : 40,
-                MixerPanelShare = panelScale > 0 ? LegacyMixerColumn.ActualWidth * panelScale : 18
+                MixerPanelShare = panelScale > 0 ? LegacyMixerColumn.ActualWidth * panelScale : 18,
+                PanelLayoutLocked = LegacyLayoutLocked.IsChecked == true
             });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

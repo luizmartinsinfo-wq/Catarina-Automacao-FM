@@ -259,7 +259,7 @@
             </WrapPanel>
           </Grid>
         </Border>
-        <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch"
+        <GridSplitter x:Name="LegacySplitterLeft" Grid.Column="1" Width="5" HorizontalAlignment="Stretch"
                       Background="#396179" ShowsPreview="True"
                       DragCompleted="LegacyColumns_DragCompleted" />
 
@@ -355,7 +355,7 @@
                        FontSize="11">Duplo clique: inserir após a seleção · pré-escuta independente</TextBlock>
           </Grid>
         </Border>
-        <GridSplitter Grid.Column="3" Width="5" HorizontalAlignment="Stretch"
+        <GridSplitter x:Name="LegacySplitterRight" Grid.Column="3" Width="5" HorizontalAlignment="Stretch"
                       Background="#396179" ShowsPreview="True"
                       DragCompleted="LegacyColumns_DragCompleted" />
 
@@ -363,9 +363,30 @@
                 BorderThickness="1" CornerRadius="9" Margin="3,0,0,0">
           <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="8">
-              <DockPanel Margin="2,2,2,6">
-                <TextBlock FontWeight="Bold" Foreground="#8DE3CC" FontSize="14">MIXER · SAÍDAS</TextBlock>
-              </DockPanel>
+              <WrapPanel Margin="2,2,2,6" Orientation="Horizontal">
+                <TextBlock FontWeight="Bold" Foreground="#8DE3CC" FontSize="14"
+                           VerticalAlignment="Center">MIXER · SAÍDAS</TextBlock>
+                <Button Content="▦ LAYOUT" Padding="6,4" FontSize="10"
+                        Click="LegacyLayoutMenu_Click"
+                        ToolTip="Escolha uma disposição para a GRADE, o ACERVO e o MIXER">
+                  <Button.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="Estúdio equilibrado" Tag="equilibrado"
+                                Click="LegacyLayoutPreset_Click" />
+                      <MenuItem Header="GRADE ampliada" Tag="grade"
+                                Click="LegacyLayoutPreset_Click" />
+                      <MenuItem Header="ACERVO ampliado" Tag="acervo"
+                                Click="LegacyLayoutPreset_Click" />
+                      <MenuItem Header="MIXER ampliado" Tag="mixer"
+                                Click="LegacyLayoutPreset_Click" />
+                    </ContextMenu>
+                  </Button.ContextMenu>
+                </Button>
+                <CheckBox x:Name="LegacyLayoutLocked" Content="🔒"
+                          VerticalAlignment="Center" Margin="6,0,0,0"
+                          ToolTip="Travar/destravar larguras dos painéis"
+                          Click="LegacyLayoutLock_Click" />
+              </WrapPanel>
               <UniformGrid Columns="2">
                 <Border Background="#123D37" CornerRadius="6" Padding="6" Margin="2">
                   <StackPanel>

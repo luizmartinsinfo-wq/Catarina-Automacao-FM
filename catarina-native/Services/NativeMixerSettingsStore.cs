@@ -17,6 +17,7 @@ public sealed record NativeMixerSettings
     public double GradePanelShare { get; init; } = 42;
     public double AcervoPanelShare { get; init; } = 40;
     public double MixerPanelShare { get; init; } = 18;
+    public bool PanelLayoutLocked { get; init; }
 }
 
 public static class NativeMixerSettingsStore
