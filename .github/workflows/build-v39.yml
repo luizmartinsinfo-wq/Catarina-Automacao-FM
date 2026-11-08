@@ -134,6 +134,48 @@ jobs:
             Set-Content -LiteralPath $main -Value $text -Encoding UTF8
           }
 
+      - name: Aplicar rodada 2 completa V39
+        shell: pwsh
+        run: |
+          $parts = @(Get-ChildItem -LiteralPath 'staging-v39' -Filter 'round2.part.*' -File | Sort-Object Name)
+          if ($parts.Count -ne 6) {
+            throw "Esperados 6 blocos da rodada 2; encontrados $($parts.Count)"
+          }
+
+          $encoded = ($parts | ForEach-Object { (Get-Content -LiteralPath $_.FullName -Raw).Trim() }) -join ''
+          $gzPath = Join-Path $PWD 'build-v39\v39-round2.patch.gz'
+          $patchPath = Join-Path $PWD 'build-v39\v39-round2.patch'
+          [IO.File]::WriteAllBytes($gzPath, [Convert]::FromBase64String($encoded))
+
+          $input = [IO.File]::OpenRead($gzPath)
+          try {
+            $gzip = [IO.Compression.GZipStream]::new($input, [IO.Compression.CompressionMode]::Decompress)
+            try {
+              $output = [IO.File]::Create($patchPath)
+              try { $gzip.CopyTo($output) } finally { $output.Dispose() }
+            } finally { $gzip.Dispose() }
+          } finally { $input.Dispose() }
+
+          Push-Location 'base-src'
+          try {
+            git apply --check --ignore-space-change --ignore-whitespace "$patchPath"
+            if ($LASTEXITCODE -ne 0) { throw 'Validacao da rodada 2 falhou' }
+            git apply --ignore-space-change --ignore-whitespace "$patchPath"
+            if ($LASTEXITCODE -ne 0) { throw 'Aplicacao da rodada 2 falhou' }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Hotfix final da rodada 2
+        shell: pwsh
+        run: |
+          $settings = Join-Path $env:CATARINA_ROOT 'MainWindow.Settings.cs'
+          if (Test-Path -LiteralPath $settings) {
+            $text = Get-Content -LiteralPath $settings -Raw
+            $text = $text.Replace(', DockPanel.Dock = Dock.Right', '')
+            Set-Content -LiteralPath $settings -Value $text -Encoding UTF8
+          }
+
       - name: Executar testes V39 quando o harness estiver completo
         shell: pwsh
         run: |
@@ -175,7 +217,7 @@ jobs:
           if (-not $exe) { throw 'Catarina.Native.exe nao encontrado' }
 
           New-Item -ItemType Directory -Path 'build-v39-output' -Force | Out-Null
-          $dest = 'build-v39-output/Catarina_Automacao_FM_Nativo_V39_COMPLETA_Windows11.exe'
+          $dest = 'build-v39-output/Catarina_Automacao_FM_Nativo_V39_COMPLETA_2_Windows11.exe'
           Copy-Item -LiteralPath $exe.FullName -Destination $dest -Force
           Get-Item -LiteralPath $dest | Format-List FullName,Length
           Get-FileHash -Algorithm SHA256 $dest
@@ -183,7 +225,7 @@ jobs:
       - name: Disponibilizar EXE
         uses: actions/upload-artifact@v4
         with:
-          name: Catarina_Automacao_FM_Nativo_V39_COMPLETA_Windows11
-          path: build-v39-output/Catarina_Automacao_FM_Nativo_V39_COMPLETA_Windows11.exe
+          name: Catarina_Automacao_FM_Nativo_V39_COMPLETA_2_Windows11
+          path: build-v39-output/Catarina_Automacao_FM_Nativo_V39_COMPLETA_2_Windows11.exe
           if-no-files-found: error
           retention-days: 30
