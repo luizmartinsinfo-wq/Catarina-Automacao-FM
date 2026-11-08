@@ -1,0 +1,48 @@
+name: Catarina Automacao FM R4P47 - pacote codigo fonte
+
+on:
+  push:
+    branches: [r4p47]
+    paths:
+      - .github/workflows/fonte-r4p47.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pacote-fonte:
+    runs-on: windows-2022
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v4
+
+      - name: Montar fonte completa da R4P47
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dest = 'Catarina_Automacao_FM_R4P47_Fonte'
+          Expand-Archive -LiteralPath 'Catarina_Automacao_FM_R4P32_Fonte.zip' -DestinationPath $dest -Force
+          $base = (Resolve-Path 'r4p33-code').Path
+          Get-ChildItem -LiteralPath $base -File -Recurse | ForEach-Object {
+            $relative = $_.FullName.Substring($base.Length + 1)
+            $path = Join-Path $dest $relative
+            New-Item -ItemType Directory -Path (Split-Path $path -Parent) -Force | Out-Null
+            Copy-Item -LiteralPath $_.FullName -Destination $path -Force
+          }
+          foreach ($required in @('go.mod','server.go','elevenlabs_tts.go','web/index.html','web/studio-clock-modal-r4p47.js')) {
+            if (-not (Test-Path (Join-Path $dest $required))) { throw "Arquivo obrigatorio ausente: $required" }
+          }
+          New-Item -ItemType Directory -Path 'dist' -Force | Out-Null
+          Compress-Archive -LiteralPath $dest -DestinationPath 'dist/Catarina_Automacao_FM_R4P47_Codigo_Fonte.zip' -CompressionLevel Optimal -Force
+          $zip = Get-Item 'dist/Catarina_Automacao_FM_R4P47_Codigo_Fonte.zip'
+          if ($zip.Length -lt 500000) { throw 'Pacote de fonte inesperadamente pequeno' }
+          Write-Host "Pacote completo: $($zip.Length) bytes"
+
+      - name: Publicar codigo fonte R4P47
+        uses: actions/upload-artifact@v4
+        with:
+          name: Catarina_Automacao_FM_R4P47_Codigo_Fonte
+          path: dist/Catarina_Automacao_FM_R4P47_Codigo_Fonte.zip
+          if-no-files-found: error
+          retention-days: 90
