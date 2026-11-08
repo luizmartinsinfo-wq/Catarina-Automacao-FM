@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -18,6 +19,16 @@ namespace Catarina.Native;
 
 public partial class MainWindow : Window
 {
+    public static readonly DependencyProperty CurrentAirProgressProperty =
+        DependencyProperty.Register(nameof(CurrentAirProgress), typeof(double),
+            typeof(MainWindow), new PropertyMetadata(0d));
+
+    public double CurrentAirProgress
+    {
+        get => (double)GetValue(CurrentAirProgressProperty);
+        private set => SetValue(CurrentAirProgressProperty, value);
+    }
+
     private static readonly HashSet<string> AudioExtensions =
         new(StringComparer.OrdinalIgnoreCase) { ".mp3", ".wav" };
 
@@ -33,9 +44,15 @@ public partial class MainWindow : Window
     private Point _dragStart;
     private Point _queueDragStart;
     private string? _queueDragEntryId;
+    private Point _operationalDragStart;
+    private string? _operationalDragEntryId;
     private sealed record QueueMoveDrag(string Id);
     private bool _loading = true;
     private string _libraryFolder = "";
+    private string _legacyAcervoRoot = "";
+    private string _legacyAcervoCurrent = "";
+    private int _legacyAcervoBrowseRevision;
+    private sealed record LegacyFolderShortcut(string Name, string Path, string Glyph);
     private string _txtGradeFolder = "";
     private string _txtMapFolder = "";
     private string _catalogFile = "";
@@ -82,6 +99,7 @@ public partial class MainWindow : Window
         RehostLegacyStudioGrids();
         QueueGrid.ItemsSource = _queue;
         LibraryGrid.ItemsSource = _library;
+        CollectionViewSource.GetDefaultView(_library).Filter = LegacyLibraryMatchesSearch;
         _engine.QueueChanged += () => OnUi(() =>
         {
             RefreshQueue();
@@ -306,6 +324,8 @@ public partial class MainWindow : Window
             _engine.IsPlaying ? "Reprodução automática em andamento" :
             $"Aguardando reprodução · {_queue.Count} itens na fila";
         PlayButton.Content = _engine.IsPaused ? "▶ RETOMAR" : "▶ PLAY";
+        LegacyPlayPauseButton.Content = _engine.IsPaused ? "▶ CONTINUAR" :
+            _engine.IsPlaying ? "Ⅱ PAUSAR FILA" : "▶ PLAY";
         UpdateLegacyTransport();
     }
 
@@ -354,6 +374,9 @@ public partial class MainWindow : Window
             ? duration.Value - remaining.Value : TimeSpan.Zero;
         if (elapsed < TimeSpan.Zero) elapsed = TimeSpan.Zero;
         LegacyElapsedText.Text = elapsed.ToString(@"mm\:ss", CultureInfo.InvariantCulture);
+        CurrentAirProgress = duration is { TotalSeconds: > 0 }
+            ? Math.Clamp(elapsed.TotalSeconds / duration.Value.TotalSeconds * 100d, 0d, 100d)
+            : 0d;
         LegacyGradeStatusText.Text = AutoTxtCheckbox.IsChecked == true
             ? "GRADE + MAPA · ATIVO" : "GRADE + MAPA · MANUAL";
     }
@@ -494,6 +517,135 @@ public partial class MainWindow : Window
         if (!string.Equals(_libraryFolder, folder, StringComparison.OrdinalIgnoreCase))
             _catalogCache.Invalidate();
         _libraryFolder = folder;
+        // The catalog still resolves against the configured music directory.
+        // Visiting other folders in the Studio must not modify that setting.
+        _legacyAcervoRoot = FindLegacyAcervoRoot(folder);
+        _legacyAcervoCurrent = folder;
+        RefreshLegacyFolderNavigation();
+        await LoadLegacyAcervoItemsAsync(folder);
+    }
+
+    private static string FindLegacyAcervoRoot(string folder)
+    {
+        var parent = Directory.GetParent(folder);
+        if (parent is null || !parent.Exists) return folder;
+        try
+        {
+            var categories = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "MUSICAS", "MÚSICAS", "COMERCIAIS", "VINHETAS", "TRILHAS",
+                "CHAMADAS", "SPOTS", "JINGLES", "LOCUCOES", "LOCUÇÕES"
+            };
+            var siblingCategories = Directory.EnumerateDirectories(parent.FullName)
+                .Select(Path.GetFileName).Count(name => name is not null && categories.Contains(name));
+            if (siblingCategories >= 2) return parent.FullName;
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+        return folder;
+    }
+
+    private static string LegacyFolderGlyph(string name) => name.ToUpperInvariant() switch
+    {
+        "MUSICAS" or "MÚSICAS" or "BLIZ DO DIA" or "BLITZ DO DIA" => "♫",
+        "VINHETAS" => "▣",
+        "TRILHAS" => "♬",
+        "COMERCIAIS" or "SPOTS" => "📣",
+        "CHAMADAS" or "LOCUCOES" or "LOCUÇÕES" => "◈",
+        _ => "▱"
+    };
+
+    private void RefreshLegacyFolderNavigation()
+    {
+        if (LegacyQuickFolderList is null || LegacySubfolderList is null) return;
+        if (!Directory.Exists(_legacyAcervoRoot) || !Directory.Exists(_legacyAcervoCurrent))
+        {
+            LegacyQuickFolderList.ItemsSource = null;
+            LegacySubfolderList.ItemsSource = null;
+            return;
+        }
+        try
+        {
+            var top = Directory.EnumerateDirectories(_legacyAcervoRoot)
+                .OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase)
+                .Select(path => new LegacyFolderShortcut(Path.GetFileName(path), path,
+                    LegacyFolderGlyph(Path.GetFileName(path))))
+                .ToArray();
+            LegacyQuickFolderList.ItemsSource =
+                new[] { new LegacyFolderShortcut("INÍCIO", _legacyAcervoRoot, "⌂") }
+                    .Concat(top).ToArray();
+            LegacySubfolderList.ItemsSource = Directory.EnumerateDirectories(_legacyAcervoCurrent)
+                .OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase)
+                .Select(path => new LegacyFolderShortcut(Path.GetFileName(path), path, "▱"))
+                .ToArray();
+            LegacyFolderBreadcrumb.Text = _legacyAcervoCurrent;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SetStatus("Acervo: não foi possível listar algumas subpastas: " + ex.Message, true);
+        }
+    }
+
+    private bool IsLegacyAcervoPath(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(_legacyAcervoRoot)) return false;
+        var root = Path.GetFullPath(_legacyAcervoRoot).TrimEnd(Path.DirectorySeparatorChar);
+        var candidate = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar);
+        return string.Equals(candidate, root, StringComparison.OrdinalIgnoreCase) ||
+               candidate.StartsWith(root + Path.DirectorySeparatorChar,
+                   StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task NavigateLegacyAcervoAsync(string folder)
+    {
+        if (!IsLegacyAcervoPath(folder) || !Directory.Exists(folder))
+        {
+            SetStatus("Pasta indisponível ou fora do acervo escolhido.", true);
+            return;
+        }
+        _legacyAcervoCurrent = folder;
+        RefreshLegacyFolderNavigation();
+        await LoadLegacyAcervoItemsAsync(folder);
+    }
+
+    private void LegacyFolderShortcutButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string folder })
+            _ = NavigateLegacyAcervoAsync(folder);
+    }
+
+    private void LegacyFolderUpButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(_legacyAcervoCurrent)) return;
+        var parent = Directory.GetParent(_legacyAcervoCurrent)?.FullName;
+        if (parent is not null && IsLegacyAcervoPath(parent))
+            _ = NavigateLegacyAcervoAsync(parent);
+    }
+
+    private void LegacyFolderHomeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (Directory.Exists(_legacyAcervoRoot))
+            _ = NavigateLegacyAcervoAsync(_legacyAcervoRoot);
+        else BrowseLibraryButton_Click(sender, e);
+    }
+
+    private bool LegacyLibraryMatchesSearch(object item)
+    {
+        if (item is not QueueEntry audio) return false;
+        var search = LegacyLibrarySearch?.Text.Trim() ?? "";
+        return search.Length == 0 || audio.Title.Contains(search,
+            StringComparison.CurrentCultureIgnoreCase);
+    }
+
+    private void LegacyLibrarySearch_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (LibraryGrid?.ItemsSource is not null)
+            CollectionViewSource.GetDefaultView(_library).Refresh();
+    }
+
+    private async Task LoadLegacyAcervoItemsAsync(string folder)
+    {
+        var revision = System.Threading.Interlocked.Increment(ref _legacyAcervoBrowseRevision);
         LibraryFolderText.Text = folder;
         SetStatus("Carregando biblioteca…");
         try
@@ -505,9 +657,10 @@ public partial class MainWindow : Window
                 .Take(5000)
                 .Select(QueueEntry.FromFile)
                 .ToArray());
+            if (revision != _legacyAcervoBrowseRevision) return;
             _library.Clear();
             foreach (var audio in files) _library.Add(audio);
-            SetStatus($"Biblioteca carregada: {_library.Count} áudios. Dois cliques inserem após o item selecionado.");
+            SetStatus($"Acervo: {_library.Count} áudios em {Path.GetFileName(folder)}. Dois cliques inserem após a seleção.");
         }
         catch (Exception ex) { SetStatus("Falha ao carregar biblioteca: " + ex.Message, true); }
     }
@@ -577,7 +730,8 @@ public partial class MainWindow : Window
     {
         new TtsStudioWindow(entry =>
         {
-            _engine.Insert(entry, (QueueGrid.SelectedItem as QueueEntry)?.Id);
+            if (!TryGetStudioInsertionPoint(out var afterId)) return;
+            _engine.Insert(entry, afterId);
             SaveSession(silent: true);
         }) { Owner = this }.Show();
     }
@@ -589,11 +743,12 @@ public partial class MainWindow : Window
             SetStatus("Escolha primeiro a pasta do banco de hora certa.", true);
             return;
         }
+        if (!TryGetStudioInsertionPoint(out var afterId)) return;
         _engine.Insert(new QueueEntry
         {
             Code = "+HC", Title = "HORA CERTA · momento da execução",
             Kind = "clock", ClockFolder = _hourBankFolder
-        }, (QueueGrid.SelectedItem as QueueEntry)?.Id);
+        }, afterId);
         SaveSession(silent: true);
         SetStatus("+HC inserido: selecionará HHmm.mp3 quando chegar a vez de tocar.");
     }
@@ -678,6 +833,105 @@ public partial class MainWindow : Window
 
     private void OperationalPreviewButton_Click(object sender, RoutedEventArgs e) =>
         PreviewSelectedOperationalAudio();
+
+    private bool SelectOperationalCard(object sender)
+    {
+        if (sender is not FrameworkElement { Tag: OperationalScheduleRow row }) return false;
+        // The cards are rows of the SAME operational projection used by AR.
+        // Reuse the existing selected-row handlers, including CUE isolation.
+        OperationalScheduleGrid.SelectedItem = row;
+        return true;
+    }
+
+    private void OperationalCardPreviewButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectOperationalCard(sender)) PreviewSelectedOperationalAudio();
+    }
+
+    private void OperationalCardMoveUpButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectOperationalCard(sender)) OperationalMoveUpButton_Click(sender, e);
+    }
+
+    private void OperationalCardMoveDownButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectOperationalCard(sender)) OperationalMoveDownButton_Click(sender, e);
+    }
+
+    private void OperationalCardRemoveButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectOperationalCard(sender)) OperationalRemoveButton_Click(sender, e);
+    }
+
+    private static bool IsMouseInsideButton(DependencyObject? source, DependencyObject stop)
+    {
+        for (var node = source; node is not null && !ReferenceEquals(node, stop);)
+        {
+            if (node is System.Windows.Controls.Primitives.ButtonBase) return true;
+            node = node is Visual or System.Windows.Media.Media3D.Visual3D
+                ? System.Windows.Media.VisualTreeHelper.GetParent(node)
+                : LogicalTreeHelper.GetParent(node);
+        }
+        return false;
+    }
+
+    private void OperationalScheduleGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _operationalDragEntryId = null;
+        if (IsMouseInsideButton(e.OriginalSource as DependencyObject, OperationalScheduleGrid)) return;
+        var row = ItemsControl.ContainerFromElement(OperationalScheduleGrid,
+            e.OriginalSource as DependencyObject) as DataGridRow;
+        if (row?.Item is OperationalScheduleRow { CanEditQueue: true, QueuedItem: { } queued })
+        {
+            _operationalDragStart = e.GetPosition(OperationalScheduleGrid);
+            _operationalDragEntryId = queued.Id;
+        }
+    }
+
+    private void OperationalScheduleGrid_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed || _operationalDragEntryId is null) return;
+        var current = e.GetPosition(OperationalScheduleGrid);
+        if (Math.Abs(current.X - _operationalDragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(current.Y - _operationalDragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+        var moving = _operationalDragEntryId;
+        _operationalDragEntryId = null;
+        DragDrop.DoDragDrop(OperationalScheduleGrid,
+            new DataObject(typeof(QueueMoveDrag), new QueueMoveDrag(moving)), DragDropEffects.Move);
+    }
+
+    private void OperationalScheduleGrid_DragOver(object sender, DragEventArgs e)
+    {
+        var row = ItemsControl.ContainerFromElement(OperationalScheduleGrid,
+            e.OriginalSource as DependencyObject) as DataGridRow;
+        var target = row?.Item as OperationalScheduleRow;
+        var valid = target is null || target.CanEditQueue;
+        e.Effects = !valid ? DragDropEffects.None :
+            e.Data.GetDataPresent(typeof(QueueMoveDrag)) ? DragDropEffects.Move :
+            e.Data.GetDataPresent(typeof(QueueEntry)) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OperationalScheduleGrid_Drop(object sender, DragEventArgs e)
+    {
+        var row = ItemsControl.ContainerFromElement(OperationalScheduleGrid,
+            e.OriginalSource as DependencyObject) as DataGridRow;
+        var target = row?.Item as OperationalScheduleRow;
+        if (target is not null && !target.CanEditQueue)
+        {
+            SetStatus("Arraste sobre um áudio já carregado NA FILA. O planejamento futuro não é alterado.", true);
+            e.Handled = true;
+            return;
+        }
+        if (e.Data.GetData(typeof(QueueMoveDrag)) is QueueMoveDrag moving)
+        {
+            _engine.MoveToAfter(moving.Id, target?.QueuedItem?.Id);
+            SetStatus("Áudio movido na mesma fila contínua do AR.");
+        }
+        else if (e.Data.GetData(typeof(QueueEntry)) is QueueEntry audio)
+            AddLibraryAudio(audio, target?.QueuedItem?.Id);
+        e.Handled = true;
+    }
 
     private void OperationalScheduleGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
@@ -1946,6 +2200,7 @@ public partial class MainWindow : Window
 
     private void AddFilesButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!TryGetStudioInsertionPoint(out var afterId)) return;
         var dialog = new OpenFileDialog
         {
             Title = "Inserir áudio na grade nativa",
@@ -1954,7 +2209,6 @@ public partial class MainWindow : Window
             CheckFileExists = true
         };
         if (dialog.ShowDialog(this) != true) return;
-        var afterId = (QueueGrid.SelectedItem as QueueEntry)?.Id;
         foreach (var path in dialog.FileNames)
         {
             var entry = QueueEntry.FromFile(path);
@@ -1969,10 +2223,25 @@ public partial class MainWindow : Window
         if (LibraryGrid.SelectedItem is QueueEntry audio) AddLibraryAudio(audio);
     }
 
+    private bool TryGetStudioInsertionPoint(out string? afterId)
+    {
+        var selected = SelectedOperationalRow();
+        afterId = selected?.QueuedItem?.Id;
+        if (selected is not null && selected.QueuedItem is null)
+        {
+            SetStatus("Este item futuro ainda não está na fila carregada. " +
+                "Selecione um áudio no AR ou NA FILA para inserir após ele.", true);
+            return false;
+        }
+        return true;
+    }
+
     private void AddLibraryAudio(QueueEntry audio, string? afterId = null)
     {
-        _engine.Insert(QueueEntry.FromFile(audio.Path),
-            afterId ?? (QueueGrid.SelectedItem as QueueEntry)?.Id);
+        // The Studio's card selection is the operator's insertion point.
+        // The hidden technical QueueGrid must not override that decision.
+        if (afterId is null && !TryGetStudioInsertionPoint(out afterId)) return;
+        _engine.Insert(QueueEntry.FromFile(audio.Path), afterId);
         SetStatus("Áudio incluído na grade: " + audio.Title);
     }
 
@@ -2107,6 +2376,11 @@ public partial class MainWindow : Window
             _ = ScanTxtAsync();
     }
     private void PauseButton_Click(object sender, RoutedEventArgs e) => Execute(_engine.Pause);
+    private void LegacyPausePlayButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_engine.IsPlaying && !_engine.IsPaused) PauseButton_Click(sender, e);
+        else PlayButton_Click(sender, e);
+    }
     private void NextButton_Click(object sender, RoutedEventArgs e)
     {
         Execute(_engine.Next);
