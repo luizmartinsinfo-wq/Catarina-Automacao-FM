@@ -224,19 +224,18 @@
               <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" />
               <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
-            <WrapPanel Grid.Row="0" Margin="6,6,4,3">
-              <Button Content="Ⅱ PAUSAR FILA" Background="#206E60" FontWeight="Bold"
-                      Click="PauseButton_Click" />
+            <UniformGrid Grid.Row="0" Rows="1" Columns="5" Margin="6,6,4,3" Height="49">
+              <Button x:Name="LegacyPlayPauseButton" Content="▶ PLAY" Background="#206E60" FontWeight="Bold"
+                      Padding="3,5" Click="LegacyPausePlayButton_Click" />
               <Button Content="⏭ PRÓXIMO" Background="#78552E" FontWeight="Bold"
+                      Padding="3,5"
                       Click="NextButton_Click" />
-              <Button Content="＋ PAUSA NA GRADE" IsEnabled="False"
+              <Button Content="＋ PAUSA GRADE" IsEnabled="False" Padding="3,5"
                       ToolTip="Comando de pausa: integração nativa em desenvolvimento." />
-              <Button Content="⌖ CENTRALIZAR" Click="OperationalGoToAirButton_Click" />
-              <Button Content="■ PARAR TUDO" Background="#7C344D" FontWeight="Bold"
+              <Button Content="⌖ CENTRALIZAR" Padding="3,5" Click="OperationalGoToAirButton_Click" />
+              <Button Content="■ PARAR TUDO" Background="#7C344D" FontWeight="Bold" Padding="3,5"
                       Click="StopButton_Click" />
-              <Button Content="▶ PLAY" Style="{StaticResource AccentButton}"
-                      Click="PlayButton_Click" />
-            </WrapPanel>
+            </UniformGrid>
             <DockPanel Grid.Row="1" Background="#173C38" Margin="6,0,6,5" LastChildFill="True">
               <Button Content="◷ Ir para agora" DockPanel.Dock="Right"
                       Click="OperationalGoToAirButton_Click" />
@@ -268,14 +267,82 @@
               <Button Content="＋ Arquivo" DockPanel.Dock="Right" Click="AddFilesButton_Click" />
               <Button Content="■ Stop" DockPanel.Dock="Right" Click="StopPreviewButton_Click" />
               <Button Content="▶ Pré-escuta" DockPanel.Dock="Right" Click="PreviewButton_Click" />
-              <Button Content="⌂ Pasta" DockPanel.Dock="Right" Click="BrowseLibraryButton_Click" />
+              <Button Content="⌂ Escolher pasta" DockPanel.Dock="Right" Click="BrowseLibraryButton_Click" />
               <TextBlock VerticalAlignment="Center" FontWeight="Bold"
                          Foreground="#90E6CB">ACERVO DE ÁUDIOS</TextBlock>
             </DockPanel>
-            <TextBlock Grid.Row="1" Text="{Binding Text, ElementName=LibraryFolderText}"
-                       TextTrimming="CharacterEllipsis" Foreground="#B6C8D7"
-                       Margin="11,2,10,7" FontSize="11" />
-            <ContentControl Grid.Row="2" x:Name="LegacyLibraryHost" Margin="8,0" />
+            <DockPanel Grid.Row="1" Background="#19334B" Margin="7,1,7,5">
+              <Button Content="↑" DockPanel.Dock="Left" Click="LegacyFolderUpButton_Click"
+                      ToolTip="Voltar uma pasta, sem alterar o acervo configurado" Padding="8,5" />
+              <Button Content="⌂" DockPanel.Dock="Left" Click="LegacyFolderHomeButton_Click"
+                      ToolTip="Pastas principais" Padding="8,5" />
+              <TextBlock x:Name="LegacyFolderBreadcrumb" VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" Foreground="#A8C9DC"
+                         Margin="7,0" FontSize="11">Selecione uma pasta</TextBlock>
+            </DockPanel>
+            <Grid Grid.Row="2" Margin="6,0,5,0">
+              <Grid.ColumnDefinitions><ColumnDefinition Width="139" />
+                <ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+              <Border Grid.Column="0" Background="#132737" CornerRadius="5" Margin="0,0,5,0">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Top" Foreground="#84A6B6" FontSize="10"
+                             FontWeight="Bold" Margin="7,10,2,7">ACESSO RÁPIDO</TextBlock>
+                  <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="LegacyQuickFolderList">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <Button Tag="{Binding Path}" Click="LegacyFolderShortcutButton_Click"
+                                  HorizontalContentAlignment="Left" Padding="4,9" Margin="3,1"
+                                  Background="#1B4053" ToolTip="{Binding Path}">
+                            <StackPanel Orientation="Horizontal">
+                              <TextBlock Text="{Binding Glyph}" FontSize="15"
+                                         Foreground="#CFABF4" Margin="0,0,5,0" />
+                              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+                                         FontSize="10" MaxWidth="91" VerticalAlignment="Center" />
+                            </StackPanel>
+                          </Button>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </DockPanel>
+              </Border>
+              <Grid Grid.Column="1">
+                <Grid.RowDefinitions><RowDefinition Height="Auto" />
+                  <RowDefinition Height="*" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <ScrollViewer Grid.Row="0" HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto" MaxHeight="100">
+                  <ItemsControl x:Name="LegacySubfolderList">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Button Tag="{Binding Path}" Click="LegacyFolderShortcutButton_Click"
+                                ToolTip="{Binding Path}" Padding="8,7" Margin="2"
+                                Background="#27435D">
+                          <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="📁" FontSize="13" Margin="0,0,5,0" />
+                            <TextBlock Text="{Binding Name}" FontSize="11" MaxWidth="130"
+                                       TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+                <ContentControl Grid.Row="1" x:Name="LegacyLibraryHost" Margin="3,1,2,0" />
+                <DockPanel Grid.Row="2" Margin="4,5,2,2">
+                  <TextBlock DockPanel.Dock="Left" Text="⌕" FontSize="18"
+                             Foreground="#8DDAC6" VerticalAlignment="Center" Margin="0,0,5,0" />
+                  <TextBox x:Name="LegacyLibrarySearch" Height="29"
+                           Background="#122A3D" Foreground="#F0F6FF"
+                           BorderBrush="#38627A" Padding="7,4"
+                           ToolTip="Pesquisar áudio nesta pasta"
+                           TextChanged="LegacyLibrarySearch_TextChanged" />
+                </DockPanel>
+              </Grid>
+            </Grid>
             <TextBlock Grid.Row="3" Foreground="#9CB7CA" Margin="12,6"
                        FontSize="11">Duplo clique: inserir após a seleção · pré-escuta independente</TextBlock>
           </Grid>
@@ -539,36 +606,117 @@
                       </WrapPanel>
                       <DataGrid x:Name="OperationalScheduleGrid" Grid.Row="1"
                                 IsReadOnly="True" CanUserAddRows="False" AutoGenerateColumns="False"
-                                CanUserSortColumns="False" EnableRowVirtualization="True"
+                                CanUserSortColumns="False" EnableRowVirtualization="True" AllowDrop="True"
+                                HeadersVisibility="None" RowHeaderWidth="0"
+                                HorizontalGridLinesBrush="Transparent" VerticalGridLinesBrush="Transparent"
+                                HorizontalScrollBarVisibility="Disabled"
                                 MouseDoubleClick="OperationalScheduleGrid_MouseDoubleClick"
+                                PreviewMouseLeftButtonDown="OperationalScheduleGrid_PreviewMouseLeftButtonDown"
+                                PreviewMouseMove="OperationalScheduleGrid_PreviewMouseMove"
+                                DragOver="OperationalScheduleGrid_DragOver"
+                                Drop="OperationalScheduleGrid_Drop"
                                 PreviewKeyDown="OperationalScheduleGrid_PreviewKeyDown">
                         <DataGrid.RowStyle>
                           <Style TargetType="DataGridRow">
-                            <Style.Triggers>
-                              <DataTrigger Binding="{Binding State}" Value="NO AR">
-                                <Setter Property="Background" Value="#235B3E" />
-                                <Setter Property="FontWeight" Value="Bold" />
-                              </DataTrigger>
-                              <DataTrigger Binding="{Binding State}" Value="NA FILA">
-                                <Setter Property="Background" Value="#334957" />
-                              </DataTrigger>
-                              <DataTrigger Binding="{Binding State}" Value="DESATIVADO">
-                                <Setter Property="Opacity" Value="0.52" />
-                              </DataTrigger>
-                              <DataTrigger Binding="{Binding State}" Value="ARQUIVO AUSENTE">
-                                <Setter Property="Background" Value="#432B31" />
-                              </DataTrigger>
-                            </Style.Triggers>
+                            <Setter Property="Background" Value="Transparent" />
+                            <Setter Property="BorderThickness" Value="0" />
+                            <Setter Property="MinHeight" Value="63" />
+                            <Setter Property="Padding" Value="0" />
                           </Style>
                         </DataGrid.RowStyle>
+                        <DataGrid.CellStyle>
+                          <Style TargetType="DataGridCell">
+                            <Setter Property="Background" Value="Transparent" />
+                            <Setter Property="BorderThickness" Value="0" />
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                          </Style>
+                        </DataGrid.CellStyle>
                         <DataGrid.Columns>
-                          <DataGridTextColumn Header="#" Binding="{Binding Order}" Width="40" />
-                          <DataGridTextColumn Header="HORA" Binding="{Binding Time}" Width="85" />
-                          <DataGridTextColumn Header="ORIGEM" Binding="{Binding Source}" Width="72" />
-                          <DataGridTextColumn Header="BLOCO" Binding="{Binding Block}" Width="78" />
-                          <DataGridTextColumn Header="CÓDIGO" Binding="{Binding Code}" Width="78" />
-                          <DataGridTextColumn Header="ÁUDIO / REFERÊNCIA" Binding="{Binding Title}" Width="3*" />
-                          <DataGridTextColumn Header="SITUAÇÃO" Binding="{Binding State}" Width="113" />
+                          <DataGridTemplateColumn Width="*">
+                            <DataGridTemplateColumn.CellTemplate>
+                              <DataTemplate>
+                                <Border x:Name="Card" Background="#1D3444" BorderBrush="#31556B"
+                                        BorderThickness="1,0,1,1" CornerRadius="5"
+                                        Margin="2,1" Padding="7,6">
+                                  <Grid>
+                                    <Grid.ColumnDefinitions>
+                                      <ColumnDefinition Width="66" />
+                                      <ColumnDefinition Width="30" />
+                                      <ColumnDefinition Width="*" />
+                                      <ColumnDefinition Width="102" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                      <TextBlock Text="{Binding DisplayTime}" Foreground="#AFE5E0"
+                                                 FontWeight="Bold" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                      <TextBlock Text="{Binding DisplayTimeDetail}" Foreground="#8FB3C7"
+                                                 FontSize="10" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                    <TextBlock Grid.Column="1" Text="{Binding DisplayKind}"
+                                               Foreground="#A695E7" FontSize="22"
+                                               VerticalAlignment="Center" />
+                                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                      <TextBlock x:Name="StateBadge" Text="{Binding DisplayState}"
+                                                 FontSize="10" FontWeight="Bold" Foreground="#79DCC3"
+                                                 Margin="0,0,0,2" />
+                                      <TextBlock Text="{Binding Title}" Foreground="#F1F7FF"
+                                                 FontSize="12" FontWeight="SemiBold"
+                                                 TextTrimming="CharacterEllipsis" />
+                                      <TextBlock Text="{Binding Subtitle}" Foreground="#9EB9CB"
+                                                 FontSize="10" Margin="0,2,0,0"
+                                                 TextTrimming="CharacterEllipsis" />
+                                      <ProgressBar x:Name="CardProgress" Minimum="0" Maximum="100"
+                                                   Value="{Binding CurrentAirProgress, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                   Background="#291B22" Foreground="#EAD5A6"
+                                                   Height="5" Margin="0,7,5,0" Visibility="Collapsed" />
+                                    </StackPanel>
+                                    <Grid Grid.Column="3" VerticalAlignment="Center">
+                                      <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" /><ColumnDefinition Width="29" />
+                                        <ColumnDefinition Width="29" />
+                                      </Grid.ColumnDefinitions>
+                                      <Button Grid.Column="0" Content="◀ Ouvir" Padding="2,6"
+                                              FontSize="10" ToolTip="Pré-escuta no canal independente"
+                                              Tag="{Binding}" IsEnabled="{Binding CanPreview}"
+                                              Click="OperationalCardPreviewButton_Click" />
+                                      <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <Button Content="↑" Padding="2,1" FontSize="10"
+                                                Tag="{Binding}" IsEnabled="{Binding CanEditQueue}"
+                                                ToolTip="Mover para cima" Click="OperationalCardMoveUpButton_Click" />
+                                        <Button Content="↓" Padding="2,1" FontSize="10"
+                                                Tag="{Binding}" IsEnabled="{Binding CanEditQueue}"
+                                                ToolTip="Mover para baixo" Click="OperationalCardMoveDownButton_Click" />
+                                      </StackPanel>
+                                      <Button Grid.Column="2" Content="×" FontSize="15" Padding="1,5"
+                                              Tag="{Binding}" IsEnabled="{Binding CanEditQueue}"
+                                              ToolTip="Remover somente da fila ativa"
+                                              Click="OperationalCardRemoveButton_Click" />
+                                    </Grid>
+                                  </Grid>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                  <DataTrigger Binding="{Binding State}" Value="NO AR">
+                                    <Setter TargetName="Card" Property="Background" Value="#5B3032" />
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="#E19C77" />
+                                    <Setter TargetName="Card" Property="Padding" Value="8,13" />
+                                    <Setter TargetName="StateBadge" Property="Foreground" Value="#FF9999" />
+                                    <Setter TargetName="CardProgress" Property="Visibility" Value="Visible" />
+                                  </DataTrigger>
+                                  <DataTrigger Binding="{Binding Order}" Value="01">
+                                    <Setter TargetName="Card" Property="Background" Value="#265A78" />
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="#71C4EF" />
+                                  </DataTrigger>
+                                  <DataTrigger Binding="{Binding State}" Value="ARQUIVO AUSENTE">
+                                    <Setter TargetName="Card" Property="Background" Value="#4A2A32" />
+                                    <Setter TargetName="StateBadge" Property="Foreground" Value="#FFAF83" />
+                                  </DataTrigger>
+                                  <DataTrigger Binding="{Binding State}" Value="DESATIVADO">
+                                    <Setter TargetName="Card" Property="Opacity" Value="0.5" />
+                                  </DataTrigger>
+                                </DataTemplate.Triggers>
+                              </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                          </DataGridTemplateColumn>
                         </DataGrid.Columns>
                       </DataGrid>
                     </Grid>
@@ -891,12 +1039,24 @@
                 </StackPanel>
               </DockPanel>
               <DataGrid x:Name="LibraryGrid" AlternationCount="2"
+                        HeadersVisibility="None" RowHeaderWidth="0"
+                        HorizontalScrollBarVisibility="Disabled"
                         MouseDoubleClick="LibraryGrid_MouseDoubleClick"
                         PreviewMouseLeftButtonDown="LibraryGrid_PreviewMouseLeftButtonDown"
                         PreviewMouseMove="LibraryGrid_PreviewMouseMove">
                 <DataGrid.Columns>
-                  <DataGridTextColumn Header="ARQUIVO" Binding="{Binding Title}" Width="2*" />
-                  <DataGridTextColumn Header="CAMINHO" Binding="{Binding Path}" Width="*" />
+                  <DataGridTemplateColumn Width="*">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <DockPanel Margin="5,3">
+                          <TextBlock DockPanel.Dock="Left" Text="♫" FontSize="21"
+                                     Foreground="#AA87DC" Margin="0,0,8,0" />
+                          <TextBlock Text="{Binding Title}" FontSize="12"
+                                     TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        </DockPanel>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
                 </DataGrid.Columns>
               </DataGrid>
             </DockPanel>
