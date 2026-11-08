@@ -8,7 +8,33 @@ namespace Catarina.Native.Services;
 // This projection never schedules, moves, or plays audio on its own.
 public sealed record OperationalScheduleRow(string Key, string Order, string Time,
     string Source, string Block, string Code, string Title, string State, string FileName,
-    QueueEntry? QueuedItem, PlannedAudioRow? PlannedItem);
+    QueueEntry? QueuedItem, PlannedAudioRow? PlannedItem)
+{
+    // These properties describe the existing air/24h projection. They never
+    // create a second queue and never change the playback scheduler.
+    public bool CanEditQueue => QueuedItem is not null &&
+        State is ("NA FILA" or "DESATIVADO");
+    public bool CanPreview => !string.IsNullOrWhiteSpace(
+        QueuedItem?.Path ?? PlannedItem?.AudioPath);
+    public string DisplayTime => State == "NO AR" ? "AGORA" :
+        Time.Contains(' ') ? Time[(Time.LastIndexOf(' ') + 1)..] : Time;
+    public string DisplayTimeDetail => Time.Contains(' ') ?
+        Time[..Time.LastIndexOf(' ')] : Order;
+    public string DisplayState => State switch
+    {
+        "NO AR" => "● TOCANDO AGORA",
+        "NA FILA" => "▶ NA FILA",
+        "PROGRAMADO" => "◷ PROGRAMADO",
+        "ARQUIVO AUSENTE" => "⚠ ARQUIVO NÃO ENCONTRADO",
+        "COMANDO DINÂMICO" => "✧ COMANDO DINÂMICO",
+        "DESATIVADO" => "○ DESATIVADO",
+        _ => State
+    };
+    public string DisplayKind => Source == "MAPA" ? "▣" :
+        (QueuedItem?.Kind.Contains("vinheta", StringComparison.OrdinalIgnoreCase) == true ||
+         Code.StartsWith("VHT", StringComparison.OrdinalIgnoreCase)) ? "▤" : "♫";
+    public string Subtitle => $"{Source}  ·  {Code}  ·  {Block}";
+}
 
 public static class OperationalScheduleProjection
 {
