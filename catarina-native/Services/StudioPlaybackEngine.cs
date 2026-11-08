@@ -462,6 +462,28 @@ public sealed class StudioPlaybackEngine : IDisposable
         lock (_sync) return _queue.Select(Copy).ToArray();
     }
 
+    public int DiscardExpiredWaiting(DateTime now)
+    {
+        int removed;
+        lock (_sync)
+        {
+            removed = _queue.RemoveAll(item =>
+                !string.IsNullOrWhiteSpace(item.BlockKey) &&
+                (item.IsHardSchedule
+                    ? !(_activeHardBlockStarted && string.Equals(item.BlockKey,
+                        _activeHardBlockKey, StringComparison.OrdinalIgnoreCase)) &&
+                      HardClockQueuePolicy.TryReadTime(item.BlockKey, out var at) &&
+                      HardDeadlinePolicy.Check(at, now) == HardDeadlineState.Missed
+                    : ChronologicalSchedulePolicy.Check(item, now) == ScheduledEntryState.Expired));
+        }
+        if (removed > 0)
+        {
+            QueueChanged?.Invoke();
+            Warning?.Invoke($"{removed} item(ns) de blocos TXT vencidos descartados pelo relógio.");
+        }
+        return removed;
+    }
+
     public void RestoreQueue(IEnumerable<QueueEntry> items)
     {
         string[] paths;
@@ -509,7 +531,10 @@ public sealed class StudioPlaybackEngine : IDisposable
             if ((_playing && !allowWhilePlaying) ||
                 !AtomicQueueAdmissionPolicy.CanAppend(_queue, entries, blockKey,
                     _playing ? _current?.BlockKey : null)) return false;
-            _queue.AddRange(entries.Select(Copy));
+            // Ordens TXT sao cronologicas, independentemente da ordem de
+            // chegada da geracao TTS ou de uma nova leitura da pasta.
+            var insertAt = ChronologicalSchedulePolicy.InsertBeforeLaterBlock(_queue, blockKey);
+            _queue.InsertRange(insertAt, entries.Select(Copy));
         }
         QueueChanged?.Invoke();
         return true;
@@ -571,13 +596,16 @@ public sealed class StudioPlaybackEngine : IDisposable
 
     public void Move(string id, int direction)
     {
+        bool moved = false;
         lock (_sync)
         {
             var i = _queue.FindIndex(q => q.Id == id);
             if (i < 0 || i + direction < 0 || i + direction >= _queue.Count) return;
             (_queue[i], _queue[i + direction]) = (_queue[i + direction], _queue[i]);
+            if (ChronologicalSchedulePolicy.IsChronological(_queue)) moved = true;
+            else (_queue[i], _queue[i + direction]) = (_queue[i + direction], _queue[i]);
         }
-        QueueChanged?.Invoke();
+        if (moved) QueueChanged?.Invoke();
     }
 
     public void MoveToAfter(string id, string? afterId)
@@ -585,7 +613,14 @@ public sealed class StudioPlaybackEngine : IDisposable
         bool changed;
         lock (_sync)
         {
+            var previous = _queue.ToArray();
             changed = QueueReorder.MoveAfter(_queue, id, afterId, q => q.Id);
+            if (changed && !ChronologicalSchedulePolicy.IsChronological(_queue))
+            {
+                _queue.Clear();
+                _queue.AddRange(previous);
+                changed = false;
+            }
         }
         if (changed) QueueChanged?.Invoke();
     }
@@ -861,6 +896,17 @@ public sealed class StudioPlaybackEngine : IDisposable
                 while (_queue.Count > 0)
                 {
                     var candidate = _queue[0];
+                    var slotState = ChronologicalSchedulePolicy.Check(candidate, DateTime.Now);
+                    if (slotState == ScheduledEntryState.Early) break;
+                    if (slotState == ScheduledEntryState.Expired)
+                    {
+                        _queue.RemoveAll(item => string.Equals(item.BlockKey,
+                            candidate.BlockKey, StringComparison.OrdinalIgnoreCase));
+                        queueChanged = true;
+                        warnings.Add("Bloco TXT vencido descartado antes da transição: " +
+                            candidate.BlockKey);
+                        continue;
+                    }
                     _queue.RemoveAt(0);
                     queueChanged = true;
                     if (!CanStartQueuedHardAudio(candidate))
@@ -1024,6 +1070,25 @@ public sealed class StudioPlaybackEngine : IDisposable
                     ended = true;
                     break;
                 }
+                var eligibility = ChronologicalSchedulePolicy.Check(_queue[0], DateTime.Now);
+                if (eligibility == ScheduledEntryState.Early)
+                {
+                    // Nao antecipar a proxima hora da GRADE/MAPA. O leitor
+                    // automatico reinicia no horario, sem alterar a fila.
+                    _playing = false;
+                    _current = null;
+                    ended = true;
+                    break;
+                }
+                if (eligibility == ScheduledEntryState.Expired)
+                {
+                    var expiredBlock = _queue[0].BlockKey;
+                    _queue.RemoveAll(item => string.Equals(item.BlockKey,
+                        expiredBlock, StringComparison.OrdinalIgnoreCase));
+                    queueChanged = true;
+                    warnings.Add("Bloco TXT fora da hora descartado: " + expiredBlock);
+                    continue;
+                }
                 if (!CanStartQueuedHardAudio(_queue[0]))
                 {
                     var expired = _queue[0];
@@ -1124,6 +1189,7 @@ public sealed class StudioPlaybackEngine : IDisposable
         Id = item.Id, Code = item.Code, Title = item.Title,
         Kind = item.Kind, Path = item.Path, Loop = item.Loop, Enabled = item.Enabled,
         BlockKey = item.BlockKey, BlockLabel = item.BlockLabel,
+        ValidUntil = item.ValidUntil,
         ClockFolder = item.ClockFolder, IsHardSchedule = item.IsHardSchedule,
         IsPauseCommand = item.IsPauseCommand
     };

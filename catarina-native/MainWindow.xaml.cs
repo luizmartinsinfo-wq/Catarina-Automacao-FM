@@ -163,7 +163,11 @@ public partial class MainWindow : Window
         _autoTxtTimer.Tick += async (_, _) => { await ScanTxtAsync(); TryContinueAir(); };
         _mainTimelineTimer.Tick += async (_, _) => await RefreshMainTimelineAsync();
         _clockTimer.Tick += async (_, _) => await ClockTickAsync();
-        _clockTimer.Tick += (_, _) => UpdateLegacyTransport();
+        _clockTimer.Tick += (_, _) =>
+        {
+            _engine.DiscardExpiredWaiting(DateTime.Now);
+            UpdateLegacyTransport();
+        };
         _checkpointTimer.Tick += (_, _) =>
         {
             SaveSession(silent: true);
@@ -1969,6 +1973,7 @@ public partial class MainWindow : Window
             var count = 0;
             foreach (var item in plan.Ready)
             {
+                if (item.Block.ScheduledAt < DateTime.Now) continue;
                 if (_preparedKeys.Contains(item.Key)) continue;
                 if (!_engine.TryAppendTestBlock(item.Items, item.Key)) continue;
                 _preparedKeys.Add(item.Key);
@@ -2551,6 +2556,8 @@ public partial class MainWindow : Window
         {
             if (block.HardStart)
                 throw new InvalidOperationException("Bloco com horário rígido: use apenas o agendador de teste.");
+            if (block.ScheduledAt < DateTime.Now)
+                throw new InvalidOperationException("O horario deste bloco TXT ja passou. Selecione um bloco futuro.");
             var key = ManualBatchPreparationPlanner.Key(block);
             if (_preparedKeys.Contains(key) ||
                 _engine.QueueSnapshot().Any(item => item.BlockKey == key))
@@ -2574,6 +2581,11 @@ public partial class MainWindow : Window
             }
             var generated = await TtsCommandStore.PrepareCodesAsync(block.Codes,
                 AutomaticTtsCheckbox.IsChecked == true, block);
+            if (block.ScheduledAt < DateTime.Now)
+            {
+                SetStatus($"Bloco {block.Source} {block.Start}: horario passou durante a preparacao; descartado.", true);
+                return;
+            }
             if (_engine.IsPlaying || _engine.IsPaused)
             {
                 SetStatus("AR ativado durante o preparo. Bloco não inserido.", true);
@@ -2597,6 +2609,13 @@ public partial class MainWindow : Window
                 removed,
                 "Confirmar bloco", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (answer != MessageBoxResult.Yes) return;
+            if (block.ScheduledAt < DateTime.Now)
+            {
+                SetStatus($"Bloco {block.Source} {block.Start}: horario passou antes da confirmacao; descartado.", true);
+                return;
+            }
+            var validUntil = ChronologicalSchedulePolicy.Expiration(block, _mainAllBlocks);
+            foreach (var audio in prepared.Items) audio.ValidUntil = validUntil;
             if (!_engine.TryAppendTestBlock(prepared.Items, key))
             {
                 MessageBox.Show(this, "O bloco já foi incluído ou a grade começou a tocar. Nada foi duplicado.",
@@ -3226,8 +3245,8 @@ public partial class MainWindow : Window
             {
                 var plan = ReadOnlyTxtPlanReader.ReadStationSources(gradeFolder, mapFolder, from);
                 var catalog = _catalogCache.Get(catalogFile, mapFolder, musicLibrary);
-                return (Blocks: plan.Blocks.Select(block =>
-                        _operatorJournal.Apply(block, gradeFolder, mapFolder)).ToArray(),
+                return (Blocks: ChronologicalSchedulePolicy.InOrder(plan.Blocks.Select(block =>
+                        _operatorJournal.Apply(block, gradeFolder, mapFolder))),
                     Errors: plan.Errors, Catalog: catalog);
             });
             // The user can select another GRADE/MAPA or catalogue while this
@@ -3278,6 +3297,15 @@ public partial class MainWindow : Window
                 var key = $"{block.Source}|{block.ScheduledAt:yyyy-MM-ddTHH:mm}|{block.SourceFile}";
                 if (_preparedKeys.Contains(key) || queue.Any(q =>
                         string.Equals(q.BlockKey, key, StringComparison.OrdinalIgnoreCase))) continue;
+                if (block.ScheduledAt < DateTime.Now)
+                {
+                    // O leitor pode reiniciar depois de uma queda de energia
+                    // ou de horas de fila cheia. Nunca resgatar um horario
+                    // que ja passou e coloca-lo apos blocos futuros.
+                    _preparedKeys.Add(key);
+                    Skip($"{block.Source} {block.Start}: horario TXT perdido; bloco descartado.");
+                    continue;
+                }
                 if (!manual && !_ttsRetryCooldown.CanTry(key, DateTime.Now))
                 {
                     Skip($"{block.Source} {block.Start}: TTS aguardando nova tentativa controlada.");
@@ -3363,6 +3391,14 @@ public partial class MainWindow : Window
                     Skip($"{block.Source} {block.Start}: {prepared.Error}");
                     continue;
                 }
+                if (block.ScheduledAt < DateTime.Now)
+                {
+                    _preparedKeys.Add(key);
+                    Skip($"{block.Source} {block.Start}: preparacao terminou depois da hora; descartado.");
+                    continue;
+                }
+                var validUntil = ChronologicalSchedulePolicy.Expiration(block, rows.Blocks);
+                foreach (var audio in prepared.Items) audio.ValidUntil = validUntil;
                 // A manual edit or playback transition may change the queue
                 // while an asynchronous TTS request is in progress.
                 var liveQueue = _engine.QueueSnapshot();

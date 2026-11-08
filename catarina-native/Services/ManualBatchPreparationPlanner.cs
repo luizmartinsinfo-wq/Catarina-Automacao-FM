@@ -35,11 +35,11 @@ public static class ManualBatchPreparationPlanner
         foreach (var queued in currentQueue)
             if (!string.IsNullOrWhiteSpace(queued.BlockKey)) known.Add(queued.BlockKey);
         var count = currentQueue.Count;
-        foreach (var block in blocks.OrderBy(x => x.ScheduledAt)
-                     .ThenBy(x => x.Source == "MAPA" ? 0 : 1))
+        var ordered = ChronologicalSchedulePolicy.InOrder(blocks);
+        foreach (var block in ordered)
         {
             if (ready.Count >= maxBlocks || count >= maxQueue) break;
-            if (block.ScheduledAt < now.AddMinutes(-5) ||
+            if (block.ScheduledAt < now ||
                 block.ScheduledAt > now.AddHours(4)) continue;
             var key = Key(block);
             if (known.Contains(key)) continue;
@@ -68,6 +68,8 @@ public static class ManualBatchPreparationPlanner
                     (prepared.Error.Length > 0 ? prepared.Error : "bloco incompleto ou inconsistente."));
                 continue;
             }
+            var validUntil = ChronologicalSchedulePolicy.Expiration(block, ordered);
+            foreach (var audio in prepared.Items) audio.ValidUntil = validUntil;
             ready.Add(new ManualBatchItem(block, key, prepared.Items));
             count += prepared.Items.Count;
             known.Add(key);

@@ -138,24 +138,60 @@ var recent = new QueueEntry { Title = "Recente", BlockKey = "MAPA|2026-11-07T23:
 var expired = new QueueEntry { Title = "Vencido", BlockKey = "GRADE|2026-11-07T22:00|sabado.txt" };
 var unknown = new QueueEntry { Title = "Chave incorreta", BlockKey = "invalido" };
 var restartRecovery = StartupQueueRecovery.Filter([expired, recent, unknown, manual, future], restartAt);
-Check(restartRecovery.Discarded == 2 && restartRecovery.Items.Count == 3 &&
-    ReferenceEquals(restartRecovery.Items[0], recent) &&
-    ReferenceEquals(restartRecovery.Items[1], manual) &&
-    ReferenceEquals(restartRecovery.Items[2], future),
-    "reinicio preserva fila manual, blocos recentes e futuros sem repetir vencidos");
-Check(StartupQueueRecovery.Filter([recent], new DateTime(2026, 11, 8, 0, 20, 0)).Items.Count == 1,
-    "limite inclusivo de trinta minutos");
+Check(restartRecovery.Discarded == 3 && restartRecovery.Items.Count == 2 &&
+    ReferenceEquals(restartRecovery.Items[0], manual) &&
+    ReferenceEquals(restartRecovery.Items[1], future),
+    "reinicio nunca preserva blocos automaticos cujo horario ja passou");
+Check(StartupQueueRecovery.Filter([recent], new DateTime(2026, 11, 8, 0, 20, 0)).Discarded == 1,
+    "nem mesmo dentro de trinta minutos bloco vencido e recuperado");
 var savedHardSpot = new QueueEntry { Code = "C001", BlockKey = cutKey, IsHardSchedule = true };
 var savedSoftSpot = new QueueEntry { Code = "C002", BlockKey = cutKey };
 var hardWithinWindow = StartupQueueRecovery.Filter([savedHardSpot, savedSoftSpot],
     new DateTime(2026, 11, 8, 0, 0, 8));
-Check(hardWithinWindow.Discarded == 0 && hardWithinWindow.Items.Count == 2,
-    "reinicio no ultimo segundo permitido conserva inicio do comercial rigido");
+Check(hardWithinWindow.Discarded == 1 && hardWithinWindow.Items.Count == 1 &&
+    ReferenceEquals(hardWithinWindow.Items[0], savedHardSpot),
+    "reinicio no ultimo segundo rigido descarta o bloco musical comum atrasado");
 var hardAfterWindow = StartupQueueRecovery.Filter([savedHardSpot, savedSoftSpot],
     new DateTime(2026, 11, 8, 0, 0, 9));
-Check(hardAfterWindow.Discarded == 1 && hardAfterWindow.Items.Count == 1 &&
-    ReferenceEquals(hardAfterWindow.Items[0], savedSoftSpot),
-    "reinicio atrasado descarta somente comercial rigido e preserva bloco normal");
+Check(hardAfterWindow.Discarded == 2 && hardAfterWindow.Items.Count == 0,
+    "reinicio atrasado descarta todos os blocos, sem deslocar MAPA e GRADE");
+var slotTime = new DateTime(2026, 11, 8, 12, 0, 0);
+var slotBlocks = ChronologicalSchedulePolicy.InOrder([
+    new PlannedTxtBlock(slotTime.AddMinutes(15), "12:15", "M101", "", "domingo.txt", false),
+    new PlannedTxtBlock(slotTime, "12:00", "M100", "", "domingo.txt", false),
+    new PlannedTxtBlock(slotTime, "12:00", "C010", "", "domingo.txt", false) { Source = "MAPA" },
+    new PlannedTxtBlock(slotTime.AddMinutes(15), "12:15", "C011", "", "domingo.txt", false) { Source = "MAPA" }
+]);
+Check(slotBlocks.Select(b => b.Source + b.Start).SequenceEqual([
+        "MAPA12:00", "GRADE12:00", "MAPA12:15", "GRADE12:15"]),
+    "ordenar estritamente MAPA antes de GRADE em cada horario");
+Check(ChronologicalSchedulePolicy.Expiration(slotBlocks[0], slotBlocks) == slotTime.AddMinutes(15) &&
+    ChronologicalSchedulePolicy.Expiration(slotBlocks[1], slotBlocks) == slotTime.AddMinutes(15),
+    "ambos os blocos 12:00 vencem ao chegar 12:15");
+var testSlot = new QueueEntry { BlockKey = "MAPA|2026-11-08T12:00|domingo.txt",
+    ValidUntil = slotTime.AddMinutes(15) };
+Check(ChronologicalSchedulePolicy.Check(testSlot, slotTime.AddSeconds(-1)) == ScheduledEntryState.Early &&
+    ChronologicalSchedulePolicy.Check(testSlot, slotTime.AddMinutes(14)) == ScheduledEntryState.Ready &&
+    ChronologicalSchedulePolicy.Check(testSlot, slotTime.AddMinutes(15)) == ScheduledEntryState.Expired,
+    "esperar horario e descartar material 12:00 antes de executar 12:15");
+Check(ChronologicalSchedulePolicy.InsertBeforeLaterBlock([
+        new QueueEntry { BlockKey = "GRADE|2026-11-08T12:00|domingo.txt" },
+        new QueueEntry { BlockKey = "MAPA|2026-11-08T12:15|domingo.txt" }],
+        "MAPA|2026-11-08T12:00|domingo.txt") == 0,
+    "MAPA 12:00 adicionado tardiamente entra antes da GRADE 12:00");
+var unorderedRecovery = ChronologicalSchedulePolicy.NormalizeRestoredQueue([
+    new QueueEntry { Code = "M115", BlockKey = "GRADE|2026-11-08T12:15|domingo.txt" },
+    manual,
+    new QueueEntry { Code = "M100", BlockKey = "GRADE|2026-11-08T12:00|domingo.txt" },
+    new QueueEntry { Code = "C100", BlockKey = "MAPA|2026-11-08T12:00|domingo.txt" }
+]);
+Check(unorderedRecovery.Select(q => q.Code).SequenceEqual(["C100", manual.Code, "M100", "M115"]) &&
+    ChronologicalSchedulePolicy.IsChronological(unorderedRecovery),
+    "restaurar ordem MAPA antes de GRADE preservando a posicao dos arquivos manuais");
+Check(!ChronologicalSchedulePolicy.IsChronological([
+        new QueueEntry { BlockKey = "GRADE|2026-11-08T12:15|domingo.txt" },
+        new QueueEntry { BlockKey = "MAPA|2026-11-08T12:00|domingo.txt" }]),
+    "arrastar audio nao pode inverter a cronologia de blocos automaticos");
 Check(StartupQueueRecovery.Filter([savedHardSpot],
         new DateTime(2026, 11, 7, 23, 59, 59)).Discarded == 1 &&
     StartupQueueRecovery.Filter([new QueueEntry { IsHardSchedule = true, BlockKey = "invalido" }],
@@ -626,6 +662,18 @@ Check(batchPlan.Ready.Count == 2 && batchPlan.AudioCount == 2 &&
     ReferenceEquals(batchPlan.Ready[1].Block, batchReady2) &&
     batchPlan.Skipped.Count == 2,
     "lote manual pula horario rigido, pendencia e bloco ja preparado sem duplicar");
+var oldManualSlot = new PlannedTxtBlock(batchNow.AddSeconds(-1), "07:59",
+    "M001", "", "DOMINGO.txt", false);
+var strictManualPlan = ManualBatchPreparationPlanner.Create(
+    [batchReady2, oldManualSlot, batchReady1], batchNow, [], [],
+    block => new BlockPreparation([new QueueEntry {
+        Code = block.Codes, BlockKey = ManualBatchPreparationPlanner.Key(block)
+    }], ""));
+Check(strictManualPlan.Ready.Count == 2 &&
+    strictManualPlan.Ready.All(item => item.Block.ScheduledAt >= batchNow) &&
+    strictManualPlan.Ready[0].Items[0].ValidUntil == batchReady2.ScheduledAt &&
+    strictManualPlan.Ready[1].Items[0].ValidUntil == batchReady2.ScheduledAt.AddHours(1),
+    "lote manual rejeita qualquer bloco vencido e calcula encerramento na proxima faixa");
 var batchCapacity = ManualBatchPreparationPlanner.Create(
     [batchReady1 with { Codes = "C002 C003" }, batchReady2],
     batchNow, [], Enumerable.Range(0, 11).Select(_ => new QueueEntry()).ToArray(),
