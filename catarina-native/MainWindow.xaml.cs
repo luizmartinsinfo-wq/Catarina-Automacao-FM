@@ -46,8 +46,10 @@ public partial class MainWindow : Window
     private string? _queueDragEntryId;
     private Point _operationalDragStart;
     private string? _operationalDragEntryId;
+    private FuturePlanMoveDrag? _operationalDragFuture;
     private DataGridRow? _operationalDropHighlightRow;
     private sealed record QueueMoveDrag(string Id);
+    private sealed record FuturePlanMoveDrag(string BlockKey, int Position, string Codes);
     private bool _loading = true;
     private string _libraryFolder = "";
     private string _legacyAcervoRoot = "";
@@ -71,6 +73,8 @@ public partial class MainWindow : Window
     private string? _currentTimelineRowKey;
     private string _selectedTimelineCode = "";
     private readonly TimelineDraftWorkspace _timelineDraft = new();
+    private readonly OperatorPlanJournal _operatorJournal = new();
+    private int _operatorPlanRevision;
     private PlannedTxtBlock? _draftBlock;
     private PlannedTxtBlock? _inlineDraftBlock;
     private Point _draftDragStart;
@@ -179,6 +183,8 @@ public partial class MainWindow : Window
 
             var state = PrototypeStateStore.Load();
             _timelineDraft.Restore(TimelineDraftStore.Load());
+            if (_operatorJournal.IsReadOnly)
+                SetStatus(_operatorJournal.LoadError, true);
             if (_timelineDraft.EditedBlockCount > 0)
                 DraftBlockStatus.Text = $"{_timelineDraft.EditedBlockCount} bloco(s) de rascunho recuperado(s) " +
                     (TimelineDraftStore.UsedBackup ? "do backup." : "da sessão anterior.") +
@@ -889,6 +895,7 @@ public partial class MainWindow : Window
     private void OperationalScheduleGrid_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         _operationalDragEntryId = null;
+        _operationalDragFuture = null;
         var row = ItemsControl.ContainerFromElement(OperationalScheduleGrid,
             e.OriginalSource as DependencyObject) as DataGridRow;
         if (row?.Item is OperationalScheduleRow selected)
@@ -899,18 +906,33 @@ public partial class MainWindow : Window
             _operationalDragStart = e.GetPosition(OperationalScheduleGrid);
             _operationalDragEntryId = queued.Id;
         }
+        else if (row?.Item is OperationalScheduleRow { CanEditFuture: true,
+                     PlannedItem: { } planned })
+        {
+            _operationalDragStart = e.GetPosition(OperationalScheduleGrid);
+            _operationalDragFuture = new FuturePlanMoveDrag(
+                ManualBatchPreparationPlanner.Key(planned.Block),
+                planned.Position, planned.Block.Codes);
+        }
     }
 
     private void OperationalScheduleGrid_PreviewMouseMove(object sender, MouseEventArgs e)
     {
-        if (e.LeftButton != MouseButtonState.Pressed || _operationalDragEntryId is null) return;
+        if (e.LeftButton != MouseButtonState.Pressed ||
+            (_operationalDragEntryId is null && _operationalDragFuture is null)) return;
         var current = e.GetPosition(OperationalScheduleGrid);
         if (Math.Abs(current.X - _operationalDragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
             Math.Abs(current.Y - _operationalDragStart.Y) < SystemParameters.MinimumVerticalDragDistance) return;
         var moving = _operationalDragEntryId;
+        var future = _operationalDragFuture;
         _operationalDragEntryId = null;
-        DragDrop.DoDragDrop(OperationalScheduleGrid,
-            new DataObject(typeof(QueueMoveDrag), new QueueMoveDrag(moving)), DragDropEffects.Move);
+        _operationalDragFuture = null;
+        if (moving is not null)
+            DragDrop.DoDragDrop(OperationalScheduleGrid,
+                new DataObject(typeof(QueueMoveDrag), new QueueMoveDrag(moving)), DragDropEffects.Move);
+        else if (future is not null)
+            DragDrop.DoDragDrop(OperationalScheduleGrid,
+                new DataObject(typeof(FuturePlanMoveDrag), future), DragDropEffects.Move);
     }
 
     private void OperationalScheduleGrid_DragOver(object sender, DragEventArgs e)
@@ -918,13 +940,22 @@ public partial class MainWindow : Window
         var row = ItemsControl.ContainerFromElement(OperationalScheduleGrid,
             e.OriginalSource as DependencyObject) as DataGridRow;
         var target = row?.Item as OperationalScheduleRow;
-        var valid = target is null || target.CanEditQueue;
-        e.Effects = !valid ? DragDropEffects.None :
-            e.Data.GetDataPresent(typeof(QueueMoveDrag)) ? DragDropEffects.Move :
-            AudioPathFromDrop(e.Data) is { } audioPath && File.Exists(audioPath)
-                ? DragDropEffects.Copy : DragDropEffects.None;
+        if (e.Data.GetData(typeof(FuturePlanMoveDrag)) is FuturePlanMoveDrag future)
+            e.Effects = target is { CanEditFuture: true, PlannedItem: { } planned } &&
+                string.Equals(ManualBatchPreparationPlanner.Key(planned.Block),
+                    future.BlockKey, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(planned.Block.Codes, future.Codes, StringComparison.Ordinal)
+                    ? DragDropEffects.Move : DragDropEffects.None;
+        else
+        {
+            var valid = target is null || target.CanEditQueue;
+            e.Effects = !valid ? DragDropEffects.None :
+                e.Data.GetDataPresent(typeof(QueueMoveDrag)) ? DragDropEffects.Move :
+                AudioPathFromDrop(e.Data) is { } audioPath && File.Exists(audioPath)
+                    ? DragDropEffects.Copy : DragDropEffects.None;
+        }
         HighlightOperationalDropRow(e.Effects != DragDropEffects.None &&
-            target?.CanEditQueue == true ? row : null);
+            (target?.CanEditQueue == true || target?.CanEditFuture == true) ? row : null);
         e.Handled = true;
     }
 
@@ -945,6 +976,17 @@ public partial class MainWindow : Window
             e.OriginalSource as DependencyObject) as DataGridRow;
         var target = row?.Item as OperationalScheduleRow;
         HighlightOperationalDropRow(null);
+        if (e.Data.GetData(typeof(FuturePlanMoveDrag)) is FuturePlanMoveDrag future)
+        {
+            if (target is { CanEditFuture: true, PlannedItem: { } planned } &&
+                string.Equals(ManualBatchPreparationPlanner.Key(planned.Block),
+                    future.BlockKey, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(planned.Block.Codes, future.Codes, StringComparison.Ordinal))
+                TryMoveFutureCode(planned.Block, future.Position - 1, planned.Position - 1);
+            else SetStatus("Solte dentro do mesmo bloco futuro da GRADE ou MAPA.", true);
+            e.Handled = true;
+            return;
+        }
         if (target is not null && !target.CanEditQueue)
         {
             SetStatus("Arraste sobre um áudio já carregado NA FILA. O planejamento futuro não é alterado.", true);
@@ -1001,12 +1043,16 @@ public partial class MainWindow : Window
 
     private void OperationalMoveUpButton_Click(object sender, RoutedEventArgs e)
     {
-        if (SelectedEditableOperationalQueueItem() is { } item) _engine.Move(item.Id, -1);
+        if (SelectedOperationalRow() is { CanEditFuture: true, PlannedItem: { } planned })
+            TryMoveFutureCode(planned.Block, planned.Position - 1, planned.Position - 2);
+        else if (SelectedEditableOperationalQueueItem() is { } item) _engine.Move(item.Id, -1);
     }
 
     private void OperationalMoveDownButton_Click(object sender, RoutedEventArgs e)
     {
-        if (SelectedEditableOperationalQueueItem() is { } item) _engine.Move(item.Id, 1);
+        if (SelectedOperationalRow() is { CanEditFuture: true, PlannedItem: { } planned })
+            TryMoveFutureCode(planned.Block, planned.Position - 1, planned.Position);
+        else if (SelectedEditableOperationalQueueItem() is { } item) _engine.Move(item.Id, 1);
     }
 
     private void OperationalToggleEnabledButton_Click(object sender, RoutedEventArgs e)
@@ -1016,7 +1062,16 @@ public partial class MainWindow : Window
 
     private void OperationalRemoveButton_Click(object sender, RoutedEventArgs e)
     {
-        if (SelectedEditableOperationalQueueItem() is { } item) _engine.Remove(item.Id);
+        if (SelectedOperationalRow() is { CanEditFuture: true, PlannedItem: { } planned })
+        {
+            var items = PlanDraftEditor.Tokens(planned.Block).ToList();
+            if (planned.Position >= 1 && planned.Position <= items.Count)
+            {
+                items.RemoveAt(planned.Position - 1);
+                TryCommitFutureCodes(planned.Block, items, "Item futuro removido");
+            }
+        }
+        else if (SelectedEditableOperationalQueueItem() is { } item) _engine.Remove(item.Id);
     }
 
     private void OperationalScheduleGrid_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -1024,6 +1079,123 @@ public partial class MainWindow : Window
         if (e.Key != Key.Delete) return;
         OperationalRemoveButton_Click(sender, new RoutedEventArgs());
         e.Handled = true;
+    }
+
+    // A future TXT row is not a queued entry. Commit its operator sequence to a
+    // separate atomic journal, then let the regular feeder/clock read it. AR,
+    // queued blocks and the official Maker/Mapa files are never rewritten.
+    private bool TryCommitFutureCodes(PlannedTxtBlock block, IReadOnlyList<string> codes,
+        string description)
+    {
+        try
+        {
+            var key = ManualBatchPreparationPlanner.Key(block);
+            if (_operatorJournal.IsReadOnly)
+                throw new InvalidOperationException(_operatorJournal.LoadError);
+            if (block.ScheduledAt <= DateTime.Now.AddMinutes(block.HardStart ? 4 : 1))
+                throw new InvalidOperationException("O bloco está próximo demais da execução. " +
+                    "Edite a fila já carregada; horários rígidos exigem antecedência de 4 minutos.");
+            if (_preparedKeys.Contains(key) || _hardStartInProgress.Contains(key) ||
+                _engine.QueueSnapshot().Any(item => string.Equals(item.BlockKey, key,
+                    StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("Este bloco já foi preparado ou entrou na fila. " +
+                    "Faça a alteração diretamente na fila de reprodução.");
+            var read = ReadOnlyTxtPlanReader.ReadStationSources(_txtGradeFolder,
+                _txtMapFolder, block.ScheduledAt.AddSeconds(-1));
+            if (read.Errors.Count > 0 && read.Errors.Any(error =>
+                    error.StartsWith(block.Source + ":", StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("Não foi possível conferir o TXT oficial: " +
+                    string.Join("; ", read.Errors.Where(error =>
+                        error.StartsWith(block.Source + ":", StringComparison.OrdinalIgnoreCase))));
+            var latest = read.Blocks.FirstOrDefault(item => string.Equals(
+                ManualBatchPreparationPlanner.Key(item), key,
+                StringComparison.OrdinalIgnoreCase));
+            if (latest is null)
+                throw new InvalidOperationException("O bloco não foi localizado no TXT oficial atualizado.");
+            _operatorJournal.Commit(block, codes, latest, _txtGradeFolder, _txtMapFolder);
+            System.Threading.Interlocked.Increment(ref _operatorPlanRevision);
+            _lastClockRefresh = DateTime.MinValue;
+            _mainTimelineSignature = "";
+            _operationalScheduleSignature = "";
+            _ = RefreshMainTimelineAsync();
+            SetStatus($"{description}: {block.Source} {block.ScheduledAt:dd/MM HH:mm}. " +
+                "Alteração operacional salva; GRADE/MAPA TXT preservados.");
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+            InvalidOperationException or ArgumentException or FormatException)
+        {
+            SetStatus("Edição futura não aplicada: " + ex.Message, true);
+            return false;
+        }
+    }
+
+    private void TryMoveFutureCode(PlannedTxtBlock block, int from, int to)
+    {
+        if (_timelineDraft.IsChanged(block))
+        {
+            SetStatus("Há um rascunho não aplicado neste bloco. Conclua ou descarte-o antes " +
+                "de arrastar diretamente na programação.", true);
+            return;
+        }
+        var tokens = PlanDraftEditor.Tokens(block).ToList();
+        if (from < 0 || from >= tokens.Count || to < 0 || to >= tokens.Count || from == to)
+            return;
+        var moving = tokens[from];
+        tokens.RemoveAt(from);
+        tokens.Insert(to, moving);
+        TryCommitFutureCodes(block, tokens, "Ordem futura atualizada");
+    }
+
+    private void InlineDraftApplyToAirButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!TryInlineDraft(out var block, out _, requireSelection: false)) return;
+        var tokens = _timelineDraft.Items(block).Select(item => item.Code).ToArray();
+        if (MessageBox.Show(this,
+                $"Aplicar {tokens.Length} código(s) a {block.Source} {block.ScheduledAt:dd/MM HH:mm}? " +
+                "A próxima execução utilizará esta sequência. O TXT oficial não será modificado.",
+                "Catarina Nativo · aplicar na programação", MessageBoxButton.YesNo,
+                MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        if (!TryCommitFutureCodes(block, tokens, "Rascunho aplicado à programação")) return;
+        _timelineDraft.Reset(block);
+        SaveDrafts(silent: true);
+    }
+
+    private void InlineDraftRestoreOfficialButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_inlineDraftBlock is not { } block) return;
+        if (!_operatorJournal.HasChange(block))
+        {
+            SetStatus("Este bloco não possui alteração operacional aplicada.");
+            return;
+        }
+        if (MessageBox.Show(this,
+                $"Voltar {block.Source} {block.ScheduledAt:dd/MM HH:mm} ao conteúdo do TXT oficial?",
+                "Catarina Nativo · restaurar sequência", MessageBoxButton.YesNo,
+                MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+        try
+        {
+            var key = ManualBatchPreparationPlanner.Key(block);
+            if (block.ScheduledAt <= DateTime.Now.AddMinutes(block.HardStart ? 4 : 1) ||
+                _preparedKeys.Contains(key) || _hardStartInProgress.Contains(key) ||
+                _engine.QueueSnapshot().Any(item => string.Equals(item.BlockKey, key,
+                    StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("Bloco já próximo da execução ou carregado na fila.");
+            _operatorJournal.Reset(block);
+            _timelineDraft.Reset(block);
+            SaveDrafts(silent: true);
+            System.Threading.Interlocked.Increment(ref _operatorPlanRevision);
+            _lastClockRefresh = DateTime.MinValue;
+            _mainTimelineSignature = "";
+            _operationalScheduleSignature = "";
+            _ = RefreshMainTimelineAsync();
+            SetStatus("Alteração local removida. A programação volta a seguir o TXT oficial.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+            InvalidOperationException or ArgumentException)
+        {
+            SetStatus("Não foi possível restaurar o TXT: " + ex.Message, true);
+        }
     }
 
     private void OperationalOpenBlockButton_Click(object sender, RoutedEventArgs e)
@@ -1182,13 +1354,15 @@ public partial class MainWindow : Window
         var originalCodes = PlanDraftEditor.Tokens(_inlineDraftBlock).ToArray();
         var revisedCodes = items.Select(item => item.Code).ToArray();
         var changed = !originalCodes.SequenceEqual(revisedCodes);
-        InlineDraftOriginalText.Text = "TXT ORIGINAL · " + string.Join(" ", originalCodes);
+        InlineDraftOriginalText.Text = (_inlineDraftBlock.IsOperatorEdited
+            ? "EDIÇÃO APLICADA · " : "TXT ORIGINAL · ") + string.Join(" ", originalCodes);
         InlineDraftOriginalText.ToolTip = InlineDraftOriginalText.Text;
         InlineDraftRevisedText.Text = "RASCUNHO · " + string.Join(" ", revisedCodes);
         InlineDraftRevisedText.ToolTip = InlineDraftRevisedText.Text;
         InlineDraftStatus.Text = $"{_inlineDraftBlock.Source} · {_inlineDraftBlock.ScheduledAt:dd/MM HH:mm} · " +
             $"{items.Count} código(s) no rascunho · " +
-            (stale ? "⚠ TXT alterado externamente: edição bloqueada." :
+            (_inlineDraftBlock.OperatorConflict ? "⚠ Conflito com TXT: restaure o oficial." :
+            stale ? "⚠ TXT alterado externamente: edição bloqueada." :
             changed ? "✎ ALTERADO · somente rascunho salvo." : "SEM ALTERAÇÕES · arraste para reordenar.");
     }
 
@@ -1199,6 +1373,12 @@ public partial class MainWindow : Window
         if (_inlineDraftBlock is null)
         {
             SetStatus("Selecione um áudio para abrir o rascunho rápido.", true);
+            return false;
+        }
+        if (block.OperatorConflict)
+        {
+            SetStatus("Conflito: o Catarina Grade/Mapa alterou este horário. " +
+                "Restaure o TXT oficial para voltar a editar.", true);
             return false;
         }
         var blockKey = ManualBatchPreparationPlanner.Key(block);
@@ -1693,8 +1873,9 @@ public partial class MainWindow : Window
         var edited = _timelineDraft.Snapshot().Select(item => item.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var row in _mainAllRows)
-            row.DraftState = edited.Contains(ManualBatchPreparationPlanner.Key(row.Block))
-                ? "✎ RASCUNHO" : "";
+            row.DraftState = row.Block.OperatorConflict ? "⚠ CONFLITO" :
+                edited.Contains(ManualBatchPreparationPlanner.Key(row.Block))
+                    ? "✎ RASCUNHO" : row.Block.IsOperatorEdited ? "✓ APLICADO" : "";
     }
 
     private void DraftReportCopyButton_Click(object sender, RoutedEventArgs e)
@@ -1964,8 +2145,9 @@ public partial class MainWindow : Window
                 var plan = ReadOnlyTxtPlanReader.ReadStationSources(gradeFolder, mapFolder, from);
                 var catalog = File.Exists(catalogFile)
                     ? _catalogCache.Get(catalogFile, mapFolder, libraryFolder) : null;
-                var resolved = plan.Blocks.Select(block =>
+                var resolved = plan.Blocks.Select(original =>
                 {
+                    var block = _operatorJournal.Apply(original, gradeFolder, mapFolder);
                     if (catalog is null) return block;
                     var info = catalog.Resolve(block.Codes);
                     return block with { Resolution = info.Summary, ResolutionDetails = info.Details };
@@ -1986,7 +2168,8 @@ public partial class MainWindow : Window
                 string.Join("\n", result.Errors) + "\n" +
                 string.Join("\n", result.Blocks.Select(block =>
                     $"{block.ScheduledAt:O}|{block.Source}|{block.Codes}|{block.Program}|" +
-                    $"{block.Resolution}|{block.ResolutionDetails}|{block.HardStart}")) + "\n" +
+                    $"{block.Resolution}|{block.ResolutionDetails}|{block.HardStart}|" +
+                    $"{block.IsOperatorEdited}|{block.OperatorConflict}")) + "\n" +
                 string.Join("\n", result.Rows.Select(row =>
                     $"{row.ScheduledAt:O}|{row.Origin}|{row.Code}|{row.Description}|{row.Status}"));
             // AR queue occupancy changes frequently; it must not force a
@@ -2559,6 +2742,7 @@ public partial class MainWindow : Window
             var map = _txtMapFolder;
             var catalog = _catalogFile;
             var musicLibrary = _libraryFolder;
+            var operatorRevision = _operatorPlanRevision;
             var snapshot = await Task.Run(() =>
             {
                 var result = ReadOnlyTxtPlanReader.ReadStationSources(
@@ -2570,11 +2754,13 @@ public partial class MainWindow : Window
                     try { _catalogCache.Get(catalog, map, musicLibrary); }
                     catch (Exception ex) { StudioEventLog.Write("CATALOGO_NAO_CARREGADO", ex.Message); }
                 }
-                return (Blocks: result.Blocks.Where(x => x.HardStart).ToArray(),
+                return (Blocks: result.Blocks.Where(x => x.HardStart)
+                            .Select(x => _operatorJournal.Apply(x, grade, map)).ToArray(),
                     Errors: result.Errors);
             });
             if (HardScheduleCheckbox.IsChecked != true) return;
-            if (grade != _txtGradeFolder || map != _txtMapFolder ||
+            if (operatorRevision != _operatorPlanRevision ||
+                grade != _txtGradeFolder || map != _txtMapFolder ||
                 catalog != _catalogFile || musicLibrary != _libraryFolder)
             {
                 // A path changed while reading. Keep the current schedule
@@ -2629,6 +2815,7 @@ public partial class MainWindow : Window
         // Each asynchronous tick retains the same immutable array even if a
         // newer GRADE/MAPA snapshot arrives before its TTS await completes.
         var clockBlocks = _clockBlocks;
+        var operatorRevision = _operatorPlanRevision;
         foreach (var block in clockBlocks)
         {
             var key = $"{block.Source}|{block.ScheduledAt:yyyy-MM-ddTHH:mm}|{block.SourceFile}";
@@ -2703,6 +2890,11 @@ public partial class MainWindow : Window
                 // The catalog can also take time to resolve a large block.
                 // Validate the deadline again immediately before starting AR.
                 if (!_autoContinueArmed || HardScheduleCheckbox.IsChecked != true) return;
+                if (operatorRevision != _operatorPlanRevision)
+                {
+                    _lastClockRefresh = DateTime.MinValue;
+                    return; // Never play a superseded operator sequence.
+                }
                 var beforeStart = HardDeadlinePolicy.Check(block.ScheduledAt, DateTime.Now);
                 if (beforeStart != HardDeadlineState.OnTime)
                 {
@@ -2787,11 +2979,14 @@ public partial class MainWindow : Window
             var catalogFile = _catalogFile;
             var musicLibrary = _libraryFolder;
             var hourBankFolder = _hourBankFolder;
+            var operatorRevision = _operatorPlanRevision;
             var rows = await Task.Run(() =>
             {
                 var plan = ReadOnlyTxtPlanReader.ReadStationSources(gradeFolder, mapFolder, from);
                 var catalog = _catalogCache.Get(catalogFile, mapFolder, musicLibrary);
-                return (Blocks: plan.Blocks, Errors: plan.Errors, Catalog: catalog);
+                return (Blocks: plan.Blocks.Select(block =>
+                        _operatorJournal.Apply(block, gradeFolder, mapFolder)).ToArray(),
+                    Errors: plan.Errors, Catalog: catalog);
             });
             // The user can select another GRADE/MAPA or catalogue while this
             // asynchronous read is in flight. Never append songs or spots
@@ -2800,9 +2995,9 @@ public partial class MainWindow : Window
                 gradeFolder != _txtGradeFolder || mapFolder != _txtMapFolder ||
                 catalogFile != _catalogFile || musicLibrary != _libraryFolder ||
                 hourBankFolder != _hourBankFolder;
-            if (SourcesChanged())
+            if (SourcesChanged() || operatorRevision != _operatorPlanRevision)
             {
-                AutoTxtStatus.Text = "Pastas ou cadastro alterados durante a leitura; aguardando nova GRADE/MAPA.";
+                AutoTxtStatus.Text = "GRADE/MAPA alterados durante a leitura; aguardando programação atualizada.";
                 return;
             }
             var inserted = 0;
@@ -2915,9 +3110,9 @@ public partial class MainWindow : Window
                         (retryIn > TimeSpan.Zero ? $" Nova tentativa em {retryIn.TotalSeconds:0}s." : ""));
                     continue;
                 }
-                if (SourcesChanged())
+                if (SourcesChanged() || operatorRevision != _operatorPlanRevision)
                 {
-                    barrier = "Fonte TXT ou cadastro alterado durante a preparação; " +
+                    barrier = "Fonte TXT, cadastro ou edição do operador alterada durante a preparação; " +
                         "bloco antigo descartado. Aguardando a próxima leitura.";
                     break;
                 }

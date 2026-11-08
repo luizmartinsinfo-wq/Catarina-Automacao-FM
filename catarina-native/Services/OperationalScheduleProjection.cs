@@ -16,12 +16,16 @@ public sealed record OperationalScheduleRow(string Key, string Order, string Tim
     public string BlockType => Source == "MAPA" ? "COMERCIAL" :
         Source == "GRADE" ? "MUSICAL" : "AVULSO";
     public string SelectionCaption => QueuedItem is null
-        ? "✓ SELECIONADO · PREVISÃO TXT (SOMENTE LEITURA)"
+        ? PlannedItem?.Block.OperatorConflict == true ? "⚠ CONFLITO COM TXT · EDIÇÃO BLOQUEADA"
+        : PlannedItem?.Block.IsOperatorEdited == true ? "✓ SELECIONADO · ALTERAÇÃO LOCAL APLICADA"
+        : "✓ SELECIONADO · BLOCO FUTURO (EDITÁVEL)"
         : "✓ SELECIONADO · PONTO DE INSERÇÃO NA FILA";
     // These properties describe the existing air/24h projection. They never
     // create a second queue and never change the playback scheduler.
     public bool CanEditQueue => QueuedItem is not null &&
         State is ("NA FILA" or "DESATIVADO");
+    public bool CanEditFuture => QueuedItem is null && PlannedItem is { } plan &&
+        !plan.Block.OperatorConflict && plan.ScheduledAt > DateTime.Now.AddSeconds(30);
     public bool CanPreview => !string.IsNullOrWhiteSpace(
         QueuedItem?.Path ?? PlannedItem?.AudioPath);
     public string DisplayTime => State == "NO AR" ? "AGORA" :
@@ -36,6 +40,7 @@ public sealed record OperationalScheduleRow(string Key, string Order, string Tim
         "ARQUIVO AUSENTE" => "⚠ ARQUIVO NÃO ENCONTRADO",
         "COMANDO DINÂMICO" => "✧ COMANDO DINÂMICO",
         "DESATIVADO" => "○ DESATIVADO",
+        "CONFLITO TXT" => "⚠ CONFLITO COM TXT ORIGINAL",
         _ => State
     };
     public string DisplayKind => Source == "MAPA" ? "▣" :
@@ -82,7 +87,7 @@ public static class OperationalScheduleProjection
         {
             var key = TimelineExecutionProjection.RowKey(item);
             if (matched.Contains(key) || started.Contains(key)) continue;
-            var state = item.Status switch
+            var state = item.Block.OperatorConflict ? "CONFLITO TXT" : item.Status switch
             {
                 "PENDENTE" or "SEM CADASTRO" => "ARQUIVO AUSENTE",
                 "DINÂMICO" => "COMANDO DINÂMICO",
@@ -113,7 +118,9 @@ public static class OperationalScheduleProjection
                 BlockHeader = $"{row.Source}  ·  BLOCO {row.BlockType}  ·  " +
                     (row.PlannedItem is { } plan ? plan.Block.ScheduledAt.ToString("HH:mm") :
                         row.State == "NO AR" ? "NO AR" : row.DisplayTime) +
-                    (row.Block == "RÍGIDO" ? "  ·  HORÁRIO EXATO" : "")
+                    (row.Block == "RÍGIDO" ? "  ·  HORÁRIO EXATO" : "") +
+                    (row.PlannedItem?.Block.IsOperatorEdited == true ? "  ·  EDIÇÃO LOCAL" : "") +
+                    (row.PlannedItem?.Block.OperatorConflict == true ? "  ·  CONFLITO TXT" : "")
             };
             previousGroup = group;
         }

@@ -399,8 +399,8 @@ Check(operationalRows[1].IsNextAudio &&
     !operationalRows[0].IsNextAudio && !operationalRows[2].IsNextAudio,
     "destaque V27 indica o proximo audio da fila real, sem marcar TXT futuro");
 Check(operationalRows[1].SelectionCaption.Contains("PONTO DE INSERÇÃO") &&
-    operationalRows[2].SelectionCaption.Contains("SOMENTE LEITURA"),
-    "selecao distingue a fila editavel da previsao TXT sem confundir os destinos");
+    operationalRows[2].SelectionCaption.Contains("BLOCO FUTURO"),
+    "selecao distingue a fila carregada do bloco TXT futuro editavel");
 var disabledBeforeNext = OperationalScheduleProjection.Create(null,
     [new QueueEntry { Id = "disabled", Enabled = false },
      new QueueEntry { Id = "enabled", Enabled = true }], []);
@@ -1077,6 +1077,49 @@ try
     Check(PrototypeStateStore.LastLoadUnrecoverable && !fallback.AutoContinueEnabled &&
         !fallback.HardScheduleEnabled && fallback.Queue.Count == 0,
         "falha dupla inicia com automacoes desligadas");
+    var v28Grade = Path.Combine(testRoot, "grade-v28");
+    var v28Map = Path.Combine(testRoot, "mapa-v28");
+    Directory.CreateDirectory(v28Grade);
+    Directory.CreateDirectory(v28Map);
+    var v28SourceFile = Path.Combine(v28Grade, "SEGUNDA.txt");
+    File.WriteAllText(v28SourceFile, "10:00 M001 M002 M003");
+    var v28Original = new PlannedTxtBlock(DateTime.Now.AddHours(2), "10:00",
+        "M001 M002 M003", "", "SEGUNDA.txt", false) { Source = "GRADE" };
+    var v28JournalPath = Path.Combine(testRoot, "grade-operador-v28.json");
+    var v28Journal = new OperatorPlanJournal(v28JournalPath);
+    v28Journal.Commit(v28Original, ["M003", "M001", "M002"], v28Original,
+        v28Grade, v28Map);
+    Check(File.ReadAllText(v28SourceFile) == "10:00 M001 M002 M003" &&
+        v28Journal.Count == 1, "edicao V28 nunca modifica TXT original");
+    var v28Applied = new OperatorPlanJournal(v28JournalPath).Apply(v28Original,
+        v28Grade, v28Map);
+    Check(v28Applied.IsOperatorEdited && !v28Applied.OperatorConflict &&
+        v28Applied.Codes == "M003 M001 M002" &&
+        v28Applied.OriginalCodes == "M001 M002 M003",
+        "edicao operacional V28 e recuperada apos reinicio");
+    var v28SourceChanged = v28Original with { Codes = "M001 M002 M004" };
+    var v28Conflict = v28Journal.Apply(v28SourceChanged, v28Grade, v28Map);
+    Check(v28Conflict.OperatorConflict && !v28Conflict.IsOperatorEdited &&
+        v28Conflict.Codes == "M001 M002 M004",
+        "conflito de alteracao do Maker suspende substituicao do operador");
+    var v28WrongFolder = v28Journal.Apply(v28Original,
+        Path.Combine(testRoot, "outra-grade"), v28Map);
+    Check(v28WrongFolder.OperatorConflict,
+        "alteracao local nunca vaza para outra pasta GRADE");
+    var v28RejectedConflict = false;
+    try { v28Journal.Commit(v28Applied, ["M004"], v28SourceChanged,
+        v28Grade, v28Map); }
+    catch (InvalidOperationException) { v28RejectedConflict = true; }
+    Check(v28RejectedConflict, "nao sobrescrever mudanca concorrente no TXT");
+    v28Journal.Reset(v28Original);
+    Check(v28Journal.Count == 0 && !new OperatorPlanJournal(v28JournalPath)
+        .Apply(v28Original, v28Grade, v28Map).IsOperatorEdited,
+        "restaurar TXT original elimina apenas a alteracao local");
+    File.WriteAllText(v28JournalPath, "{ arquivo quebrado");
+    var v28Corrupt = new OperatorPlanJournal(v28JournalPath);
+    Check(v28Corrupt.IsReadOnly && v28Corrupt.Count == 0 &&
+        File.ReadAllText(v28JournalPath) == "{ arquivo quebrado",
+        "journal corrompido e preservado sem sobrescrita nem execucao de edicao antiga");
 }
 finally
 {

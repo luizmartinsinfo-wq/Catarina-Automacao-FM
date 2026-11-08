@@ -735,14 +735,15 @@
                         <Button Content="▶ Ir para o AR" Click="OperationalGoToAirButton_Click" />
                         <Button Content="▶ Pré-escutar" Click="OperationalPreviewButton_Click" />
                         <Button Content="■ Parar prévia" Click="StopPreviewButton_Click" />
-                        <Button Content="✎ Ver bloco / editar rascunho" Click="OperationalOpenBlockButton_Click" />
-                        <Expander Header="Ajustar fila" IsExpanded="False" VerticalAlignment="Center"
+                        <Button Content="✎ Editar bloco futuro" Click="OperationalOpenBlockButton_Click"
+                                ToolTip="Permite salvar mudanças operacionais em GRADE/MAPA, sem alterar o TXT original." />
+                        <Expander Header="Ajustar item selecionado" IsExpanded="False" VerticalAlignment="Center"
                                   Margin="6,0,0,0">
                           <WrapPanel MaxWidth="540">
-                            <Button Content="↑ Subir na fila" Click="OperationalMoveUpButton_Click" />
-                            <Button Content="↓ Descer na fila" Click="OperationalMoveDownButton_Click" />
+                            <Button Content="↑ Subir" Click="OperationalMoveUpButton_Click" />
+                            <Button Content="↓ Descer" Click="OperationalMoveDownButton_Click" />
                             <Button Content="Ativar / Desativar" Click="OperationalToggleEnabledButton_Click" />
-                            <Button Content="Excluir da fila" Click="OperationalRemoveButton_Click" />
+                            <Button Content="Excluir selecionado" Click="OperationalRemoveButton_Click" />
                           </WrapPanel>
                         </Expander>
                       </WrapPanel>
@@ -1046,7 +1047,7 @@
                       </DataGrid.Columns>
                     </DataGrid>
                     <Expander x:Name="InlineDraftExpander" Grid.Row="1" IsExpanded="False"
-                              Header="✎ EDIÇÃO RÁPIDA · RASCUNHO SEPARADO (NÃO ALTERA O AR)"
+                              Header="✎ EDIÇÃO RÁPIDA · RASCUNHO OU ALTERAÇÃO OPERACIONAL FUTURA"
                               Foreground="#D4E6ED" Expanded="InlineDraftExpander_Expanded">
                       <Border Background="#152531" BorderBrush="#4E6677" BorderThickness="1"
                               Padding="8" Margin="1,3,1,0">
@@ -1082,6 +1083,12 @@
                                      BorderBrush="#476274" ToolTip="Códigos separados por espaços; inseridos após o selecionado." />
                             <Button Content="＋ Inserir" Click="InlineDraftInsertButton_Click" />
                             <Button Content="↶ Desfazer" Click="InlineDraftUndoButton_Click" />
+                            <Button Content="✓ Aplicar à programação futura"
+                                    Click="InlineDraftApplyToAirButton_Click" Background="#176F62"
+                                    ToolTip="Confirma o rascunho para a próxima execução, salva à parte e preserva o TXT oficial." />
+                            <Button Content="↶ Restaurar TXT oficial"
+                                    Click="InlineDraftRestoreOfficialButton_Click"
+                                    ToolTip="Remove a alteração local futura; mantém o conteúdo criado no Catarina Maker/Mapa." />
                             <Button Content="⧉ Copiar bloco" Click="InlineDraftCopyButton_Click" />
                             <Button Content="Abrir editor completo" Click="InlineDraftOpenFullButton_Click" />
                           </WrapPanel>

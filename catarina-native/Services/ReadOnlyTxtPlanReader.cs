@@ -11,6 +11,10 @@ public sealed record PlannedTxtBlock(DateTime ScheduledAt, string Start, string 
     public string Source { get; init; } = "GRADE";
     public string Resolution { get; init; } = "Cadastro ainda não selecionado";
     public string ResolutionDetails { get; init; } = "";
+    // Operator edits never rewrite the authoritative GRADE/MAPA TXT.
+    public string OriginalCodes { get; init; } = "";
+    public bool IsOperatorEdited { get; init; }
+    public bool OperatorConflict { get; init; }
 }
 
 public sealed record StationPlanReadResult(IReadOnlyList<PlannedTxtBlock> Blocks,
