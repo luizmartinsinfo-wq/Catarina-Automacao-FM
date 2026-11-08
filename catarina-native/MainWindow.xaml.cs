@@ -2036,6 +2036,7 @@ public partial class MainWindow : Window
             {
                 _preparedKeys.Add(key);
                 HardScheduleStatus.Text = $"CONFLITO {block.Start}: dois blocos rígidos no mesmo horário; execução bloqueada.";
+                StudioEventLog.Write("HORARIO_RIGIDO_CONFLITO", key);
                 SaveSession();
                 continue;
             }
@@ -2043,6 +2044,7 @@ public partial class MainWindow : Window
             {
                 _preparedKeys.Add(key);
                 HardScheduleStatus.Text = $"{block.Source} {block.Start}: horário perdido; não executado fora da hora.";
+                StudioEventLog.Write("HORARIO_RIGIDO_PERDIDO", key);
                 SaveSession();
                 continue;
             }
@@ -2184,6 +2186,18 @@ public partial class MainWindow : Window
                 var catalog = _catalogCache.Get(catalogFile, mapFolder, musicLibrary);
                 return (Blocks: plan.Blocks, Errors: plan.Errors, Catalog: catalog);
             });
+            // The user can select another GRADE/MAPA or catalogue while this
+            // asynchronous read is in flight. Never append songs or spots
+            // from the old installation into the newly selected schedule.
+            bool SourcesChanged() =>
+                gradeFolder != _txtGradeFolder || mapFolder != _txtMapFolder ||
+                catalogFile != _catalogFile || musicLibrary != _libraryFolder ||
+                hourBankFolder != _hourBankFolder;
+            if (SourcesChanged())
+            {
+                AutoTxtStatus.Text = "Pastas ou cadastro alterados durante a leitura; aguardando nova GRADE/MAPA.";
+                return;
+            }
             var inserted = 0;
             var total = queue.Count;
             var barrier = "Sem blocos novos nas próximas 4 horas.";
@@ -2212,6 +2226,11 @@ public partial class MainWindow : Window
                     break;
                 }
                 if (block.ScheduledAt > from.AddHours(4)) break;
+                // A manual insertion, removal or playback advance can occur
+                // while TTS was awaited for the preceding block. Use the
+                // current queue for every new admission decision.
+                queue = _engine.QueueSnapshot();
+                total = queue.Count;
                 var key = $"{block.Source}|{block.ScheduledAt:yyyy-MM-ddTHH:mm}|{block.SourceFile}";
                 if (_preparedKeys.Contains(key) || queue.Any(q =>
                         string.Equals(q.BlockKey, key, StringComparison.OrdinalIgnoreCase))) continue;
@@ -2288,6 +2307,12 @@ public partial class MainWindow : Window
                     Skip($"{block.Source} {block.Start}: {ex.Message}" +
                         (retryIn > TimeSpan.Zero ? $" Nova tentativa em {retryIn.TotalSeconds:0}s." : ""));
                     continue;
+                }
+                if (SourcesChanged())
+                {
+                    barrier = "Fonte TXT ou cadastro alterado durante a preparação; " +
+                        "bloco antigo descartado. Aguardando a próxima leitura.";
+                    break;
                 }
                 if (!prepared.IsReady)
                 {
