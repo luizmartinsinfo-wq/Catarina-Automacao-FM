@@ -187,6 +187,7 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - O leitor de TXT agora separa os erros por fonte **e por dia**. Um erro no MAPA não apaga a GRADE, e uma seção inválida do domingo não descarta os blocos válidos do sábado antes da meia-noite.
 - A fila automática, a visualização de 24 horas, a prévia, o lote manual e o agendador de horários rígidos usam a mesma leitura independente, com mensagens de erro que identificam qual TXT falhou. Nenhuma rotina modifica os TXT originais.
 - Horários rígidos também aplicam a política já testada de ignorar **somente arquivos comprovadamente ausentes**, preservando a sequência dos demais MP3/WAV reais; TTS indisponível, hora certa inválida e conflitos continuam sendo bloqueios, sem inventar áudio.
+- Antes de reservar as 12 posições máximas da fila automática, o alimentador agora conta os **MP3/WAV realmente disponíveis** e os comandos TTS previstos. Códigos do TXT ainda sem arquivo manualmente associado não ocupam vagas fictícias nem fazem um bloco válido parecer grande demais.
 - Novos testes simulam falha isolada de uma fonte, erro em um dia após meia-noite, bloco rígido parcialmente recuperado, bloco sem áudio real e hora certa ausente.
 - **Atenção:** estas alterações são código em preparação para a próxima compilação Windows. Não são garantia de uso no AR; a validação em Windows 11 com o acervo real ainda é necessária.
 

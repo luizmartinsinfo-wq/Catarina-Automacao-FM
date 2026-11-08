@@ -455,6 +455,15 @@ Check(AutomaticFeederCapacityPolicy.Check("C000, C001 @TTS_CHAMADA", 9) ==
     AutomaticFeederCapacityPolicy.Check("C000 C001", 8) ==
         AutomaticFeederCapacityStatus.Ready,
     "alimentador espera vagas sem gastar TTS nem passar bloco posterior na frente");
+Check(AutomaticFeederCapacityPolicy.Check(1, 11) ==
+        AutomaticFeederCapacityStatus.Ready &&
+    AutomaticFeederCapacityPolicy.Check(2, 11) ==
+        AutomaticFeederCapacityStatus.WaitForSpace &&
+    AutomaticFeederCapacityPolicy.Check(13, 0) ==
+        AutomaticFeederCapacityStatus.PermanentlyOversized &&
+    AutomaticFeederCapacityPolicy.Check(0, 0) ==
+        AutomaticFeederCapacityStatus.Empty,
+    "reserva da fila aceita quantidade de audios reais apos preflight, nao placeholders ausentes");
 var deadlineAt = new DateTime(2026, 11, 7, 14, 0, 0);
 Check(HardDeadlinePolicy.Check(deadlineAt, deadlineAt.AddMilliseconds(-1)) ==
         HardDeadlineState.Early &&
@@ -762,6 +771,20 @@ try
         catalog.Resolve(mapNotLinked.Codes).Missing == 4 &&
         notLinked.Items.Count == 0,
         "codigos ainda sem associacao manual permanecem pendentes e nao inventam audio");
+    var sparseCommercials = fallbackBlock with
+    {
+        Codes = "C000 " + string.Join(" ", Enumerable.Repeat("C999", 12))
+    };
+    var sparsePreflight = catalog.PrepareTestBlock(sparseCommercials);
+    var playableSlots = sparsePreflight.PreviewItems.Count(x => x is not null);
+    Check(!sparsePreflight.IsReady &&
+        MissingAudioBlockPolicy.HasOnlyMissingAudio(sparsePreflight) &&
+        playableSlots == 1 &&
+        AutomaticFeederCapacityPolicy.Check(sparseCommercials.Codes, 11) ==
+            AutomaticFeederCapacityStatus.PermanentlyOversized &&
+        AutomaticFeederCapacityPolicy.Check(playableSlots, 11) ==
+            AutomaticFeederCapacityStatus.Ready,
+        "MAPA com 12 codigos ausentes e um comercial real nao e descartado por limite ficticio de fila");
     var hardPartial = fallbackBlock with { HardStart = true,
         Codes = "C000 APOIOSAIDA C053-A" };
     var hardUnrecovered = catalog.PrepareTestBlock(hardPartial, allowHardStart: true);

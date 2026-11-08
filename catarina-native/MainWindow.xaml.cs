@@ -2185,30 +2185,16 @@ public partial class MainWindow : Window
                     barrier = "Limite da fila atingido: 2 blocos ou 12 itens.";
                     break;
                 }
-                // Gate all TTS work on the capacity of the entire original
-                // block. Missing files are handled later by the recovery policy.
-                // A block waiting for capacity is a barrier: feeding a later
-                // smaller block would silently change the programmed order.
-                var expected = BlockPreparationCapacity.ExpectedItems(block.Codes);
-                switch (AutomaticFeederCapacityPolicy.Check(block.Codes, total))
-                {
-                    case AutomaticFeederCapacityStatus.Empty:
-                        Skip($"{block.Source} {block.Start}: bloco sem áudios.");
-                        continue;
-                    case AutomaticFeederCapacityStatus.PermanentlyOversized:
-                        Skip($"{block.Source} {block.Start}: {expected} posições excedem o limite de 12 áudios por bloco.");
-                        continue;
-                    case AutomaticFeederCapacityStatus.WaitForSpace:
-                        barrier = $"Aguardando espaço para {block.Source} {block.Start}: " +
-                            $"{expected} posições, {12 - total} vagas na fila. Ordem preservada.";
-                        break;
-                }
-                if (expected > 12 - total) break;
-                var staticTokens = PlanDraftEditor.Tokens(block)
+                var allTokens = PlanDraftEditor.Tokens(block);
+                var ttsCount = allTokens.Count(code =>
+                    code.StartsWith("@TTS_", StringComparison.OrdinalIgnoreCase));
+                var staticTokens = allTokens
                     .Where(code => !code.StartsWith("@TTS_", StringComparison.OrdinalIgnoreCase))
                     .ToArray();
-                // Validate static commands before any TTS API call. File-not-found
-                // positions are recoverable; all other failures block the sequence.
+                var availableStatic = 0;
+                // Resolve actual MP3/WAV paths before reserving queue space or
+                // spending on TTS. An unavailable legacy code is not an audio
+                // item, but unsafe commands still reject the whole block.
                 if (staticTokens.Length > 0)
                 {
                     var preflight = rows.Catalog.PrepareTestBlock(block with
@@ -2220,14 +2206,26 @@ public partial class MainWindow : Window
                         Skip($"{block.Source} {block.Start}: {preflight.Error}");
                         continue;
                     }
-                    if (!preflight.IsReady && !PlanDraftEditor.Tokens(block).Any(code =>
-                            code.StartsWith("@TTS_", StringComparison.OrdinalIgnoreCase)) &&
-                        preflight.PreviewItems.All(item => item is null))
-                    {
+                    availableStatic = preflight.IsReady ? preflight.Items.Count :
+                        preflight.PreviewItems.Count(item => item is not null);
+                }
+                // A waiting block is a barrier: never jump ahead to a later
+                // small commercial just because it fits the remaining slots.
+                var expected = availableStatic + ttsCount;
+                switch (AutomaticFeederCapacityPolicy.Check(expected, total))
+                {
+                    case AutomaticFeederCapacityStatus.Empty:
                         Skip($"{block.Source} {block.Start}: nenhum áudio disponível no bloco.");
                         continue;
-                    }
+                    case AutomaticFeederCapacityStatus.PermanentlyOversized:
+                        Skip($"{block.Source} {block.Start}: {expected} áudios reais previstos excedem 12 itens.");
+                        continue;
+                    case AutomaticFeederCapacityStatus.WaitForSpace:
+                        barrier = $"Aguardando espaço para {block.Source} {block.Start}: " +
+                            $"{expected} áudios, {12 - total} vagas na fila. Ordem preservada.";
+                        break;
                 }
+                if (expected > 12 - total) break;
                 BlockPreparation prepared;
                 try
                 {
