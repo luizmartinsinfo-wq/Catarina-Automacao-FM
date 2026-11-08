@@ -1,9 +1,9 @@
-name: Catarina Nativo - Estudio R4P47 v25 Windows x64
+name: Catarina Nativo - Estudio R4P47 v26 Windows x64
 
 on:
   workflow_dispatch:
   push:
-    branches: [catarina-native-csharp, catarina-native-core-v21-prep, catarina-native-ui-v22-prep, catarina-native-r4p47-v23-prep, catarina-native-r4p47-v24-layout-src, catarina-native-r4p47-v25-layout-src]
+    branches: [catarina-native-csharp, catarina-native-core-v21-prep, catarina-native-ui-v22-prep, catarina-native-r4p47-v23-prep, catarina-native-r4p47-v24-layout-src, catarina-native-r4p47-v25-layout-src, catarina-native-r4p47-v26-layout-src]
     paths:
       - 'catarina-native/**'
       - '.github/workflows/build-catarina-native.yml'
@@ -49,7 +49,7 @@ jobs:
       - name: Disponibilizar download
         uses: actions/upload-artifact@v4
         with:
-          name: Catarina_Automacao_FM_Estudio_R4P47_v25_Win11_x64
+          name: Catarina_Automacao_FM_Estudio_R4P47_v26_Win11_x64
           path: dist/CatarinaNative/*
           retention-days: 30
           if-no-files-found: error
