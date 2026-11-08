@@ -115,10 +115,21 @@ jobs:
           $settings = Join-Path $env:CATARINA_ROOT 'MainWindow.Settings.cs'
           if (Test-Path -LiteralPath $settings) {
             $text = Get-Content -LiteralPath $settings -Raw
+            if ($text -notmatch 'using System\.IO;') {
+              $text = $text.Replace('using System.Net.Http;', "using System.IO;`r`nusing System.Net.Http;")
+            }
             if ($text -notmatch 'using Catarina\.Native\.Models;') {
               $text = $text.Replace('using Catarina.Native.Services;', "using Catarina.Native.Models;`r`nusing Catarina.Native.Services;")
-              Set-Content -LiteralPath $settings -Value $text -Encoding UTF8
             }
+            Set-Content -LiteralPath $settings -Value $text -Encoding UTF8
+          }
+
+          $main = Join-Path $env:CATARINA_ROOT 'MainWindow.xaml.cs'
+          if (Test-Path -LiteralPath $main) {
+            $text = Get-Content -LiteralPath $main -Raw
+            $text = $text.Replace('var audio = QueueEntry.FromFile(localAudio);', 'var droppedAudio = QueueEntry.FromFile(localAudio);')
+            $text = $text.Replace('CanDropAcrossOperationalCategories(null, target, audio)) AddLibraryAudio(audio, target?.QueuedItem?.Id);', 'CanDropAcrossOperationalCategories(null, target, droppedAudio)) AddLibraryAudio(droppedAudio, target?.QueuedItem?.Id);')
+            Set-Content -LiteralPath $main -Value $text -Encoding UTF8
           }
 
       - name: Executar testes V39 quando o harness estiver completo
