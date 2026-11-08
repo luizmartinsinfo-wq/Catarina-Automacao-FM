@@ -173,6 +173,15 @@ O objetivo é migrar com segurança, mantendo a aparência e os dados existentes
 - Códigos sem MP3/WAV real permanecem pendentes, com segurança. O pacote não modifica os arquivos existentes no acervo.
 - Pacote Windows x64: `Catarina_Nativo_Estudio_24H_19_Windows_x64`.
 
+## Códigos associados manualmente e caminhos comerciais válidos — pacote 20
+
+- Os códigos especiais do MAPA (`APOIOCULT`, `APOIOSAIDA`, `SINALDAHORA`, `HORACC`, `SPOTS`) **continuam pendentes** quando não têm associação explícita com arquivo no cadastro. Conforme orientação do operador, não há atribuição automática por nome, pasta parecida ou comando presumido.
+- Códigos associados manualmente a arquivos MP3/WAV reais no `cadastro.json` são respeitados, inclusive vinhetas dentro do MAPA. As referências sem associação continuam visíveis no diagnóstico e não disparam áudios inventados.
+- Para um código comercial `C000`–`C999` (incluindo variantes como `C053-A`), quando o cadastro contém um caminho antigo sem arquivo e o sistema encontra um MP3/WAV comercial **existente** nos diretórios autorizados, a preparação ignora apenas o caminho quebrado e preserva a versão real.
+- Mais de uma versão comercial válida mantém rodízio determinístico; códigos arbitrários ambíguos continuam exigindo escolha manual. A validade de grupos comerciais cadastrados continua sendo aplicada, sem contornar grupos expirados ou desativados.
+- Testes simulam um código auxiliar vinculado manualmente, quatro códigos ainda pendentes e um comercial `C053` com referência antiga quebrada, mas arquivos comerciais atuais disponíveis. A validação com o acervo e o áudio do Windows 11 continua necessária antes de colocar no AR.
+- Pacote Windows x64: `Catarina_Nativo_Estudio_24H_20_Windows_x64`.
+
 ## O que esta base já implementa no código
 
 - Janela WPF com a paleta e a divisão visual do Estúdio atual.

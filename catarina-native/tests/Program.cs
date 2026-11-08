@@ -604,9 +604,11 @@ try
     var fallbackAd = Path.Combine(commercialsDir, "C000_CEPRAG_PIX.mp3");
     var variantAdA = Path.Combine(commercialsDir, "C053-A_APOIO.mp3");
     var variantAdB = Path.Combine(commercialsDir, "C053-B_APOIO.mp3");
+    var manuallyLinkedOpening = Path.Combine(vinhetaDir, "VINHETA_ABERTURA_CULTURAL.mp3");
     var ad1 = Path.Combine(commercialsDir, "spot_um.mp3");
     var ad2 = Path.Combine(commercialsDir, "spot_dois.mp3");
-    foreach (var f in new[] { fallbackAd, variantAdA, variantAdB, ad1, ad2 })
+    foreach (var f in new[] { fallbackAd, variantAdA, variantAdB,
+                 manuallyLinkedOpening, ad1, ad2 })
         File.WriteAllBytes(f, [1, 2, 3, 4]);
     foreach (var f in new[] { "MUSICA_A.mp3", "MUSICA_B.mp3", "MUSICA_C.mp3" })
         File.WriteAllBytes(Path.Combine(musicDir, f), [1, 2, 3, 4]);
@@ -615,11 +617,15 @@ try
     var codeFile = Path.Combine(testRoot, "cadastro.json");
     var jsonPath1 = JsonSerializer.Serialize(ad1);
     var jsonPath2 = JsonSerializer.Serialize(ad2);
+    var jsonStalePath = JsonSerializer.Serialize(Path.Combine(testRoot, "ANTIGOS", "C053.mp3"));
+    var jsonLinkedOpening = JsonSerializer.Serialize(manuallyLinkedOpening);
     var jsonVinhetaFolder = JsonSerializer.Serialize(vinhetaDir);
     File.WriteAllText(codeFile, $$"""
     {"tracks":[
        {"id":"track1","code":"C901","title":"Versão 1","kind":"commercial","path":{{jsonPath1}}},
-       {"id":"track2","code":"C902","title":"Versão 2","kind":"commercial","path":{{jsonPath2}}}
+       {"id":"track2","code":"C902","title":"Versão 2","kind":"commercial","path":{{jsonPath2}}},
+       {"id":"antigo","code":"C053","title":"Cadastro desatualizado","kind":"music","path":{{jsonStalePath}}},
+       {"id":"cultural","code":"APOIOCULT","title":"Abertura cultural vinculada pelo operador","kind":"jingle","path":{{jsonLinkedOpening}}}
     ],"audioFolders":[
        {"id":"pasta7","code":"P007","name":"Vinhetas cantadas","kind":"jingle",
         "path":{{jsonVinhetaFolder}},"recursive":false}
@@ -709,6 +715,20 @@ try
             .PrepareTestBlock(fallbackBlock with { Codes = "C053" }).Items.Single().Path ==
             baseVariant.Items.Single().Path,
         "rodizio por codigo-base e estavel ao atualizar o cache do cadastro");
+    Check(baseVariant.IsReady &&
+        new[] { variantAdA, variantAdB }.Contains(baseVariant.Items.Single().Path),
+        "MAPA usa comercial real C053 mesmo com cadastro antigo apontando para arquivo inexistente");
+    var mapManual = fallbackBlock with { Codes = "APOIOCULT" };
+    Check(catalog.PrepareTestBlock(mapManual).IsReady &&
+        catalog.PrepareTestBlock(mapManual).Items.Single().Path == manuallyLinkedOpening &&
+        catalog.Resolve("APOIOCULT").Missing == 0,
+        "MAPA respeita o vinculo manual entre codigo e arquivo real no cadastro");
+    var mapNotLinked = fallbackBlock with { Codes = "APOIOSAIDA SINALDAHORA HORACC SPOTS" };
+    var notLinked = catalog.PrepareTestBlock(mapNotLinked);
+    Check(!notLinked.IsReady && notLinked.PreviewErrors.Count == 4 &&
+        catalog.Resolve(mapNotLinked.Codes).Missing == 4 &&
+        notLinked.Items.Count == 0,
+        "codigos ainda sem associacao manual permanecem pendentes e nao inventam audio");
     // Real stations can move their acervo to a network disk while keeping
     // GRADE/MAPA elsewhere. Respect paths explicitly saved in roots[].
     var remoteRoot = Path.Combine(testRoot, "ACERVO_OPERADOR");

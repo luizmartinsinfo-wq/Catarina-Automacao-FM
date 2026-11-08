@@ -515,30 +515,37 @@ public sealed class LegacyCatalogReader
                 AddProblem(position, $"{code}: código não encontrado.");
                 continue;
             }
-            var distinctPaths = candidates.Select(x => x.Path)
-                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-            if (distinctPaths.Length != 1 && !(block.Source == "MAPA" &&
-                Regex.IsMatch(code, @"^C\d{3}$") &&
-                candidates.All(x => x.Kind.Equals("commercial", StringComparison.OrdinalIgnoreCase))))
-            {
-                AddProblem(position, $"{code}: {candidates.Count} versões. Escolha e rodízio ainda não configurados.");
-                continue;
-            }
-            var candidatesForRotation = candidates.Where(x =>
-                x.Kind.Equals("commercial", StringComparison.OrdinalIgnoreCase) &&
-                Path.IsPathFullyQualified(x.Path) && File.Exists(x.Path))
+            var playable = candidates.Where(x =>
+                    (x.Source is "Áudio" or "Código anterior" or "Arquivo comercial") &&
+                    AudioExists(x.Path))
+                .GroupBy(x => x.Path, StringComparer.OrdinalIgnoreCase)
+                .Select(x => x.First())
                 .OrderBy(x => x.Path, StringComparer.OrdinalIgnoreCase).ToArray();
-            var chosen = block.Source == "MAPA" && candidatesForRotation.Length > 1
-                ? candidatesForRotation[CommercialGroupSelector.RotationIndex(code,
-                    block.ScheduledAt, candidatesForRotation.Length)] : candidates[0];
-            if (chosen.Source is not ("Áudio" or "Código anterior" or "Arquivo comercial") ||
-                !Path.IsPathFullyQualified(chosen.Path) ||
-                !File.Exists(chosen.Path) ||
-                !new[] { ".mp3", ".wav" }.Contains(Path.GetExtension(chosen.Path), StringComparer.OrdinalIgnoreCase))
+            if (block.Source == "MAPA" && Regex.IsMatch(code, @"^C\d{3}(?:-[A-Z0-9])?$") &&
+                playable.Any(x => x.Kind.Equals("commercial", StringComparison.OrdinalIgnoreCase)))
+                playable = playable.Where(x => x.Kind.Equals("commercial",
+                    StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (playable.Length == 0)
             {
                 AddProblem(position, $"{code}: não é um MP3/WAV disponível no cadastro.");
                 continue;
             }
+            var canRotate = block.Source == "MAPA" &&
+                Regex.IsMatch(code, @"^C\d{3}(?:-[A-Z0-9])?$") &&
+                playable.All(x => x.Kind.Equals("commercial", StringComparison.OrdinalIgnoreCase));
+            // Stale cadastro paths may coexist with a real Cxxx file detected
+            // in COMERCIAIS. Ignore the unavailable path, but don't collapse
+            // genuinely ambiguous arbitrary codes into a guessed audio.
+            var allPaths = candidates.Select(x => x.Path)
+                .Distinct(StringComparer.OrdinalIgnoreCase).Count();
+            if (allPaths > 1 && !canRotate)
+            {
+                AddProblem(position, $"{code}: {candidates.Count} versões. Escolha e rodízio ainda não configurados.");
+                continue;
+            }
+            var chosen = canRotate && playable.Length > 1
+                ? playable[CommercialGroupSelector.RotationIndex(code, block.ScheduledAt,
+                    playable.Length)] : playable[0];
             if (block.Source == "MAPA" && chosen.Kind.Equals("music", StringComparison.OrdinalIgnoreCase))
             {
                 AddProblem(position, $"{code}: música não pode entrar em bloco comercial.");
