@@ -212,11 +212,13 @@
 
       <Grid Grid.Row="2">
         <Grid.ColumnDefinitions>
-          <ColumnDefinition x:Name="LegacyGradeColumn" Width="42*" MinWidth="360" />
+          <ColumnDefinition x:Name="LegacyGradeColumn" Width="40*" MinWidth="340" />
           <ColumnDefinition Width="5" />
-          <ColumnDefinition x:Name="LegacyAcervoColumn" Width="40*" MinWidth="330" />
+          <ColumnDefinition x:Name="LegacyAcervoColumn" Width="32*" MinWidth="315" />
           <ColumnDefinition Width="5" />
-          <ColumnDefinition x:Name="LegacyMixerColumn" Width="18*" MinWidth="240" />
+          <ColumnDefinition x:Name="LegacyMixerColumn" Width="13*" MinWidth="180" />
+          <ColumnDefinition Width="5" />
+          <ColumnDefinition x:Name="LegacyButtonsColumn" Width="15*" MinWidth="220" />
         </Grid.ColumnDefinitions>
 
         <Border Grid.Column="0" Background="#14283A" BorderBrush="#396179"
@@ -250,6 +252,8 @@
             <ContentControl Grid.Row="2" x:Name="LegacyQueueHost" Margin="6,0" />
             <WrapPanel Grid.Row="3" Margin="5,5,5,5" Orientation="Horizontal">
               <Button Content="◀ Ouvir seleção" Click="OperationalPreviewButton_Click" />
+              <Button Content="♫ Play Refrão" Click="OperationalPreviewChorusButton_Click"
+                      ToolTip="Ouvir até 20 segundos de um trecho da música selecionada, somente na pré-escuta" />
               <Button Content="↑" Click="OperationalMoveUpButton_Click" />
               <Button Content="↓" Click="OperationalMoveDownButton_Click" />
               <Button Content="Ativar / Desativar" Click="OperationalToggleEnabledButton_Click" />
@@ -271,6 +275,8 @@
             <DockPanel Grid.Row="0" Margin="5,6">
               <Button Content="＋ Arquivo" DockPanel.Dock="Right" Click="AddFilesButton_Click" />
               <Button Content="■ Stop" DockPanel.Dock="Right" Click="StopPreviewButton_Click" />
+              <Button Content="♫ Refrão" DockPanel.Dock="Right" Click="PreviewChorusButton_Click"
+                      ToolTip="Play Refrão de até 20 segundos na saída CUE" />
               <Button Content="▶ Pré-escuta" DockPanel.Dock="Right" Click="PreviewButton_Click" />
               <Button Content="⌂ Escolher pasta" DockPanel.Dock="Right" Click="BrowseLibraryButton_Click" />
               <TextBlock VerticalAlignment="Center" FontWeight="Bold"
@@ -368,7 +374,7 @@
                            VerticalAlignment="Center">MIXER · SAÍDAS</TextBlock>
                 <Button Content="▦ LAYOUT" Padding="6,4" FontSize="10"
                         Click="LegacyLayoutMenu_Click"
-                        ToolTip="Escolha uma disposição para a GRADE, o ACERVO e o MIXER">
+                        ToolTip="Distribua GRADE, ACERVO, MIXER e BOTÕES; larguras salvas automaticamente">
                   <Button.ContextMenu>
                     <ContextMenu>
                       <MenuItem Header="Estúdio equilibrado" Tag="equilibrado"
@@ -378,6 +384,8 @@
                       <MenuItem Header="ACERVO ampliado" Tag="acervo"
                                 Click="LegacyLayoutPreset_Click" />
                       <MenuItem Header="MIXER ampliado" Tag="mixer"
+                                Click="LegacyLayoutPreset_Click" />
+                      <MenuItem Header="BOTÕES ampliados" Tag="buttons"
                                 Click="LegacyLayoutPreset_Click" />
                     </ContextMenu>
                   </Button.ContextMenu>
@@ -469,6 +477,19 @@
                 <Button x:Name="LegacyFadeGradeButton" Content="↘ FADE GRADE"
                         Click="LegacyFadeGradeButton_Click" Background="#72512D" />
               </DockPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+        <GridSplitter x:Name="LegacySplitterButtons" Grid.Column="5" Width="5"
+                      HorizontalAlignment="Stretch" Background="#396179"
+                      ShowsPreview="True" DragCompleted="LegacyColumns_DragCompleted" />
+
+        <Border Grid.Column="6" Background="#213049" BorderBrush="#57679B"
+                BorderThickness="1" CornerRadius="9" Margin="3,0,0,0">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="8">
+              <TextBlock Text="BOTÕES · DISPARO RÁPIDO" Foreground="#BFC8FF"
+                         FontSize="14" FontWeight="Bold" Margin="4,2,4,6" />
               <DockPanel Margin="3,6,3,4">
                 <ComboBox x:Name="QuickPadColumnsCombo" DockPanel.Dock="Right" Width="97"
                           SelectedIndex="0" SelectionChanged="QuickPadColumnsCombo_SelectionChanged">
@@ -476,7 +497,7 @@
                   <ComboBoxItem Content="2 colunas" />
                   <ComboBoxItem Content="3 colunas" />
                 </ComboBox>
-                <TextBlock FontWeight="Bold" FontSize="13" VerticalAlignment="Center">BOTÕES · DISPARO RÁPIDO</TextBlock>
+                <TextBlock FontWeight="Bold" FontSize="11" VerticalAlignment="Center">COLUNAS</TextBlock>
               </DockPanel>
               <TextBlock Margin="6,0,4,5" FontSize="10" Foreground="#8FBECF"
                          Text="Clique: tocar/parar · arraste um áudio aqui · botão direito: editar" />

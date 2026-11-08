@@ -46,6 +46,8 @@
     <Compile Include="../Services/QueueTimeForecast.cs" Link="QueueTimeForecast.cs" />
     <Compile Include="../Services/PauseMarkerPolicy.cs" Link="PauseMarkerPolicy.cs" />
     <Compile Include="../Services/QueuedBlockControls.cs" Link="QueuedBlockControls.cs" />
+    <Compile Include="../Services/ChorusPreviewPolicy.cs" Link="ChorusPreviewPolicy.cs" />
+    <Compile Include="../Services/StudioPanelLayoutPolicy.cs" Link="StudioPanelLayoutPolicy.cs" />
     <Compile Include="../Services/PlanFolderDiscovery.cs" Link="PlanFolderDiscovery.cs" />
     <Compile Include="../Services/PrototypeStateStore.cs" Link="PrototypeStateStore.cs" />
     <Compile Include="../Models/QueueEntry.cs" Link="QueueEntry.cs" />

@@ -10,6 +10,34 @@ static void Check(bool condition, string message)
 }
 
 var zero = new DateTime(2026, 11, 7, 23, 58, 0);
+var layoutV30 = StudioPanelLayoutPolicy.Preset("buttons");
+Check(layoutV30.Buttons == 27 && layoutV30.Mixer == 12 &&
+    StudioPanelLayoutPolicy.IsValid(layoutV30),
+    "quatro paineis independentes possuem preset para ampliar botoes");
+var layoutV29 = StudioPanelLayoutPolicy.MigrateThreePanels(42, 40, 18);
+Check(layoutV29.Grade == 42 && layoutV29.Acervo == 40 &&
+    layoutV29.Mixer >= 10 && layoutV29.Buttons >= 12 &&
+    StudioPanelLayoutPolicy.IsValid(layoutV29),
+    "migrar layout V29 sem perder largura da GRADE e do ACERVO");
+Check(!StudioPanelLayoutPolicy.IsValid(new StudioPanelShares(40, 30, 0, 30)),
+    "layout invalido nao pode quebrar a geometria do Estudio");
+var chorusDefault = ChorusPreviewPolicy.Calculate(TimeSpan.FromSeconds(100));
+Check(chorusDefault.Start == TimeSpan.FromSeconds(44) &&
+    chorusDefault.Duration == TimeSpan.FromSeconds(20),
+    "Play Refrao usa o mesmo ponto aproximado de 55% da R4P47");
+var chorusShort = ChorusPreviewPolicy.Calculate(TimeSpan.FromSeconds(9));
+Check(chorusShort.Start == TimeSpan.Zero && chorusShort.Duration == TimeSpan.FromSeconds(9),
+    "Play Refrao reduz a duracao sem passar do final do audio curto");
+var chorusMarked = ChorusPreviewPolicy.Calculate(TimeSpan.FromSeconds(100), TimeSpan.FromSeconds(12));
+Check(Math.Abs(chorusMarked.Start.TotalSeconds - 48.4) < 0.001 &&
+    chorusMarked.Duration == TimeSpan.FromSeconds(12),
+    "Play Refrao respeita duracao configurada para o trecho");
+try
+{
+    ChorusPreviewPolicy.Calculate(TimeSpan.FromSeconds(2));
+    throw new Exception("Falha: faixa curta deveria rejeitar o refrão");
+}
+catch (ArgumentException) { }
 var timeline = new TimelineEstimator();
 var before = timeline.Add(zero, false, TimeSpan.FromMinutes(3))!;
 Check(before.End == new DateTime(2026, 11, 8, 0, 1, 0), "virada da meia-noite");

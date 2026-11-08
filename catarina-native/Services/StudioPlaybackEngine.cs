@@ -52,6 +52,37 @@ internal sealed class AudioPeakTap : ISampleProvider
     }
 }
 
+// WASAPI encerra a pré-escuta ao consumir o trecho solicitado. O limite é
+// aplicado aos samples, sem temporizador sujeito a atrasos da interface.
+internal sealed class PreviewSegmentSampleProvider : ISampleProvider
+{
+    private readonly ISampleProvider _source;
+    private long _remainingSamples;
+
+    public PreviewSegmentSampleProvider(ISampleProvider source, TimeSpan duration)
+    {
+        _source = source;
+        var frames = (long)Math.Floor(duration.TotalSeconds * source.WaveFormat.SampleRate);
+        _remainingSamples = Math.Max(1, frames) * source.WaveFormat.Channels;
+    }
+
+    public WaveFormat WaveFormat => _source.WaveFormat;
+
+    public int Read(float[] buffer, int offset, int count) =>
+        Read(buffer.AsSpan(offset, count));
+
+    public int Read(Span<float> buffer)
+    {
+        var channels = Math.Max(1, WaveFormat.Channels);
+        var take = (int)Math.Min(buffer.Length, _remainingSamples);
+        take -= take % channels;
+        if (take <= 0) return 0;
+        var read = _source.Read(buffer[..take]);
+        _remainingSamples -= read;
+        return read;
+    }
+}
+
 // Each deck owns its WASAPI stream. AR uses two independent decks for overlaps;
 // preview and auxiliary never take over the broadcast route.
 internal sealed class AudioDeck : IDisposable
@@ -147,7 +178,7 @@ internal sealed class AudioDeck : IDisposable
         get { lock (_sync) return (_meter?.Left ?? 0f, _meter?.Right ?? 0f); }
     }
 
-    public void Play(string file, bool skipSilence = false)
+    public void Play(string file, bool skipSilence = false, TimeSpan? previewLength = null)
     {
         if (!File.Exists(file)) throw new FileNotFoundException("Áudio não encontrado", file);
         lock (_sync)
@@ -160,9 +191,18 @@ internal sealed class AudioDeck : IDisposable
                 _reader = new AudioFileReader(file);
                 var silence = skipSilence ? SilenceBoundaryAnalyzer.Get(file) : default;
                 _tailSilenceSeconds = silence.TailSeconds;
-                if (silence.HeadSeconds > 0)
+                if (previewLength is not null)
+                {
+                    var segment = ChorusPreviewPolicy.Calculate(_reader.TotalTime, previewLength);
+                    _reader.CurrentTime = segment.Start;
+                }
+                else if (silence.HeadSeconds > 0)
                     _reader.CurrentTime = TimeSpan.FromSeconds(silence.HeadSeconds);
-                _meter = new AudioPeakTap(_reader);
+                var samples = previewLength is not null
+                    ? new PreviewSegmentSampleProvider(_reader, ChorusPreviewPolicy.Calculate(
+                        _reader.TotalTime, previewLength).Duration)
+                    : (ISampleProvider)_reader;
+                _meter = new AudioPeakTap(samples);
                 _volumeProvider = new VolumeSampleProvider(_meter) { Volume = _volume * _envelope };
                 try
                 {
@@ -669,6 +709,7 @@ public sealed class StudioPlaybackEngine : IDisposable
     }
 
     public void Preview(string path) => _cue.Play(path);
+    public void PreviewChorus(string path) => _cue.Play(path, previewLength: TimeSpan.FromSeconds(20));
     public void StopPreview() => _cue.Stop();
     public void TriggerAuxiliary(string path) => _auxiliary.Play(path);
     public void StopAuxiliary() => _auxiliary.Stop();

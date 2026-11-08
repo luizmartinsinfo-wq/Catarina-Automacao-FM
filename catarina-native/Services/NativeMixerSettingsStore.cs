@@ -14,9 +14,12 @@ public sealed record NativeMixerSettings
     public bool MuteAux { get; init; }
     public int ButtonColumns { get; init; } = 1;
     public string ButtonsDeviceId { get; init; } = "";
-    public double GradePanelShare { get; init; } = 42;
-    public double AcervoPanelShare { get; init; } = 40;
-    public double MixerPanelShare { get; init; } = 18;
+    public double GradePanelShare { get; init; } = 40;
+    public double AcervoPanelShare { get; init; } = 32;
+    public double MixerPanelShare { get; init; } = 13;
+    public double ButtonsPanelShare { get; init; } = 15;
+    // JSON antigo (3 paineis) nao possui versao: migrar sem apagar preferencias.
+    public int PanelLayoutVersion { get; init; }
     public bool PanelLayoutLocked { get; init; }
 }
 

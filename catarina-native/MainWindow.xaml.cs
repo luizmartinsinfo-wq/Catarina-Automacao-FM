@@ -1049,6 +1049,41 @@ public partial class MainWindow : Window
         catch (Exception ex) { SetStatus("Pré-escuta indisponível: " + ex.Message, true); }
     }
 
+    private void OperationalPreviewChorusButton_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = SelectedOperationalRow();
+        if (selected is null)
+        {
+            SetStatus("Selecione primeiro uma música na programação.", true);
+            return;
+        }
+        PreviewChorus(selected.QueuedItem?.Path ?? selected.PlannedItem?.AudioPath,
+            selected.Title);
+    }
+
+    private void PreviewChorusButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (LibraryGrid.SelectedItem is QueueEntry audio)
+            PreviewChorus(audio.Path, audio.Title);
+        else
+            OperationalPreviewChorusButton_Click(sender, e);
+    }
+
+    private void PreviewChorus(string? path, string title)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            SetStatus("Selecione um MP3/WAV existente para ouvir um trecho de refrão.", true);
+            return;
+        }
+        try
+        {
+            _engine.PreviewChorus(path);
+            SetStatus("Play Refrão: " + title + " · trecho aproximado de 20 s, somente na CUE.");
+        }
+        catch (Exception ex) { SetStatus("Play Refrão indisponível: " + ex.Message, true); }
+    }
+
     private QueueEntry? SelectedEditableOperationalQueueItem()
     {
         var selected = SelectedOperationalRow();
