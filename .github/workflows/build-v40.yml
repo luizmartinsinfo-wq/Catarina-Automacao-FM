@@ -17,10 +17,10 @@ jobs:
     runs-on: windows-2022
 
     steps:
-      - name: Checkout da branch V39
+      - name: Checkout da branch V40
         uses: actions/checkout@v4
         with:
-          ref: build-v39
+          ref: build-v40
           fetch-depth: 1
 
       - name: Checkout da base C# Nativa
