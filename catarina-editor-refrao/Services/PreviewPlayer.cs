@@ -45,10 +45,15 @@ public sealed class PreviewPlayer : IDisposable
     private AudioFileReader? _reader;
     private MMDevice? _device;
     private VolumeSampleProvider? _gainProvider;
+    private AutoLevelSampleProvider? _levelProvider;
     private VolumeSampleProvider? _volumeProvider;
     private string? _deviceId;
     private float _volume = 1f;
     private double _gainDb;
+    private bool _autoLevelEnabled;
+    private double _autoLevelTargetDbfs = -16.0;
+    private double _autoLevelStrength = 0.85;
+    private double _ceilingPercent = 99.9;
     private bool _disposed;
 
     public event Action? PlaybackStopped;
@@ -86,6 +91,58 @@ public sealed class PreviewPlayer : IDisposable
                 _gainDb = Math.Clamp(double.IsFinite(value) ? value : 0, -24, 24);
                 if (_gainProvider is not null)
                     _gainProvider.Volume = (float)Math.Pow(10d, _gainDb / 20d);
+            }
+        }
+    }
+
+    public bool AutoLevelEnabled
+    {
+        get { lock (_sync) return _autoLevelEnabled; }
+        set
+        {
+            lock (_sync)
+            {
+                _autoLevelEnabled = value;
+                if (_levelProvider is not null) _levelProvider.Enabled = value;
+            }
+        }
+    }
+
+    public double AutoLevelTargetDbfs
+    {
+        get { lock (_sync) return _autoLevelTargetDbfs; }
+        set
+        {
+            lock (_sync)
+            {
+                _autoLevelTargetDbfs = Math.Clamp(double.IsFinite(value) ? value : -16, -24, -8);
+                if (_levelProvider is not null) _levelProvider.TargetDbfs = _autoLevelTargetDbfs;
+            }
+        }
+    }
+
+    public double AutoLevelStrength
+    {
+        get { lock (_sync) return _autoLevelStrength; }
+        set
+        {
+            lock (_sync)
+            {
+                _autoLevelStrength = Math.Clamp(double.IsFinite(value) ? value : 0.85, 0, 1);
+                if (_levelProvider is not null) _levelProvider.Strength = _autoLevelStrength;
+            }
+        }
+    }
+
+    public double CeilingPercent
+    {
+        get { lock (_sync) return _ceilingPercent; }
+        set
+        {
+            lock (_sync)
+            {
+                _ceilingPercent = Math.Clamp(double.IsFinite(value) ? value : 99.9, 1, 100);
+                if (_levelProvider is not null) _levelProvider.CeilingPercent = _ceilingPercent;
             }
         }
     }
@@ -150,7 +207,14 @@ public sealed class PreviewPlayer : IDisposable
                 {
                     Volume = (float)Math.Pow(10d, _gainDb / 20d)
                 };
-                _volumeProvider = new VolumeSampleProvider(_gainProvider) { Volume = _volume };
+                _levelProvider = new AutoLevelSampleProvider(_gainProvider)
+                {
+                    Enabled = _autoLevelEnabled,
+                    TargetDbfs = _autoLevelTargetDbfs,
+                    Strength = _autoLevelStrength,
+                    CeilingPercent = _ceilingPercent
+                };
+                _volumeProvider = new VolumeSampleProvider(_levelProvider) { Volume = _volume };
 
                 var builder = new WasapiPlayerBuilder()
                     .WithSharedMode()
@@ -208,6 +272,7 @@ public sealed class PreviewPlayer : IDisposable
         }
 
         _volumeProvider = null;
+        _levelProvider = null;
         _gainProvider = null;
         _reader?.Dispose();
         _reader = null;
