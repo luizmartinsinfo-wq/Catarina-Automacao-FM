@@ -242,6 +242,13 @@ jobs:
               Write-Host $_.Context.PostContext
             }
 
+      - name: Disponibilizar fonte reconstruida V40
+        uses: actions/upload-artifact@v4
+        with:
+          name: Catarina_Nativo_V40_Fonte_Reconstruida
+          path: base-src/catarina-native
+          retention-days: 1
+
       - name: Executar testes V40 quando o harness estiver completo
         shell: pwsh
         run: |
