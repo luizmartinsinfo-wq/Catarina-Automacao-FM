@@ -1384,7 +1384,8 @@ folder_name_new = '''                            <TextBlock Text="{Binding Name}
 if folder_name_old in xaml:
     xaml = xaml.replace(folder_name_old, folder_name_new, 1)
 
-# DataGrid do acervo principal: seleção múltipla + menu de contexto.
+# DataGrid do acervo principal: seleção múltipla e integração com o menu
+# de contexto que a V40 já possui.
 grid_old = '''              <DataGrid x:Name="LibraryGrid" AlternationCount="2"
                         HeadersVisibility="None" RowHeaderWidth="0"
                         HorizontalScrollBarVisibility="Disabled"
@@ -1397,33 +1398,47 @@ grid_new = '''              <DataGrid x:Name="LibraryGrid" AlternationCount="2"
                         HorizontalScrollBarVisibility="Disabled"
                         MouseDoubleClick="LibraryGrid_MouseDoubleClick"
                         PreviewMouseLeftButtonDown="LibraryGrid_PreviewMouseLeftButtonDown"
-                        PreviewMouseMove="LibraryGrid_PreviewMouseMove">
-                <DataGrid.ContextMenu>
-                  <ContextMenu>
-                    <MenuItem Header="Código..." Click="LegacyAcervoSetCode_Click" />
-                    <MenuItem Header="Remover código específico" Click="LegacyAcervoRemoveCode_Click" />
-                  </ContextMenu>
-                </DataGrid.ContextMenu>'''
+                        PreviewMouseMove="LibraryGrid_PreviewMouseMove">'''
 if grid_old not in xaml:
     raise SystemExit("LibraryGrid não encontrado")
 xaml = xaml.replace(grid_old, grid_new, 1)
 
-# Coluna visual de código no LibraryGrid.
-cols_anchor = '''                <DataGrid.Columns>'''
-cols_new = '''                <DataGrid.Columns>
-                  <DataGridTextColumn Binding="{Binding Code}" Width="62" IsReadOnly="True">
-                    <DataGridTextColumn.ElementStyle>
-                      <Style TargetType="TextBlock">
-                        <Setter Property="Foreground" Value="#90E6CB" />
-                        <Setter Property="FontWeight" Value="Bold" />
-                        <Setter Property="VerticalAlignment" Value="Center" />
-                        <Setter Property="Margin" Value="4,0,4,0" />
-                      </Style>
-                    </DataGridTextColumn.ElementStyle>
-                  </DataGridTextColumn>'''
-if cols_anchor not in xaml:
-    raise SystemExit("Colunas do LibraryGrid não encontradas")
-xaml = xaml.replace(cols_anchor, cols_new, 1)
+library_menu_old = '''                <DataGrid.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="➜ Adicionar à grade" Click="LibraryAddSelectedButton_Click" />
+                    <Separator />
+                    <MenuItem Header="Criar / editar refrão e transição..." Click="AudioCueEditorForSelectedLibrary_Click" />
+                  </ContextMenu>
+                </DataGrid.ContextMenu>'''
+library_menu_new = '''                <DataGrid.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="➜ Adicionar à grade" Click="LibraryAddSelectedButton_Click" />
+                    <Separator />
+                    <MenuItem Header="Criar / editar refrão e transição..." Click="AudioCueEditorForSelectedLibrary_Click" />
+                    <Separator />
+                    <MenuItem Header="Código..." Click="LegacyAcervoSetCode_Click" />
+                    <MenuItem Header="Remover código específico" Click="LegacyAcervoRemoveCode_Click" />
+                  </ContextMenu>
+                </DataGrid.ContextMenu>'''
+if library_menu_old not in xaml:
+    raise SystemExit("Menu existente do LibraryGrid não encontrado")
+xaml = xaml.replace(library_menu_old, library_menu_new, 1)
+
+# Mostrar o código junto do nome no cartão do acervo.
+library_cell_old = '''                          <TextBlock DockPanel.Dock="Right" Text="{Binding DurationLabel}" FontFamily="Consolas" FontSize="10"
+                                     Foreground="#9DC9D9" Margin="8,0,2,0" VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding Title}" FontSize="12"
+                                     TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />'''
+library_cell_new = '''                          <TextBlock DockPanel.Dock="Right" Text="{Binding DurationLabel}" FontFamily="Consolas" FontSize="10"
+                                     Foreground="#9DC9D9" Margin="8,0,2,0" VerticalAlignment="Center" />
+                          <TextBlock DockPanel.Dock="Right" Text="{Binding Code, StringFormat=[{0}]}" FontSize="10"
+                                     Foreground="#90E6CB" FontWeight="Bold" Margin="4,0,4,0"
+                                     VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding Title}" FontSize="12"
+                                     TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />'''
+if library_cell_old not in xaml:
+    raise SystemExit("Cartão do LibraryGrid não encontrado")
+xaml = xaml.replace(library_cell_old, library_cell_new, 1)
 
 xaml_file.write_text(xaml, encoding="utf-8")
 
