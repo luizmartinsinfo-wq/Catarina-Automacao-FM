@@ -1,4 +1,4 @@
-# Catarina · Editor de Refrão
+# CATARINA MARCADORES
 
 Editor de áudio **independente** do Catarina Automação FM.
 
@@ -30,10 +30,10 @@ TTS ou o motor de AR do Catarina principal.
 Depois dos testes, o Catarina poderá chamar:
 
 ```
-Catarina.Editor.Refrao.exe "C:\CAMINHO\audio.mp3"
+Catarina.Marcadores.exe "C:\CAMINHO\audio.mp3"
 ```
 
-O editor salva os pontos e o Catarina apenas relê o perfil.
+O CATARINA MARCADORES salva os pontos e o Catarina apenas relê o perfil.
 
 ## Segurança do desenho
 
