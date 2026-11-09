@@ -119,6 +119,12 @@ public partial class MainWindow : Window
             SetControls(profile);
             _audioLoaded = true;
             UpdateTimelineWidth();
+
+            var savedAnalysis = IntelligentAudioAnalysisStore.Get(_audioPath);
+            AnalysisSummaryText.Text = savedAnalysis is null
+                ? "Clique em ANALISAR COM IA para receber sugestões de início, refrão, BPM e transição."
+                : FormatAnalysis(savedAnalysis);
+
             StatusText.Text = "Áudio carregado. Arraste os marcadores ou use os controles abaixo.";
         }
         catch (Exception ex)
@@ -254,6 +260,63 @@ public partial class MainWindow : Window
         profile.ChorusEndSeconds == 0 &&
         profile.TransitionStartSeconds == 0 &&
         profile.EndAtSeconds == 0;
+
+    private async void AnalyzeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!EnsureAudio() || _audioPath is null) return;
+
+        StopPreview();
+        AnalyzeButton.IsEnabled = false;
+        AnalysisSummaryText.Text = "Analisando estrutura, energia, BPM, refrão e final…";
+        StatusText.Text = "Análise inteligente local em andamento…";
+
+        try
+        {
+            var path = _audioPath;
+            var analysis = await Task.Run(() => IntelligentAudioAnalyzer.Analyze(path));
+
+            if (!_audioLoaded || !string.Equals(_audioPath, path, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            var suggested = new AudioCueProfile
+            {
+                PlayStartSeconds = analysis.UsefulStartSeconds,
+                ChorusStartSeconds = analysis.ChorusStartSeconds,
+                ChorusEndSeconds = analysis.ChorusEndSeconds,
+                TransitionStartSeconds = analysis.TransitionStartSeconds,
+                EndAtSeconds = analysis.UsefulEndSeconds
+            }.Validated(_duration);
+
+            SetControls(suggested);
+            IntelligentAudioAnalysisStore.Save(path, analysis);
+            AnalysisSummaryText.Text = FormatAnalysis(analysis);
+            StatusText.Text = "IA aplicou sugestões aos marcadores. Ouça, ajuste e só então clique em Salvar pontos.";
+        }
+        catch (Exception ex)
+        {
+            AnalysisSummaryText.Text = "Falha na análise: " + ex.Message;
+            StatusText.Text = "Não foi possível concluir a análise inteligente.";
+            MessageBox.Show(this,
+                "Não foi possível analisar este áudio:\n\n" + ex.Message,
+                "Catarina · Análise Inteligente",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            AnalyzeButton.IsEnabled = true;
+        }
+    }
+
+    private static string FormatAnalysis(IntelligentAudioAnalysis analysis)
+    {
+        var bpm = analysis.Bpm > 0 ? analysis.Bpm.ToString("0.0") + " BPM" : "BPM incerto";
+        return $"Início {FormatTime(analysis.UsefulStartSeconds)} · " +
+               $"Refrão {FormatTime(analysis.ChorusStartSeconds)} → {FormatTime(analysis.ChorusEndSeconds)} " +
+               $"({analysis.ChorusConfidence:0}% confiança) · " +
+               $"Transição {FormatTime(analysis.TransitionStartSeconds)} · " +
+               $"Final {FormatTime(analysis.UsefulEndSeconds)} · {bpm} · " +
+               $"{analysis.TransitionHint}";
+    }
 
     private void OpenButton_Click(object sender, RoutedEventArgs e)
     {
