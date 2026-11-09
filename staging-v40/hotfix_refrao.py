@@ -1334,11 +1334,17 @@ xaml_file = root / "MainWindow.xaml"
 xaml = xaml_file.read_text(encoding="utf-8")
 
 quick_button_old = '''                          <Button Tag="{Binding Path}" Click="LegacyFolderShortcutButton_Click"
+                                  PreviewMouseLeftButtonDown="LegacyFolderShortcutButton_PreviewMouseLeftButtonDown"
+                                  PreviewMouseMove="LegacyFolderShortcutButton_PreviewMouseMove"
                                   HorizontalContentAlignment="Stretch" Padding="4,7" Margin="3,1"
-                                  Background="#1B4053" ToolTip="{Binding Path}">'''
+                                  Background="#1B4053"
+                                  ToolTip="Clique para abrir · arraste para a grade para sortear 1 áudio">'''
 quick_button_new = '''                          <Button Tag="{Binding Path}" Click="LegacyFolderShortcutButton_Click"
+                                  PreviewMouseLeftButtonDown="LegacyFolderShortcutButton_PreviewMouseLeftButtonDown"
+                                  PreviewMouseMove="LegacyFolderShortcutButton_PreviewMouseMove"
                                   HorizontalContentAlignment="Stretch" Padding="4,7" Margin="3,1"
-                                  Background="#1B4053" ToolTip="{Binding Path}">
+                                  Background="#1B4053"
+                                  ToolTip="Clique para abrir · arraste para a grade para sortear 1 áudio">
                             <Button.ContextMenu>
                               <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
                                 <MenuItem Header="Código..." Tag="{Binding}" Click="LegacyFolderCode_Click" />
@@ -1346,7 +1352,7 @@ quick_button_new = '''                          <Button Tag="{Binding Path}" Cli
                               </ContextMenu>
                             </Button.ContextMenu>'''
 if quick_button_old not in xaml:
-    raise SystemExit("Botão de pasta rápida não encontrado")
+    raise SystemExit("Botão de pasta rápida com arrastar não encontrado")
 xaml = xaml.replace(quick_button_old, quick_button_new, 1)
 
 sub_button_old = '''                        <Button Tag="{Binding Path}" Click="LegacyFolderShortcutButton_Click"
