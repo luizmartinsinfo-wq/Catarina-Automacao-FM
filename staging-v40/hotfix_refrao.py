@@ -180,7 +180,9 @@ if count != 1:
 main = main.replace(
     '''    private string? _operationalPreviewPath;''',
     '''    private string? _operationalPreviewPath;
-    private DateTime _operationalPreviewStartedAt = DateTime.MinValue;''',
+    private DateTime _operationalPreviewStartedAt = DateTime.MinValue;
+    private IReadOnlyList<OperationalScheduleRow>? _operationalBrowseRows;
+    private IReadOnlyList<PlannedAudioRow> _operationalBrowsePlanRows = [];''',
     1
 )
 
@@ -281,6 +283,454 @@ if "private void OperationalCueToggle_Click" not in main:
         raise SystemExit("Ponto de inserção do CUE/STOP não encontrado")
     main = main[:pos] + toggle_method + main[pos:]
 
+
+# IR PARA histórico + INICIAR DAQUI, sem alterar a regra automática do relógio.
+go_to_old = r'''    private void OperationalGoToTimeButton_Click(object sender, RoutedEventArgs e)
+    {
+        _lastOperationalInteraction = DateTime.Now;
+        var now = DateTime.Now;
+
+        var dialog = new Window
+        {
+            Title = "Ir para...",
+            Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            ResizeMode = ResizeMode.NoResize,
+            ShowInTaskbar = false,
+            Background = new SolidColorBrush(Color.FromRgb(24, 34, 36)),
+            Foreground = Brushes.White
+        };
+
+        var root = new StackPanel { Margin = new Thickness(16), MinWidth = 330 };
+        root.Children.Add(new TextBlock
+        {
+            Text = "Escolha a data e o horário da programação:",
+            FontWeight = FontWeights.SemiBold,
+            Margin = new Thickness(0, 0, 0, 10)
+        });
+
+        var datePicker = new DatePicker
+        {
+            SelectedDate = now.Date,
+            DisplayDateStart = now.Date.AddDays(-1),
+            DisplayDateEnd = now.Date.AddDays(2),
+            Margin = new Thickness(0, 0, 0, 10)
+        };
+        root.Children.Add(datePicker);
+
+        var timeRow = new StackPanel { Orientation = Orientation.Horizontal };
+        var hourBox = new ComboBox { Width = 76, SelectedIndex = now.Hour };
+        for (var hour = 0; hour < 24; hour++) hourBox.Items.Add(hour.ToString("00"));
+        var minuteBox = new ComboBox { Width = 76, Margin = new Thickness(8, 0, 0, 0) };
+        for (var minute = 0; minute < 60; minute += 5) minuteBox.Items.Add(minute.ToString("00"));
+        minuteBox.SelectedIndex = Math.Clamp((int)Math.Round(now.Minute / 5d), 0, 11);
+        timeRow.Children.Add(hourBox);
+        timeRow.Children.Add(new TextBlock
+        {
+            Text = ":",
+            VerticalAlignment = VerticalAlignment.Center,
+            FontSize = 18,
+            Margin = new Thickness(8, 0, 0, 0)
+        });
+        timeRow.Children.Add(minuteBox);
+        root.Children.Add(timeRow);
+
+        root.Children.Add(new TextBlock
+        {
+            Text = "A playlist irá ao primeiro item nesse horário ou ao próximo disponível.",
+            Foreground = new SolidColorBrush(Color.FromRgb(170, 190, 190)),
+            FontSize = 11,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 10, 0, 12)
+        });
+
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        var cancel = new Button { Content = "Cancelar", MinWidth = 82, Margin = new Thickness(0, 0, 8, 0) };
+        var go = new Button { Content = "Ir para", MinWidth = 92, IsDefault = true };
+        cancel.Click += (_, _) => dialog.DialogResult = false;
+        go.Click += (_, _) => dialog.DialogResult = true;
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(go);
+        root.Children.Add(buttons);
+        dialog.Content = root;
+
+        if (dialog.ShowDialog() != true || datePicker.SelectedDate is not DateTime date) return;
+        var hourValue = hourBox.SelectedItem?.ToString() ?? now.Hour.ToString("00");
+        var minuteValue = minuteBox.SelectedItem?.ToString() ?? "00";
+        if (!int.TryParse(hourValue, out var selectedHour) ||
+            !int.TryParse(minuteValue, out var selectedMinute)) return;
+
+        var targetTime = date.Date.AddHours(selectedHour).AddMinutes(selectedMinute);
+        GoToOperationalTime(targetTime);
+    }
+
+    private void GoToOperationalTime(DateTime targetTime)
+    {
+        if (OperationalScheduleGrid.ItemsSource is not IEnumerable<OperationalScheduleRow> source)
+        {
+            SetStatus("A playlist ainda não está disponível.", true);
+            return;
+        }
+
+        var rows = source.Where(row => row.State != "ESPACAMENTO").ToArray();
+        if (rows.Length == 0)
+        {
+            SetStatus("A playlist está vazia.", true);
+            return;
+        }
+
+        var candidates = rows
+            .Select((row, index) => new { row, index, moment = OperationalRowMoment(row, targetTime) })
+            .Where(x => x.moment.HasValue)
+            .ToArray();
+        if (candidates.Length == 0)
+        {
+            SetStatus("Não encontrei horários navegáveis nessa projeção da playlist.", true);
+            return;
+        }
+
+        var chosen = candidates
+            .Where(x => x.moment!.Value >= targetTime)
+            .OrderBy(x => x.moment)
+            .FirstOrDefault() ?? candidates.OrderByDescending(x => x.moment).First();
+
+        OperationalScheduleGrid.SelectedItem = chosen.row;
+        _selectedOperationalKey = chosen.row.Key;
+        _lastOperationalInteraction = DateTime.Now;
+
+        var viewer = FindTimelineScrollViewer(OperationalScheduleGrid);
+        if (viewer?.CanContentScroll == true)
+        {
+            var offset = Math.Max(0, chosen.index - 2);
+            var available = Math.Max(0, viewer.ExtentHeight - viewer.ViewportHeight);
+            viewer.ScrollToVerticalOffset(Math.Min(offset, available));
+        }
+        else
+        {
+            OperationalScheduleGrid.ScrollIntoView(chosen.row);
+        }
+
+        var foundAt = chosen.moment!.Value;
+        SetStatus($"Ir para: {targetTime:dd/MM HH:mm} · posicionado em {foundAt:dd/MM HH:mm}.");
+    }
+'''
+
+go_to_new = r'''    private async void OperationalGoToTimeButton_Click(object sender, RoutedEventArgs e)
+    {
+        _lastOperationalInteraction = DateTime.Now;
+        var now = DateTime.Now;
+        var action = "";
+
+        var dialog = new Window
+        {
+            Title = "Ir para...",
+            Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            ResizeMode = ResizeMode.NoResize,
+            ShowInTaskbar = false,
+            Background = new SolidColorBrush(Color.FromRgb(24, 34, 36)),
+            Foreground = Brushes.White
+        };
+
+        var root = new StackPanel { Margin = new Thickness(16), MinWidth = 390 };
+        root.Children.Add(new TextBlock
+        {
+            Text = "Escolha qualquer ponto da programação, inclusive horários que já passaram:",
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 10)
+        });
+
+        var datePicker = new DatePicker
+        {
+            SelectedDate = now.Date,
+            Margin = new Thickness(0, 0, 0, 10)
+        };
+        root.Children.Add(datePicker);
+
+        var timeRow = new StackPanel { Orientation = Orientation.Horizontal };
+        var hourBox = new ComboBox { Width = 76, SelectedIndex = now.Hour };
+        for (var hour = 0; hour < 24; hour++) hourBox.Items.Add(hour.ToString("00"));
+        var minuteBox = new ComboBox { Width = 76, Margin = new Thickness(8, 0, 0, 0) };
+        for (var minute = 0; minute < 60; minute += 5) minuteBox.Items.Add(minute.ToString("00"));
+        minuteBox.SelectedIndex = Math.Clamp((int)Math.Round(now.Minute / 5d), 0, 11);
+        timeRow.Children.Add(hourBox);
+        timeRow.Children.Add(new TextBlock
+        {
+            Text = ":",
+            VerticalAlignment = VerticalAlignment.Center,
+            FontSize = 18,
+            Margin = new Thickness(8, 0, 0, 0)
+        });
+        timeRow.Children.Add(minuteBox);
+        root.Children.Add(timeRow);
+
+        root.Children.Add(new TextBlock
+        {
+            Text = "IR PARA apenas navega. INICIAR DAQUI aparece somente com o AR totalmente parado " +
+                   "e reposiciona manualmente a execução no bloco escolhido.",
+            Foreground = new SolidColorBrush(Color.FromRgb(170, 190, 190)),
+            FontSize = 11,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 10, 0, 12)
+        });
+
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        var cancel = new Button { Content = "Cancelar", MinWidth = 82, Margin = new Thickness(0, 0, 8, 0) };
+        var go = new Button { Content = "Ir para", MinWidth = 92, IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+        var start = new Button
+        {
+            Content = "▶ INICIAR DAQUI",
+            MinWidth = 132,
+            IsEnabled = !_engine.IsPlaying && !_engine.IsPaused,
+            Background = new SolidColorBrush(Color.FromRgb(32, 103, 84))
+        };
+        cancel.Click += (_, _) => dialog.DialogResult = false;
+        go.Click += (_, _) => { action = "go"; dialog.DialogResult = true; };
+        start.Click += (_, _) => { action = "start"; dialog.DialogResult = true; };
+        buttons.Children.Add(cancel);
+        buttons.Children.Add(go);
+        buttons.Children.Add(start);
+        root.Children.Add(buttons);
+        dialog.Content = root;
+
+        if (dialog.ShowDialog() != true || datePicker.SelectedDate is not DateTime date) return;
+        var hourValue = hourBox.SelectedItem?.ToString() ?? now.Hour.ToString("00");
+        var minuteValue = minuteBox.SelectedItem?.ToString() ?? "00";
+        if (!int.TryParse(hourValue, out var selectedHour) ||
+            !int.TryParse(minuteValue, out var selectedMinute)) return;
+
+        var targetTime = date.Date.AddHours(selectedHour).AddMinutes(selectedMinute);
+        await GoToOperationalTimeAsync(targetTime, action == "start");
+    }
+
+    private async Task GoToOperationalTimeAsync(DateTime targetTime, bool startFromHere)
+    {
+        try
+        {
+            var planRows = await LoadOperationalBrowseRowsAsync(targetTime.Date);
+            if (planRows.Count == 0)
+            {
+                SetStatus($"Não encontrei programação TXT para {targetTime:dd/MM}.", true);
+                return;
+            }
+
+            var browse = OperationalScheduleProjection.Create(null, [], planRows,
+                currentTime: null).Select(row =>
+            {
+                if (row.PlannedItem is { } planned && planned.ScheduledAt < DateTime.Now)
+                    return row with { State = "PASSADO" };
+                return row;
+            }).ToArray();
+
+            _operationalBrowsePlanRows = planRows;
+            _operationalBrowseRows = browse;
+            _operationalScheduleSignature = "";
+            RefreshOperationalSchedule(_engine.CurrentEntrySnapshot(), _engine.QueueSnapshot());
+
+            var candidates = browse
+                .Select((row, index) => new { row, index, moment = OperationalRowMoment(row, targetTime) })
+                .Where(x => x.moment.HasValue)
+                .ToArray();
+            if (candidates.Length == 0)
+            {
+                SetStatus("Não encontrei horários navegáveis para a data escolhida.", true);
+                return;
+            }
+
+            var chosen = candidates
+                .Where(x => x.moment!.Value >= targetTime)
+                .OrderBy(x => x.moment)
+                .ThenBy(x => x.row.Source == "MAPA" ? 0 : 1)
+                .FirstOrDefault() ?? candidates.OrderByDescending(x => x.moment).First();
+
+            OperationalScheduleGrid.SelectedItem = chosen.row;
+            _selectedOperationalKey = chosen.row.Key;
+            _lastOperationalInteraction = DateTime.Now;
+
+            var viewer = FindTimelineScrollViewer(OperationalScheduleGrid);
+            if (viewer?.CanContentScroll == true)
+            {
+                var offset = Math.Max(0, chosen.index - 2);
+                var available = Math.Max(0, viewer.ExtentHeight - viewer.ViewportHeight);
+                viewer.ScrollToVerticalOffset(Math.Min(offset, available));
+            }
+            else OperationalScheduleGrid.ScrollIntoView(chosen.row);
+
+            if (startFromHere)
+                await StartOperationalFromHereAsync(chosen.row);
+            else
+                SetStatus($"Ir para: {targetTime:dd/MM HH:mm} · mostrando {chosen.moment!.Value:dd/MM HH:mm}. " +
+                    "CENTRALIZAR volta ao ponto atual.");
+        }
+        catch (Exception ex)
+        {
+            SetStatus("Não foi possível abrir esse ponto da programação: " + ex.Message, true);
+        }
+    }
+
+    private async Task<IReadOnlyList<PlannedAudioRow>> LoadOperationalBrowseRowsAsync(DateTime day)
+    {
+        var gradeFolder = _txtGradeFolder;
+        var mapFolder = _txtMapFolder;
+        var catalogFile = _catalogFile;
+        var libraryFolder = _libraryFolder;
+        var hourBank = _hourBankFolder;
+
+        return await Task.Run(() =>
+        {
+            var plan = ReadOnlyTxtPlanReader.ReadStationSources(gradeFolder, mapFolder, day.Date);
+            var catalog = File.Exists(catalogFile)
+                ? _catalogCache.Get(catalogFile, mapFolder, libraryFolder) : null;
+            var blocks = plan.Blocks.Select(original =>
+            {
+                var block = _operatorJournal.Apply(original, gradeFolder, mapFolder);
+                if (catalog is null) return block;
+                var info = catalog.Resolve(block.Codes);
+                return block with { Resolution = info.Summary, ResolutionDetails = info.Details };
+            }).OrderBy(x => x.ScheduledAt)
+              .ThenBy(x => x.Source == "MAPA" ? 0 : 1).ToArray();
+
+            Func<string, CodePreview>? resolver = catalog is null ? null : catalog.Resolve;
+            Func<PlannedTxtBlock, BlockPreparation>? prepare = catalog is null ? null :
+                block => catalog.PrepareTestBlock(block, allowHardStart: true, clockFolder: hourBank);
+            return (IReadOnlyList<PlannedAudioRow>)PlannedAudioProjection.Create(blocks, resolver, prepare);
+        });
+    }
+
+    private async Task StartOperationalFromHereAsync(OperationalScheduleRow selected)
+    {
+        if (_engine.IsPlaying || _engine.IsPaused)
+        {
+            SetStatus("INICIAR DAQUI exige a playlist totalmente parada, não pausada.", true);
+            return;
+        }
+        if (selected.PlannedItem is not { } planned)
+        {
+            SetStatus("Selecione um item de GRADE/MAPA para iniciar dali.", true);
+            return;
+        }
+        if (!File.Exists(_catalogFile))
+        {
+            SetStatus("Vincule o cadastro.json antes de usar INICIAR DAQUI.", true);
+            return;
+        }
+
+        var block = planned.Block;
+        var catalog = _catalogCache.Get(_catalogFile, _txtMapFolder, _libraryFolder);
+        var generated = await TtsCommandStore.PrepareCodesAsync(block.Codes,
+            AutomaticTtsCheckbox.IsChecked == true, block);
+        var prepared = MissingAudioBlockPolicy.Recover(catalog.PrepareTestBlock(block,
+            allowHardStart: true, clockFolder: _hourBankFolder, generatedTts: generated));
+        if (!prepared.IsReady)
+        {
+            MessageBox.Show(this, "Não foi possível iniciar deste bloco:\n\n" + prepared.Error,
+                "INICIAR DAQUI", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        // O operador está explicitamente sobrescrevendo o relógio neste primeiro
+        // bloco. Mantemos BlockKey/Source para a interface, mas a janela temporal
+        // não pode descartar o bloco antes do PLAY.
+        foreach (var item in prepared.Items)
+        {
+            item.OperatorStartOverride = true;
+            item.IsHardSchedule = false;
+            item.ValidUntil = null;
+        }
+
+        var startAt = block.ScheduledAt;
+        var resetBlocks = _mainAllBlocks
+            .Concat(_operationalBrowsePlanRows.Select(row => row.Block))
+            .Where(item => item.ScheduledAt >= startAt)
+            .GroupBy(ManualBatchPreparationPlanner.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First()).ToArray();
+        var resetBlockKeys = resetBlocks.Select(ManualBatchPreparationPlanner.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _preparedKeys.RemoveWhere(key => resetBlockKeys.Contains(key));
+        _hardStartInProgress.RemoveWhere(key => resetBlockKeys.Contains(key));
+
+        var resetRowKeys = _mainAllRows
+            .Concat(_operationalBrowsePlanRows)
+            .Where(row => row.ScheduledAt >= startAt)
+            .Select(TimelineExecutionProjection.RowKey)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _airedTimelineRows.RemoveWhere(key => resetRowKeys.Contains(key));
+        _currentTimelineRowKey = null;
+
+        _engine.RestoreQueue(prepared.Items);
+        _preparedKeys.Add(ManualBatchPreparationPlanner.Key(block));
+        _operationalBrowseRows = null;
+        _operationalBrowsePlanRows = [];
+        _operationalScheduleSignature = "";
+        _selectedOperationalKey = null;
+        SaveSession();
+        RefreshOperationalSchedule(_engine.CurrentEntrySnapshot(), _engine.QueueSnapshot());
+
+        _engine.Play();
+        SetStatus($"INICIAR DAQUI: {block.Source} {block.ScheduledAt:dd/MM HH:mm} iniciado manualmente. " +
+            "A sequência seguinte volta a seguir a programação.");
+    }
+'''
+
+if go_to_old not in main:
+    raise SystemExit("Trecho IR PARA original não encontrado")
+main = main.replace(go_to_old, go_to_new, 1)
+
+# Browse mode must survive timer refreshes until CENTRALIZAR / INICIAR DAQUI.
+refresh_old = '''        var allRows = OperationalScheduleProjection.Create(onAir, displayQueue, _mainAllRows,
+            _airedTimelineRows, _currentTimelineRowKey, DateTime.Now, _playedHistory,
+            _currentAirStartedAt, _operatorSuppressedPlanKeys,
+            _engine.ActivePauseSnapshot());'''
+refresh_new = '''        var allRows = _operationalBrowseRows ??
+            OperationalScheduleProjection.Create(onAir, displayQueue, _mainAllRows,
+                _airedTimelineRows, _currentTimelineRowKey, DateTime.Now, _playedHistory,
+                _currentAirStartedAt, _operatorSuppressedPlanKeys,
+                _engine.ActivePauseSnapshot());'''
+if refresh_old not in main:
+    raise SystemExit("RefreshOperationalSchedule não encontrado")
+main = main.replace(refresh_old, refresh_new, 1)
+
+follow_old = '''    private void FollowOperationalAir(bool force)
+    {
+        if (OperationalScheduleGrid is null || _operationalDragging || _airSeeking ||
+            OperationalScheduleGrid.ActualHeight <= 0) return;'''
+follow_new = '''    private void FollowOperationalAir(bool force)
+    {
+        if (!force && _operationalBrowseRows is not null) return;
+        if (OperationalScheduleGrid is null || _operationalDragging || _airSeeking ||
+            OperationalScheduleGrid.ActualHeight <= 0) return;'''
+if follow_old not in main:
+    raise SystemExit("FollowOperationalAir não encontrado")
+main = main.replace(follow_old, follow_new, 1)
+
+center_old = '''    private void OperationalGoToAirButton_Click(object sender, RoutedEventArgs e)
+    {
+        var first = (OperationalScheduleGrid.ItemsSource as IEnumerable<OperationalScheduleRow>)?'''
+center_new = '''    private void OperationalGoToAirButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_operationalBrowseRows is not null)
+        {
+            _operationalBrowseRows = null;
+            _operationalBrowsePlanRows = [];
+            _operationalScheduleSignature = "";
+            RefreshOperationalSchedule(_engine.CurrentEntrySnapshot(), _engine.QueueSnapshot());
+        }
+        var first = (OperationalScheduleGrid.ItemsSource as IEnumerable<OperationalScheduleRow>)?'''
+if center_old not in main:
+    raise SystemExit("Centralizar operacional não encontrado")
+main = main.replace(center_old, center_new, 1)
+
 main_file.write_text(main, encoding="utf-8")
 
 # 3) Manter somente a correção já aprovada do Acesso Rápido.
@@ -362,5 +812,93 @@ if card_cols_old in xaml:
     xaml = xaml.replace(card_cols_old, card_cols_new, 1)
 
 xaml_file.write_text(xaml, encoding="utf-8")
+
+
+# Override manual de horário para INICIAR DAQUI. Não persiste após reinício.
+queue_file = root / "Models" / "QueueEntry.cs"
+queue = queue_file.read_text(encoding="utf-8")
+queue_anchor = '''    public bool IsHardSchedule { get; set; }
+
+    public static QueueEntry FromFile'''
+queue_new = '''    public bool IsHardSchedule { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool OperatorStartOverride { get; set; }
+
+    public static QueueEntry FromFile'''
+if queue_anchor not in queue:
+    raise SystemExit("QueueEntry IsHardSchedule não encontrado")
+queue = queue.replace(queue_anchor, queue_new, 1)
+queue_file.write_text(queue, encoding="utf-8")
+
+policy_file = root / "Services" / "ChronologicalSchedulePolicy.cs"
+policy = policy_file.read_text(encoding="utf-8")
+policy_anchor = '''    public static ScheduledEntryState Check(QueueEntry item, DateTime now,
+        bool blockAlreadyStarted = false)
+    {
+        if (string.IsNullOrWhiteSpace(item.BlockKey)) return ScheduledEntryState.Manual;'''
+policy_new = '''    public static ScheduledEntryState Check(QueueEntry item, DateTime now,
+        bool blockAlreadyStarted = false)
+    {
+        if (item.OperatorStartOverride) return ScheduledEntryState.Ready;
+        if (string.IsNullOrWhiteSpace(item.BlockKey)) return ScheduledEntryState.Manual;'''
+if policy_anchor not in policy:
+    raise SystemExit("ChronologicalSchedulePolicy.Check não encontrado")
+policy = policy.replace(policy_anchor, policy_new, 1)
+policy_file.write_text(policy, encoding="utf-8")
+
+engine_file = root / "Services" / "StudioPlaybackEngine.cs"
+engine = engine_file.read_text(encoding="utf-8")
+discard_old = '''            removed = _queue.RemoveAll(item =>
+                !string.IsNullOrWhiteSpace(item.BlockKey) &&'''
+discard_new = '''            removed = _queue.RemoveAll(item =>
+                !item.OperatorStartOverride &&
+                !string.IsNullOrWhiteSpace(item.BlockKey) &&'''
+if discard_old not in engine:
+    raise SystemExit("DiscardExpiredWaiting não encontrado")
+engine = engine.replace(discard_old, discard_new, 1)
+
+hard_old = '''    private bool CanStartQueuedHardAudio(QueueEntry entry)
+    {
+        if (!entry.IsHardSchedule) return true;'''
+hard_new = '''    private bool CanStartQueuedHardAudio(QueueEntry entry)
+    {
+        if (entry.OperatorStartOverride) return true;
+        if (!entry.IsHardSchedule) return true;'''
+if hard_old not in engine:
+    raise SystemExit("CanStartQueuedHardAudio não encontrado")
+engine = engine.replace(hard_old, hard_new, 1)
+
+copy_old = '''        ClockFolder = item.ClockFolder, IsHardSchedule = item.IsHardSchedule,
+        IsPauseCommand = item.IsPauseCommand, ReadingTextPath = item.ReadingTextPath,'''
+copy_new = '''        ClockFolder = item.ClockFolder, IsHardSchedule = item.IsHardSchedule,
+        OperatorStartOverride = item.OperatorStartOverride,
+        IsPauseCommand = item.IsPauseCommand, ReadingTextPath = item.ReadingTextPath,'''
+if copy_old not in engine:
+    raise SystemExit("Copy QueueEntry não encontrado")
+engine = engine.replace(copy_old, copy_new, 1)
+engine_file.write_text(engine, encoding="utf-8")
+
+projection_file = root / "Services" / "OperationalScheduleProjection.cs"
+projection = projection_file.read_text(encoding="utf-8")
+projection = projection.replace(
+    '''    public string SelectionCaption => State == "HISTÓRICO"
+        ? "✓ ÁUDIO JÁ EXECUTADO · SOMENTE HISTÓRICO"''',
+    '''    public string SelectionCaption => State == "PASSADO"
+        ? "↶ PONTO ANTERIOR · DISPONÍVEL PARA INÍCIO MANUAL COM AR PARADO"
+        : State == "HISTÓRICO"
+        ? "✓ ÁUDIO JÁ EXECUTADO · SOMENTE HISTÓRICO"''',
+    1)
+projection = projection.replace(
+    '''            "HISTÓRICO" => "JÁ TOCOU",''',
+    '''            "HISTÓRICO" => "JÁ TOCOU",
+            "PASSADO" => "JÁ PASSOU",''',
+    1)
+projection = projection.replace(
+    '''        "HISTÓRICO" => "✓ JÁ TOCOU",''',
+    '''        "HISTÓRICO" => "✓ JÁ TOCOU",
+        "PASSADO" => "↶ JÁ PASSOU · INÍCIO MANUAL DISPONÍVEL",''',
+    1)
+projection_file.write_text(projection, encoding="utf-8")
 
 print("V40: editor e pre-escuta restaurados da V39; Acesso Rapido preservado.")
