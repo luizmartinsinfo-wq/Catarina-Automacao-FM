@@ -1,0 +1,211 @@
+using System.IO;
+using NAudio.CoreAudioApi;
+using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
+
+namespace Catarina.Editor.Refrao.Services;
+
+public sealed record AudioDeviceOption(string Id, string Name);
+
+internal sealed class SegmentSampleProvider : ISampleProvider
+{
+    private readonly ISampleProvider _source;
+    private long _remaining;
+
+    public SegmentSampleProvider(ISampleProvider source, TimeSpan duration)
+    {
+        _source = source;
+        var frames = (long)Math.Ceiling(
+            Math.Max(0.05, duration.TotalSeconds) * source.WaveFormat.SampleRate);
+        _remaining = Math.Max(1, frames * source.WaveFormat.Channels);
+    }
+
+    public WaveFormat WaveFormat => _source.WaveFormat;
+
+    public int Read(float[] buffer, int offset, int count) =>
+        Read(buffer.AsSpan(offset, count));
+
+    public int Read(Span<float> buffer)
+    {
+        var channels = Math.Max(1, WaveFormat.Channels);
+        var take = (int)Math.Min(buffer.Length, _remaining);
+        take -= take % channels;
+        if (take <= 0) return 0;
+
+        var read = _source.Read(buffer[..take]);
+        _remaining -= read;
+        return read;
+    }
+}
+
+public sealed class PreviewPlayer : IDisposable
+{
+    private readonly object _sync = new();
+    private WasapiPlayer? _player;
+    private AudioFileReader? _reader;
+    private MMDevice? _device;
+    private VolumeSampleProvider? _volumeProvider;
+    private string? _deviceId;
+    private float _volume = 1f;
+    private bool _disposed;
+
+    public event Action? PlaybackStopped;
+
+    public bool IsActive
+    {
+        get { lock (_sync) return _player is not null && _reader is not null; }
+    }
+
+    public double PositionSeconds
+    {
+        get { lock (_sync) return _reader?.CurrentTime.TotalSeconds ?? 0; }
+    }
+
+    public float Volume
+    {
+        get { lock (_sync) return _volume; }
+        set
+        {
+            lock (_sync)
+            {
+                _volume = Math.Clamp(value, 0f, 1f);
+                if (_volumeProvider is not null) _volumeProvider.Volume = _volume;
+            }
+        }
+    }
+
+    public string? OutputDeviceId
+    {
+        get { lock (_sync) return _deviceId; }
+        set
+        {
+            lock (_sync)
+            {
+                if (string.Equals(_deviceId, value, StringComparison.OrdinalIgnoreCase)) return;
+                ReleaseCurrent();
+                _deviceId = value;
+            }
+        }
+    }
+
+    public static IReadOnlyList<AudioDeviceOption> GetDevices()
+    {
+        using var enumerator = new MMDeviceEnumerator();
+        return enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active)
+            .Select(x => new AudioDeviceOption(x.ID, x.FriendlyName))
+            .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToArray();
+    }
+
+    public static string? DefaultDeviceId()
+    {
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            using var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+            return device.ID;
+        }
+        catch { return null; }
+    }
+
+    public void Play(string path, TimeSpan start, TimeSpan duration)
+    {
+        if (!File.Exists(path)) throw new FileNotFoundException("Áudio não encontrado.", path);
+
+        lock (_sync)
+        {
+            ThrowIfDisposed();
+            ReleaseCurrent();
+
+            try
+            {
+                _reader = new AudioFileReader(path);
+                var maxStart = Math.Max(0, _reader.TotalTime.TotalSeconds - 0.05);
+                _reader.CurrentTime = TimeSpan.FromSeconds(
+                    Math.Clamp(start.TotalSeconds, 0, maxStart));
+
+                var remaining = Math.Max(0.05,
+                    _reader.TotalTime.TotalSeconds - _reader.CurrentTime.TotalSeconds);
+                var effectiveDuration = TimeSpan.FromSeconds(
+                    Math.Min(Math.Max(0.05, duration.TotalSeconds), remaining));
+
+                var segment = new SegmentSampleProvider(_reader, effectiveDuration);
+                _volumeProvider = new VolumeSampleProvider(segment) { Volume = _volume };
+
+                var builder = new WasapiPlayerBuilder()
+                    .WithSharedMode()
+                    .WithEventSync()
+                    .WithLatency(80);
+
+                if (!string.IsNullOrWhiteSpace(_deviceId))
+                {
+                    using var enumerator = new MMDeviceEnumerator();
+                    _device = enumerator.GetDevice(_deviceId);
+                    builder.WithDevice(_device);
+                }
+
+                _player = builder.Build();
+                _player.PlaybackStopped += OnPlaybackStopped;
+                _player.Init(_volumeProvider);
+                _player.Play();
+            }
+            catch
+            {
+                ReleaseCurrent();
+                throw;
+            }
+        }
+    }
+
+    public void Stop()
+    {
+        lock (_sync) ReleaseCurrent();
+    }
+
+    private void OnPlaybackStopped(object? sender, StoppedEventArgs e)
+    {
+        _ = Task.Run(() =>
+        {
+            bool notify;
+            lock (_sync)
+            {
+                notify = ReferenceEquals(sender, _player) && !_disposed;
+                if (notify) ReleaseCurrent();
+            }
+            if (notify) PlaybackStopped?.Invoke();
+        });
+    }
+
+    private void ReleaseCurrent()
+    {
+        var player = _player;
+        _player = null;
+        if (player is not null)
+        {
+            player.PlaybackStopped -= OnPlaybackStopped;
+            try { player.Stop(); } catch { }
+            player.Dispose();
+        }
+
+        _volumeProvider = null;
+        _reader?.Dispose();
+        _reader = null;
+        _device?.Dispose();
+        _device = null;
+    }
+
+    private void ThrowIfDisposed()
+    {
+        if (_disposed) throw new ObjectDisposedException(nameof(PreviewPlayer));
+    }
+
+    public void Dispose()
+    {
+        lock (_sync)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            ReleaseCurrent();
+        }
+    }
+}
