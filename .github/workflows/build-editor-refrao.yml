@@ -1,11 +1,6 @@
 name: Gerar Catarina Editor de Refrão
 
 on:
-  push:
-    branches:
-      - catarina-editor-refrao-standalone
-    paths:
-      - '.github/workflows/build-editor-refrao.yml'
   workflow_dispatch:
 
 jobs:
