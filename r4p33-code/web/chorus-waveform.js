@@ -41,25 +41,41 @@
  async function decode(t){
   if(!t)throw Error('Escolha uma música cadastrada.');
   if(cache?.id===t.id)return cache;
-  const own=++token;cache=null;note('Lendo e desenhando a forma de onda…');
-  const res=await fetch('/api/media/'+encodeURIComponent(t.id));
-  if(!res.ok)throw Error('Não foi possível carregar o áudio para a forma de onda.');
-  const bytes=await res.arrayBuffer();
-  if(bytes.byteLength>100*1024*1024)throw Error('Arquivo acima de 100 MB. Use as marcações manuais.');
-  const context=new (window.AudioContext||window.webkitAudioContext)();let buffer;
-  try{buffer=await context.decodeAudioData(bytes)}finally{await context.close()}
-  if(own!==token)throw Error('A seleção de música mudou durante a leitura.');
-  const count=1800,peaks=new Float32Array(count),samples=buffer.getChannelData(0);
-  for(let x=0;x<count;x++){
-   const begin=Math.floor(x*samples.length/count),end=Math.min(samples.length,Math.floor((x+1)*samples.length/count));
-   const step=Math.max(1,Math.floor((end-begin)/80));let peak=0;
-   for(let i=begin;i<end;i+=step)peak=Math.max(peak,Math.abs(samples[i]));
-   peaks[x]=peak;
-  }
-  cache={id:t.id,buffer,peaks};seek.max=buffer.duration.toFixed(2);note('Pegue as linhas VERMELHAS para arrastar início/fim; arraste no restante para marcar o refrão.');redraw();return cache;
+  if(pending?.id===t.id)return pending.promise;
+  const own=++token,controller=new AbortController();cache=null;note('Lendo e desenhando a forma de onda…');
+  const task=(async()=>{
+   const res=await fetch('/api/media/'+encodeURIComponent(t.id),{signal:controller.signal});
+   if(!res.ok)throw Error('Não foi possível carregar o áudio para a forma de onda.');
+   const declared=Number(res.headers.get('content-length'))||0;
+   if(declared>100*1024*1024)throw Error('Arquivo acima de 100 MB. Use as marcações manuais.');
+   const bytes=await res.arrayBuffer();
+   if(bytes.byteLength>100*1024*1024)throw Error('Arquivo acima de 100 MB. Use as marcações manuais.');
+   if(own!==token)throw Error('A seleção de música mudou durante a leitura.');
+   const context=new (window.AudioContext||window.webkitAudioContext)();let buffer;
+   try{buffer=await context.decodeAudioData(bytes)}finally{await context.close()}
+   if(own!==token)throw Error('A seleção de música mudou durante a leitura.');
+   const count=1800,peaks=new Float32Array(count),samples=buffer.getChannelData(0);
+   for(let x=0;x<count;x++){
+    const begin=Math.floor(x*samples.length/count),end=Math.min(samples.length,Math.floor((x+1)*samples.length/count));
+    const step=Math.max(1,Math.floor((end-begin)/80));let peak=0;
+    for(let i=begin;i<end;i+=step)peak=Math.max(peak,Math.abs(samples[i]));
+    peaks[x]=peak;
+   }
+   if(own!==token)throw Error('A seleção de música mudou durante a leitura.');
+   const ready={id:t.id,buffer,peaks};cache=ready;seek.max=buffer.duration.toFixed(2);note('Pegue as linhas VERMELHAS para arrastar início/fim; arraste no restante para marcar o refrão.');redraw();return ready;
+  })();
+  pending={id:t.id,promise:task,controller};
+  try{return await task}finally{if(pending?.promise===task)pending=null}
  }
- function release(){token++;cache=null;zoom=1;viewStart=0;$('chorusZoomValue').textContent='100%'}
- async function loadSelected(){const t=song();release();redraw();if(!t){note('Escolha uma música para exibir a forma de onda.');return}try{await decode(t)}catch(error){note(error.message)}}
+ function release(){token++;pending?.controller?.abort();pending=null;cache=null;zoom=1;viewStart=0;$('chorusZoomValue').textContent='100%'}
+ async function loadSelected(){
+  const t=song();
+  if(!t){release();redraw();note('Escolha uma música para exibir a forma de onda.');return}
+  if(cache?.id===t.id){redraw();return cache}
+  if(pending?.id===t.id){try{return await pending.promise}catch(error){if(error?.name!=='AbortError')note(error.message);return}}
+  release();redraw();
+  try{return await decode(t)}catch(error){if(error?.name!=='AbortError')note(error.message)}
+ }
  function selection(){const endMax=cache?.buffer.duration||Number(song()?.duration)||0;let start=clamp(Number($('chorusStart').value)||0,0,Math.max(0,endMax-3)),length=clamp(Number($('chorusLength').value)||20,3,90);if(endMax)length=Math.min(length,Math.max(3,endMax-start));return {start,end:start+length,length}}
  function setSelection(start,end){if(!cache)return;const total=cache.buffer.duration;
   start=clamp(start,0,Math.max(0,total-3));end=clamp(end,start+3,Math.min(total,start+90));
@@ -267,7 +283,6 @@
  header.addEventListener('pointermove',e=>{if(!moving)return;const left=clamp(moving.left+e.clientX-moving.x,0,Math.max(0,innerWidth-dialog.offsetWidth));const top=clamp(moving.top+e.clientY-moving.y,0,Math.max(0,innerHeight-65));dialog.style.left=left+'px';dialog.style.top=top+'px'});
  header.addEventListener('pointerup',()=>moving=null);header.addEventListener('pointercancel',()=>moving=null);
  $('chorusTrack').addEventListener('change',loadSelected);
- document.addEventListener('click',e=>{if(e.target.closest('#openChorusEditor'))setTimeout(loadSelected,0)});
  dialog.addEventListener('close',()=>{release();pending=null});
  window.addEventListener('resize',redraw);
  if(window.ResizeObserver)new ResizeObserver(redraw).observe(canvas);
