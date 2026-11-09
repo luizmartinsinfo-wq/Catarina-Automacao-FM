@@ -25,7 +25,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            ReportFatal("Falha ao iniciar o Catarina Editor de Refrão.", ex);
+            ReportFatal("Falha ao iniciar o CATARINA MARCADORES.", ex);
             Shutdown(-1);
         }
     }
@@ -55,7 +55,7 @@ public partial class App : Application
         {
             MessageBox.Show(
                 title + "\n\n" + ex.Message + "\n\nDiagnóstico salvo em:\n" + log,
-                "Catarina · Editor de Refrão",
+                "CATARINA MARCADORES",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
         }
@@ -68,7 +68,7 @@ public partial class App : Application
         {
             var dir = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Catarina.Editor.Refrao");
+                "Catarina.Marcadores");
             Directory.CreateDirectory(dir);
             var path = Path.Combine(dir, "startup-error.txt");
 
