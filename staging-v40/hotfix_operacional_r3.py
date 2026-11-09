@@ -226,7 +226,7 @@ handler = '''    private void OperationalRemoveBlockButton_Click(object sender, 
         var source = blockKey.StartsWith("MAPA|", StringComparison.OrdinalIgnoreCase)
             ? "COMERCIAL" : "MUSICAL";
         if (MessageBox.Show(this,
-                $"Remover o bloco {source} inteiro da programação atual?\n\n" +
+                $"Remover o bloco {source} inteiro da programação atual?\\n\\n" +
                 "O bloco em execução não será afetado. Esta ação vale para o bloco selecionado e seus itens restantes.",
                 "Remover bloco inteiro", MessageBoxButton.YesNo, MessageBoxImage.Warning,
                 MessageBoxResult.No) != MessageBoxResult.Yes) return;
