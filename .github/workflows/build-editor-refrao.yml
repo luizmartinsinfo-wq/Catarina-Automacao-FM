@@ -1,6 +1,12 @@
 name: Gerar Catarina Editor de Refrão
 
 on:
+  push:
+    branches:
+      - catarina-editor-refrao-standalone
+    paths:
+      - 'catarina-editor-refrao/**'
+      - '.github/workflows/build-editor-refrao.yml'
   workflow_dispatch:
 
 jobs:
@@ -22,31 +28,47 @@ jobs:
       - name: Compilar
         run: dotnet build catarina-editor-refrao/Catarina.Editor.Refrao.csproj -c Release -r win-x64 --no-restore
 
-      - name: Publicar EXE Windows x64
+      - name: Publicar pacote confiável Windows x64
         run: >
           dotnet publish catarina-editor-refrao/Catarina.Editor.Refrao.csproj
           -c Release
           -r win-x64
           --self-contained true
           --no-restore
-          -p:PublishSingleFile=true
-          -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:EnableCompressionInSingleFile=true
+          -p:PublishSingleFile=false
+          -p:DebugType=None
+          -p:DebugSymbols=false
           -o publish/editor-refrao
 
-      - name: Conferir EXE
+      - name: Adicionar instruções
         shell: pwsh
         run: |
-          $exe = Get-ChildItem publish/editor-refrao -Filter *.exe | Select-Object -First 1
+          @"
+          CATARINA EDITOR DE REFRÃO - WINDOWS X64
+
+          1. Extraia TODOS os arquivos deste pacote para uma pasta.
+          2. Execute Catarina.Editor.Refrao.exe.
+          3. Não execute o EXE de dentro do ZIP.
+          4. Esta versão é self-contained e não precisa instalar .NET.
+
+          Se houver falha na abertura, o diagnóstico será salvo em:
+          %LOCALAPPDATA%\Catarina.Editor.Refrao\startup-error.txt
+          "@ | Set-Content -Encoding UTF8 publish/editor-refrao/LEIA-ME.txt
+
+      - name: Conferir pacote
+        shell: pwsh
+        run: |
+          $exe = Get-Item publish/editor-refrao/Catarina.Editor.Refrao.exe
           if (-not $exe) { throw "EXE não foi gerado." }
           Write-Host "EXE: $($exe.FullName)"
-          Write-Host "Tamanho: $($exe.Length)"
+          Write-Host "Tamanho EXE: $($exe.Length)"
+          Write-Host "Arquivos no pacote: $((Get-ChildItem publish/editor-refrao -File).Count)"
           Get-FileHash $exe.FullName -Algorithm SHA256 | Format-List
 
-      - name: Upload do Catarina Editor de Refrão
+      - name: Upload pacote completo
         uses: actions/upload-artifact@v4
         with:
-          name: Catarina_Editor_de_Refrao_IA_MIX_Windows_x64
-          path: publish/editor-refrao/Catarina.Editor.Refrao.exe
+          name: Catarina_Editor_de_Refrao_IA_CORRIGIDO_Windows_x64
+          path: publish/editor-refrao/**
           if-no-files-found: error
           retention-days: 30
