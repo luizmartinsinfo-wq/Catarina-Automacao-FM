@@ -10,6 +10,8 @@ public sealed record AudioCueProfile
     public double PlayStartSeconds { get; init; }
     public double TransitionStartSeconds { get; init; }
     public double EndAtSeconds { get; init; }
+    public double GainDb { get; init; }
+    public double NormalizeTargetPeakPercent { get; init; } = 99.9;
 
     public AudioCueProfile Validated(double totalSeconds)
     {
@@ -30,6 +32,10 @@ public sealed record AudioCueProfile
                 ? TransitionStartSeconds
                 : endAt,
             playStart, endAt);
+        var gainDb = Math.Clamp(double.IsFinite(GainDb) ? GainDb : 0, -24, 24);
+        var normalizeTarget = NormalizeTargetPeakPercent <= 0
+            ? 99.9
+            : Math.Clamp(NormalizeTargetPeakPercent, 1, 100);
 
         return this with
         {
@@ -37,7 +43,9 @@ public sealed record AudioCueProfile
             TransitionStartSeconds = transitionStart,
             EndAtSeconds = endAt,
             ChorusStartSeconds = chorusStart,
-            ChorusEndSeconds = chorusEnd
+            ChorusEndSeconds = chorusEnd,
+            GainDb = gainDb,
+            NormalizeTargetPeakPercent = normalizeTarget
         };
     }
 }
