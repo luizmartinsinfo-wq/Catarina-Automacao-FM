@@ -200,11 +200,32 @@ func reopenExisting(dir, host string) bool {
 	}
 	return openWindow("http://"+host+"/?token="+session["token"], dir) == nil
 }
+func (a *App) restartApplication(w http.ResponseWriter, r *http.Request) {
+	if !a.requireLease(w, r) {
+		return
+	}
+	if err := scheduleSelfRestart(); err != nil {
+		fail(w, err, http.StatusInternalServerError)
+		return
+	}
+	send(w, map[string]bool{"ok": true})
+	// Give the HTTP response time to reach the UI, then let the normal server
+	// shutdown release the port and every process-owned audio device.
+	go func() {
+		time.Sleep(180 * time.Millisecond)
+		select {
+		case a.shutdown <- struct{}{}:
+		default:
+		}
+	}()
+}
+
 func (a *App) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/remote-access", a.remoteAccessInfo)
 	mux.HandleFunc("POST /api/remote-access", a.remoteAccessManage)
 	mux.HandleFunc("POST /api/remote-frame", a.remoteFrameUpload)
+	mux.HandleFunc("POST /api/restart", a.restartApplication)
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
 		s := a.store
 		s.mu.Lock()
