@@ -175,7 +175,7 @@ new_method = '''    private void OpenAudioCueEditor(QueueEntry audio)
                     StringComparison.OrdinalIgnoreCase))
             {
                 if (MessageBox.Show(this,
-                        "O arquivo selecionado não se chama Catarina.Marcadores.exe.\n\n" +
+                        "O arquivo selecionado não se chama Catarina.Marcadores.exe.\\n\\n" +
                         "Deseja usar este executável mesmo assim?",
                         "Confirmar editor externo",
                         MessageBoxButton.YesNo, MessageBoxImage.Question,
