@@ -269,4 +269,41 @@ if preview_old not in main:
 main = main.replace(preview_old, preview_new, 1)
 main_file.write_text(main, encoding="utf-8")
 
+
+
+# Acesso Rápido: ocupar toda a largura e quebrar o nome em linhas,
+# sem o limite antigo de 64 px e sem reticências prematuras.
+xaml_file = root / "MainWindow.xaml"
+xaml = xaml_file.read_text(encoding="utf-8")
+quick_old = '''                          <Button Tag="{Binding Path}" Click="LegacyFolderShortcutButton_Click"
+                                  HorizontalContentAlignment="Left" Padding="4,9" Margin="3,1"
+                                  Background="#1B4053" ToolTip="{Binding Path}">
+                            <StackPanel Orientation="Horizontal">
+                              <TextBlock Text="{Binding Glyph}" FontSize="15"
+                                         Foreground="#CFABF4" Margin="0,0,5,0" />
+                              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+                                         FontSize="9" MaxWidth="64" VerticalAlignment="Center" />
+                            </StackPanel>
+                          </Button>'''
+quick_new = '''                          <Button Tag="{Binding Path}" Click="LegacyFolderShortcutButton_Click"
+                                  HorizontalContentAlignment="Stretch" Padding="4,7" Margin="3,1"
+                                  Background="#1B4053" ToolTip="{Binding Path}">
+                            <Grid>
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                              </Grid.ColumnDefinitions>
+                              <TextBlock Grid.Column="0" Text="{Binding Glyph}" FontSize="15"
+                                         Foreground="#CFABF4" Margin="0,0,5,0"
+                                         VerticalAlignment="Center" />
+                              <TextBlock Grid.Column="1" Text="{Binding Name}"
+                                         TextWrapping="Wrap" TextTrimming="None"
+                                         FontSize="10" VerticalAlignment="Center" />
+                            </Grid>
+                          </Button>'''
+if quick_old not in xaml:
+    raise SystemExit("Trecho do Acesso Rápido esperado não encontrado")
+xaml = xaml.replace(quick_old, quick_new, 1)
+xaml_file.write_text(xaml, encoding="utf-8")
+
 print("Hotfix do editor de refrão e pré-escuta da grade aplicado com sucesso.")
