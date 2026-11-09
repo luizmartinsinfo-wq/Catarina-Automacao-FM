@@ -49,7 +49,16 @@ new = r'''    private void OpenAudioCueEditor(QueueEntry audio)
                 Owner = this
             };
 
-            if (dialog.ShowDialog() != true) return;
+            bool? result = null;
+            try
+            {
+                result = dialog.ShowDialog();
+            }
+            finally
+            {
+                try { _engine.StopPreview(); } catch { }
+            }
+            if (result != true) return;
 
             AudioCueProfileStore.Save(audio.Path, dialog.CueResult);
             transitions.FileOverrides[audio.Path] = dialog.TransitionResult;
@@ -90,7 +99,14 @@ cue_new = r'''        _path = path;
         try
         {
             using var reader = new AudioFileReader(path);
-            _total = Math.Max(0.1, reader.TotalTime.TotalSeconds);
+            var seconds = reader.TotalTime.TotalSeconds;
+            if (!double.IsFinite(seconds) || seconds <= 0)
+            {
+                var bytesPerSecond = reader.WaveFormat.AverageBytesPerSecond;
+                if (bytesPerSecond > 0 && reader.Length > 0)
+                    seconds = (double)reader.Length / bytesPerSecond;
+            }
+            _total = double.IsFinite(seconds) && seconds > 0 ? Math.Max(0.1, seconds) : 0.1;
         }
         catch (Exception ex)
         {
@@ -101,6 +117,62 @@ cue_new = r'''        _path = path;
 if cue_old not in cue:
     raise SystemExit("Trecho de abertura do AudioCueEditorWindow esperado não encontrado")
 cue = cue.replace(cue_old, cue_new, 1)
+
+cue = cue.replace(
+    '''        _wave.Height = 275;
+        _wave.Background = Brushes.Transparent;''',
+    '''        _wave.Width = 760;
+        _wave.Height = 275;
+        _wave.Background = Brushes.Transparent;''',
+    1
+)
+
+cue = cue.replace(
+    '''        var w = _wave.ActualWidth > 0 ? _wave.ActualWidth : _wave.Width;
+        var h = _wave.ActualHeight > 0 ? _wave.ActualHeight : _wave.Height;
+        if (w <= 0 || h <= 0) return;''',
+    '''        var w = _wave.ActualWidth > 0 ? _wave.ActualWidth : _wave.Width;
+        var h = _wave.ActualHeight > 0 ? _wave.ActualHeight : _wave.Height;
+        if (!double.IsFinite(w) || !double.IsFinite(h) || w <= 0 || h <= 0) return;''',
+    1
+)
+
+draw_markers_old = '''    private void DrawMarkers()
+    {
+        var w = _wave.ActualWidth > 0 ? _wave.ActualWidth : _wave.Width;
+        var h = _wave.ActualHeight > 0 ? _wave.ActualHeight : _wave.Height;
+        if (w <= 0 || h <= 0) return;'''
+draw_markers_new = '''    private void DrawMarkers()
+    {
+        var w = _wave.ActualWidth > 0 ? _wave.ActualWidth : _wave.Width;
+        var h = _wave.ActualHeight > 0 ? _wave.ActualHeight : _wave.Height;
+        if (!double.IsFinite(w) || !double.IsFinite(h) || w <= 0 || h <= 0) return;'''
+if draw_markers_old not in cue:
+    raise SystemExit("Trecho DrawMarkers esperado não encontrado")
+cue = cue.replace(draw_markers_old, draw_markers_new, 1)
+
+seconds_old = '''    private double SecondsToX(double seconds, double width) => Math.Clamp(seconds, 0, _total) / _total * width;
+    private double XToSeconds(double x) => Math.Clamp(x / Math.Max(1, _wave.ActualWidth > 0 ? _wave.ActualWidth : _wave.Width) * _total, 0, _total);'''
+seconds_new = '''    private double SecondsToX(double seconds, double width)
+    {
+        if (!double.IsFinite(seconds) || !double.IsFinite(width) || !double.IsFinite(_total) || width <= 0 || _total <= 0)
+            return 0;
+        var result = Math.Clamp(seconds, 0, _total) / _total * width;
+        return double.IsFinite(result) ? result : 0;
+    }
+
+    private double XToSeconds(double x)
+    {
+        var width = _wave.ActualWidth > 0 ? _wave.ActualWidth : _wave.Width;
+        if (!double.IsFinite(x) || !double.IsFinite(width) || !double.IsFinite(_total) || width <= 0 || _total <= 0)
+            return 0;
+        var result = x / Math.Max(1, width) * _total;
+        return double.IsFinite(result) ? Math.Clamp(result, 0, _total) : 0;
+    }'''
+if seconds_old not in cue:
+    raise SystemExit("Trecho SecondsToX esperado não encontrado")
+cue = cue.replace(seconds_old, seconds_new, 1)
+
 cue_file.write_text(cue, encoding="utf-8")
 
 print("Hotfix do editor de refrão aplicado com sucesso.")
