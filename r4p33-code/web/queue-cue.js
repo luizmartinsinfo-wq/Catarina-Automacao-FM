@@ -75,6 +75,28 @@ async function previewPlannedAudio(button){
  button.classList.toggle('cue-playing',engine.previewTrack?.id===media.id);
  button.textContent=engine.previewTrack?.id===media.id?'■ Stop':'◖ Ouvir';
 }
+function cueButtonMediaID(button){
+ if(button.dataset.planCue)return plannedCueTrack(button)?.id||'';
+ if(button.dataset.playingCue)return button.dataset.playingCue;
+ if(button.dataset.playedCue)return button.dataset.playedCue;
+ if(button.dataset.queueCue){
+  const entry=visibleQueueEntries().find(item=>item.id===button.dataset.queueCue);
+  return entry&&entryTrack(entry)?.id||'';
+ }
+ return '';
+}
+function syncCueButtons(){
+ if(typeof engine==='undefined'||!engine)return;
+ const active=engine.previewTrack?.id||'';
+ document.querySelectorAll('[data-queue-cue],[data-playing-cue],[data-played-cue],[data-plan-cue]').forEach(button=>{
+  const id=cueButtonMediaID(button),playing=!!active&&id===active;
+  button.classList.toggle('cue-playing',playing);
+  button.textContent=playing?'■ Stop':'◖ Ouvir';
+  button.title=playing?'Parar esta pré-escuta':'Ouvir na saída PRÉ-ESCUTA sem alterar o AR';
+ });
+}
+if(typeof setInterval==='function')setInterval(syncCueButtons,250);
+
 document.addEventListener('click',async e=>{
  const b=e.target.closest?.('button');if(!b)return;
  try{
@@ -87,4 +109,5 @@ document.addEventListener('click',async e=>{
    await busy(b,()=>previewProgramEntry(en));
   }
  }catch(error){toast(error.message,true)}
+ finally{syncCueButtons()}
 });
