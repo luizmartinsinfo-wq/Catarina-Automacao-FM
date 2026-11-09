@@ -34,3 +34,22 @@
 .explorer-panel .explorer-shortcut-root.file-icons .file-name{
  font-size:10px;font-weight:700;line-height:1.25;
 }
+
+
+/* R4P40: no Acesso Rápido o nome usa toda a largura disponível.
+   Reticências continuam nas listas de áudio, mas nunca escondem nomes de pastas. */
+.explorer-panel .explorer-shortcut-root.file-icons .file-item{
+ min-width:0;height:auto;
+}
+.explorer-panel .explorer-shortcut-root.file-icons .file-name{
+ display:block;width:100%;max-width:100%;min-width:0;
+ white-space:normal;overflow:visible;text-overflow:clip;
+ overflow-wrap:anywhere;word-break:normal;text-align:center;
+}
+.explorer-panel .explorer-shortcut-root.file-list .file-item{
+ height:auto;min-height:24px;flex:0 0 auto;
+}
+.explorer-panel .explorer-shortcut-root.file-list .file-name{
+ white-space:normal;overflow:visible;text-overflow:clip;
+ overflow-wrap:anywhere;word-break:normal;line-height:1.3;
+}
