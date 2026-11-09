@@ -15,17 +15,19 @@ public static class SmartTransitionAdvisor
         IntelligentAudioAnalysis current,
         IntelligentAudioAnalysis next,
         string currentKind = "Música",
-        string nextKind = "Música")
+        string nextKind = "Música",
+        AudioCueProfile? nextProfile = null)
     {
         currentKind = currentKind?.Trim() ?? "";
         nextKind = nextKind?.Trim() ?? "";
+        var nextMixIn = Math.Max(0, nextProfile?.TransitionInStartSeconds ?? 0);
 
         if (IsDryType(nextKind))
         {
             return new SmartTransitionRecommendation
             {
                 OverlapSeconds = 0.20,
-                StartNextAtSeconds = Math.Max(0, next.UsefulStartSeconds),
+                StartNextAtSeconds = nextMixIn,
                 Style = "Seca",
                 Reason = "Próximo item é vinheta/jingle/chamada: entrada curta e seca.",
                 Confidence = 0.95
@@ -37,7 +39,7 @@ public static class SmartTransitionAdvisor
             return new SmartTransitionRecommendation
             {
                 OverlapSeconds = 0.35,
-                StartNextAtSeconds = Math.Max(0, next.UsefulStartSeconds),
+                StartNextAtSeconds = nextMixIn,
                 Style = "Saída de trilha",
                 Reason = "Trilha em loop: interromper no comando e entrar no próximo item sem crossfade longo.",
                 Confidence = 0.90
@@ -82,7 +84,7 @@ public static class SmartTransitionAdvisor
         return new SmartTransitionRecommendation
         {
             OverlapSeconds = Math.Round(overlap, 2),
-            StartNextAtSeconds = Math.Max(0, next.UsefulStartSeconds),
+            StartNextAtSeconds = nextMixIn,
             Style = style,
             Reason = reason,
             Confidence = Math.Round(Math.Clamp(confidence, 0, 0.96), 2)
