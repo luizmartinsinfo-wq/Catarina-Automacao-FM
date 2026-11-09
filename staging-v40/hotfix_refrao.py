@@ -1306,7 +1306,8 @@ methods = r'''
         if (string.IsNullOrWhiteSpace(code)) return;
 
         AcervoCodeStore.Set(folder.Path, code, true);
-        RefreshLegacyAcervo();
+        RefreshLegacyFolderNavigation();
+        _ = LoadLegacyAcervoItemsAsync(_legacyAcervoCurrent);
         SetStatus($"Código {code.Trim().ToUpperInvariant()} salvo na pasta {folder.Name}. " +
                   "Os itens internos herdam esse código.");
     }
@@ -1315,7 +1316,8 @@ methods = r'''
     {
         if (sender is not MenuItem { Tag: LegacyFolderShortcut folder }) return;
         AcervoCodeStore.Remove(folder.Path);
-        RefreshLegacyAcervo();
+        RefreshLegacyFolderNavigation();
+        _ = LoadLegacyAcervoItemsAsync(_legacyAcervoCurrent);
         SetStatus("Código removido da pasta " + folder.Name + ".");
     }
 
