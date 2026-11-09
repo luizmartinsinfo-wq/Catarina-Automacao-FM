@@ -163,15 +163,18 @@ public partial class MainWindow : Window
             }
 
             PlayStartSlider.Value = profile.PlayStartSeconds;
+            TransitionInSlider.Value = profile.TransitionInStartSeconds;
             ChorusStartSlider.Value = profile.ChorusStartSeconds;
             ChorusEndSlider.Value = profile.ChorusEndSeconds;
             TransitionStartSlider.Value = profile.TransitionStartSeconds;
             EndAtSlider.Value = profile.EndAtSeconds <= 0 ? _duration : profile.EndAtSeconds;
             GainSlider.Value = profile.GainDb;
+            AutoLevelCheckbox.IsChecked = profile.AutoLevelEnabled;
             SelectNormalizeTarget(profile.NormalizeTargetPeakPercent);
 
             Timeline.SetMarkers(
                 PlayStartSlider.Value,
+                TransitionInSlider.Value,
                 ChorusStartSlider.Value,
                 ChorusEndSlider.Value,
                 TransitionStartSlider.Value,
@@ -188,6 +191,7 @@ public partial class MainWindow : Window
     private IEnumerable<Slider> MarkerSliders()
     {
         yield return PlayStartSlider;
+        yield return TransitionInSlider;
         yield return ChorusStartSlider;
         yield return ChorusEndSlider;
         yield return TransitionStartSlider;
@@ -219,12 +223,14 @@ public partial class MainWindow : Window
         try
         {
             PlayStartSlider.Value = Timeline.GetMarker(CueMarker.PlayStart);
+            TransitionInSlider.Value = Timeline.GetMarker(CueMarker.TransitionIn);
             ChorusStartSlider.Value = Timeline.GetMarker(CueMarker.ChorusStart);
             ChorusEndSlider.Value = Timeline.GetMarker(CueMarker.ChorusEnd);
             TransitionStartSlider.Value = Timeline.GetMarker(CueMarker.TransitionStart);
             EndAtSlider.Value = Timeline.GetMarker(CueMarker.EndAt);
 
             PlayStartValue.Text = FormatTime(PlayStartSlider.Value);
+            TransitionInValue.Text = FormatTime(TransitionInSlider.Value);
             ChorusStartValue.Text = FormatTime(ChorusStartSlider.Value);
             ChorusEndValue.Text = FormatTime(ChorusEndSlider.Value);
             TransitionStartValue.Text = FormatTime(TransitionStartSlider.Value);
@@ -240,12 +246,16 @@ public partial class MainWindow : Window
         new AudioCueProfile
         {
             PlayStartSeconds = Timeline.GetMarker(CueMarker.PlayStart),
+            TransitionInStartSeconds = Timeline.GetMarker(CueMarker.TransitionIn),
             ChorusStartSeconds = Timeline.GetMarker(CueMarker.ChorusStart),
             ChorusEndSeconds = Timeline.GetMarker(CueMarker.ChorusEnd),
             TransitionStartSeconds = Timeline.GetMarker(CueMarker.TransitionStart),
             EndAtSeconds = Timeline.GetMarker(CueMarker.EndAt),
             GainDb = GainSlider.Value,
-            NormalizeTargetPeakPercent = SelectedNormalizeTarget()
+            NormalizeTargetPeakPercent = SelectedNormalizeTarget(),
+            AutoLevelEnabled = AutoLevelCheckbox.IsChecked == true,
+            AutoLevelTargetDbfs = -16.0,
+            AutoLevelStrength = 0.85
         }.Validated(_duration);
 
     private static AudioCueProfile SuggestedProfile(double duration)
@@ -259,6 +269,7 @@ public partial class MainWindow : Window
         return new AudioCueProfile
         {
             PlayStartSeconds = 0,
+            TransitionInStartSeconds = 0,
             ChorusStartSeconds = chorusStart,
             ChorusEndSeconds = chorusEnd,
             TransitionStartSeconds = transition,
@@ -268,6 +279,7 @@ public partial class MainWindow : Window
 
     private static bool IsEmpty(AudioCueProfile profile) =>
         profile.PlayStartSeconds == 0 &&
+        profile.TransitionInStartSeconds == 0 &&
         profile.ChorusStartSeconds == 0 &&
         profile.ChorusEndSeconds == 0 &&
         profile.TransitionStartSeconds == 0 &&
@@ -294,12 +306,16 @@ public partial class MainWindow : Window
             var suggested = new AudioCueProfile
             {
                 PlayStartSeconds = analysis.UsefulStartSeconds,
+                TransitionInStartSeconds = 0,
                 ChorusStartSeconds = analysis.ChorusStartSeconds,
                 ChorusEndSeconds = analysis.ChorusEndSeconds,
                 TransitionStartSeconds = analysis.TransitionStartSeconds,
                 EndAtSeconds = analysis.UsefulEndSeconds,
                 GainDb = GainSlider.Value,
-                NormalizeTargetPeakPercent = SelectedNormalizeTarget()
+                NormalizeTargetPeakPercent = SelectedNormalizeTarget(),
+                AutoLevelEnabled = AutoLevelCheckbox.IsChecked == true,
+                AutoLevelTargetDbfs = -16.0,
+                AutoLevelStrength = 0.85
             }.Validated(_duration);
 
             SetControls(suggested);
@@ -392,6 +408,19 @@ public partial class MainWindow : Window
         UpdateGainPanel();
     }
 
+    private void AutoLevelCheckbox_Changed(object sender, RoutedEventArgs e)
+    {
+        _preview.AutoLevelEnabled = AutoLevelCheckbox.IsChecked == true;
+        _preview.AutoLevelTargetDbfs = -16.0;
+        _preview.AutoLevelStrength = 0.85;
+        _preview.CeilingPercent = SelectedNormalizeTarget();
+
+        if (_audioLoaded)
+            StatusText.Text = AutoLevelCheckbox.IsChecked == true
+                ? "Nivelador automático ligado para o CUE."
+                : "Nivelador desligado; apenas ganho/normalização serão usados.";
+    }
+
     private async void NormalizeButton_Click(object sender, RoutedEventArgs e)
     {
         if (!EnsureAudio() || _audioPath is null) return;
@@ -414,11 +443,16 @@ public partial class MainWindow : Window
             _syncing = true;
             GainSlider.Value = gainDb;
             _syncing = false;
+            AutoLevelCheckbox.IsChecked = true;
             _preview.GainDb = gainDb;
+            _preview.AutoLevelEnabled = true;
+            _preview.AutoLevelTargetDbfs = -16.0;
+            _preview.AutoLevelStrength = 0.85;
+            _preview.CeilingPercent = target;
             UpdateGainPanel();
 
             StatusText.Text =
-                $"Normalização preparada para {target:0.0}% · ganho {gainDb:+0.00;-0.00;0.00} dB. " +
+                $"Normalização + nivelamento preparados para {target:0.0}% · ganho {gainDb:+0.00;-0.00;0.00} dB. " +
                 "Ouça no CUE e clique em Salvar pontos para gravar no perfil.";
         }
         catch (Exception ex)
@@ -542,6 +576,15 @@ public partial class MainWindow : Window
             "CUE · refrão");
     }
 
+    private void PreviewTransitionInButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!EnsureAudio()) return;
+        var profile = CurrentProfile();
+        var seconds = Math.Min(15, Math.Max(0.2,
+            profile.EndAtSeconds - profile.TransitionInStartSeconds));
+        PlayPreview(profile.TransitionInStartSeconds, seconds, "CUE · entrada MIX");
+    }
+
     private void PreviewTransitionButton_Click(object sender, RoutedEventArgs e)
     {
         if (!EnsureAudio()) return;
@@ -562,6 +605,10 @@ public partial class MainWindow : Window
             _preview.OutputDeviceId = DeviceCombo.SelectedValue as string;
             _preview.Volume = (float)(VolumeSlider.Value / 100d);
             _preview.GainDb = GainSlider.Value;
+            _preview.AutoLevelEnabled = AutoLevelCheckbox.IsChecked == true;
+            _preview.AutoLevelTargetDbfs = -16.0;
+            _preview.AutoLevelStrength = 0.85;
+            _preview.CeilingPercent = SelectedNormalizeTarget();
             _preview.Play(_audioPath,
                 TimeSpan.FromSeconds(Math.Max(0, startSeconds)),
                 TimeSpan.FromSeconds(Math.Max(0.2, durationSeconds)));
@@ -593,7 +640,10 @@ public partial class MainWindow : Window
         var suggested = SuggestedProfile(_duration) with
         {
             GainDb = GainSlider.Value,
-            NormalizeTargetPeakPercent = SelectedNormalizeTarget()
+            NormalizeTargetPeakPercent = SelectedNormalizeTarget(),
+            AutoLevelEnabled = AutoLevelCheckbox.IsChecked == true,
+            AutoLevelTargetDbfs = -16.0,
+            AutoLevelStrength = 0.85
         };
         SetControls(suggested);
         StatusText.Text = "Pontos sugeridos restaurados; ganho preservado. Clique em Salvar para gravar.";
@@ -609,7 +659,8 @@ public partial class MainWindow : Window
             AudioCueProfileStore.Save(_audioPath, profile);
             StatusText.Text =
                 $"Perfil salvo · ganho {profile.GainDb:+0.00;-0.00;0.00} dB · alvo " +
-                $"{profile.NormalizeTargetPeakPercent:0.0}%.";
+                $"{profile.NormalizeTargetPeakPercent:0.0}% · nivelador " +
+                $"{(profile.AutoLevelEnabled ? "LIGADO" : "DESLIGADO")}.";
         }
         catch (Exception ex)
         {
