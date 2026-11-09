@@ -331,12 +331,7 @@ if preview_old not in main:
     raise SystemExit("Trecho PreviewOperationalRow esperado não encontrado")
 main = main.replace(preview_old, preview_new, 1)
 
-cue_menu_anchor = '''    private void OperationalCardPreviewButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (SelectOperationalCard(sender)) PreviewSelectedOperationalAudio();
-    }
-'''
-cue_menu_methods = cue_menu_anchor + r'''
+cue_menu_methods = r'''
     private void OperationalCueSelected_Click(object sender, RoutedEventArgs e)
     {
         var row = SelectedOperationalRow();
@@ -384,10 +379,17 @@ cue_menu_methods = cue_menu_anchor + r'''
         RefreshOperationalSchedule(_engine.CurrentEntrySnapshot(), _engine.QueueSnapshot());
         SetStatus("CUE / Pré-escuta parado.");
     }
+
 '''
-if cue_menu_anchor not in main:
-    raise SystemExit("Âncora do CUE operacional não encontrada")
-main = main.replace(cue_menu_anchor, cue_menu_methods, 1)
+if "private void OperationalCueSelected_Click" not in main:
+    insert_before = "    private void OperationalCardMoveUpButton_Click"
+    pos = main.find(insert_before)
+    if pos < 0:
+        insert_before = "    private void PreviewSelectedOperationalAudio()"
+        pos = main.find(insert_before)
+    if pos < 0:
+        raise SystemExit("Ponto de inserção do CUE na grade não encontrado")
+    main = main[:pos] + cue_menu_methods + main[pos:]
 
 main_file.write_text(main, encoding="utf-8")
 
