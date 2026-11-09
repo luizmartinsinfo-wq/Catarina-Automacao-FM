@@ -1,0 +1,104 @@
+using System.IO;
+using System.Text.Json;
+
+namespace Catarina.Editor.Refrao.Services;
+
+public sealed record AudioCueProfile
+{
+    public double ChorusStartSeconds { get; init; }
+    public double ChorusEndSeconds { get; init; }
+    public double PlayStartSeconds { get; init; }
+    public double TransitionStartSeconds { get; init; }
+    public double EndAtSeconds { get; init; }
+
+    public AudioCueProfile Validated(double totalSeconds)
+    {
+        totalSeconds = Math.Max(0, double.IsFinite(totalSeconds) ? totalSeconds : 0);
+        var playStart = Math.Clamp(double.IsFinite(PlayStartSeconds) ? PlayStartSeconds : 0, 0, totalSeconds);
+        var endAt = Math.Clamp(
+            double.IsFinite(EndAtSeconds) && EndAtSeconds > 0 ? EndAtSeconds : totalSeconds,
+            playStart, totalSeconds);
+        var chorusStart = Math.Clamp(
+            double.IsFinite(ChorusStartSeconds) ? ChorusStartSeconds : 0, 0, totalSeconds);
+        var chorusEnd = Math.Clamp(
+            double.IsFinite(ChorusEndSeconds) && ChorusEndSeconds > chorusStart
+                ? ChorusEndSeconds
+                : Math.Min(totalSeconds, chorusStart + 20),
+            chorusStart, totalSeconds);
+        var transitionStart = Math.Clamp(
+            double.IsFinite(TransitionStartSeconds) && TransitionStartSeconds > 0
+                ? TransitionStartSeconds
+                : endAt,
+            playStart, endAt);
+
+        return this with
+        {
+            PlayStartSeconds = playStart,
+            TransitionStartSeconds = transitionStart,
+            EndAtSeconds = endAt,
+            ChorusStartSeconds = chorusStart,
+            ChorusEndSeconds = chorusEnd
+        };
+    }
+}
+
+public static class AudioCueProfileStore
+{
+    private static readonly object Sync = new();
+
+    public static string FileName => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Catarina.Automacao.Nativo", "audio-cue-profiles.json");
+
+    public static AudioCueProfile Get(string path)
+    {
+        lock (Sync)
+        {
+            var all = LoadCore();
+            return all.TryGetValue(Normalize(path), out var profile)
+                ? profile
+                : new AudioCueProfile();
+        }
+    }
+
+    public static void Save(string path, AudioCueProfile profile)
+    {
+        lock (Sync)
+        {
+            var all = LoadCore();
+            all[Normalize(path)] = profile;
+
+            Directory.CreateDirectory(Path.GetDirectoryName(FileName)!);
+            var temp = FileName + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(all,
+                new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(temp, FileName, true);
+        }
+    }
+
+    private static Dictionary<string, AudioCueProfile> LoadCore()
+    {
+        try
+        {
+            if (!File.Exists(FileName))
+                return new Dictionary<string, AudioCueProfile>(StringComparer.OrdinalIgnoreCase);
+
+            var parsed = JsonSerializer.Deserialize<Dictionary<string, AudioCueProfile>>(
+                File.ReadAllText(FileName));
+
+            return parsed is null
+                ? new Dictionary<string, AudioCueProfile>(StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, AudioCueProfile>(parsed, StringComparer.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return new Dictionary<string, AudioCueProfile>(StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    private static string Normalize(string path)
+    {
+        try { return Path.GetFullPath(path); }
+        catch { return path; }
+    }
+}
