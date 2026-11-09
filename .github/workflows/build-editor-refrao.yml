@@ -1,6 +1,12 @@
-name: Gerar Catarina Editor de Refrão
+name: Gerar CATARINA MARCADORES
 
 on:
+  push:
+    branches:
+      - catarina-editor-refrao-standalone
+    paths:
+      - 'catarina-editor-refrao/**'
+      - '.github/workflows/build-editor-refrao.yml'
   workflow_dispatch:
 
 jobs:
@@ -38,21 +44,21 @@ jobs:
         shell: pwsh
         run: |
           @"
-          CATARINA EDITOR DE REFRÃO - WINDOWS X64
+          CATARINA MARCADORES - WINDOWS X64
 
           1. Extraia TODOS os arquivos deste pacote para uma pasta.
-          2. Execute Catarina.Editor.Refrao.exe.
+          2. Execute Catarina.Marcadores.exe.
           3. Não execute o EXE de dentro do ZIP.
           4. Esta versão é self-contained e não precisa instalar .NET.
 
           Se houver falha na abertura, o diagnóstico será salvo em:
-          %LOCALAPPDATA%\Catarina.Editor.Refrao\startup-error.txt
+          %LOCALAPPDATA%\Catarina.Marcadores\startup-error.txt
           "@ | Set-Content -Encoding UTF8 publish/editor-refrao/LEIA-ME.txt
 
       - name: Conferir pacote
         shell: pwsh
         run: |
-          $exe = Get-Item publish/editor-refrao/Catarina.Editor.Refrao.exe
+          $exe = Get-Item publish/editor-refrao/Catarina.Marcadores.exe
           if (-not $exe) { throw "EXE não foi gerado." }
           Write-Host "EXE: $($exe.FullName)"
           Write-Host "Tamanho EXE: $($exe.Length)"
@@ -62,7 +68,7 @@ jobs:
       - name: Upload pacote completo
         uses: actions/upload-artifact@v4
         with:
-          name: Catarina_Editor_de_Refrao_IA_CORRIGIDO_Windows_x64
+          name: CATARINA_MARCADORES_IA_CORRIGIDO_Windows_x64
           path: publish/editor-refrao/**
           if-no-files-found: error
           retention-days: 30
