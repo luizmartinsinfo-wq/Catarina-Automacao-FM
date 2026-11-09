@@ -223,6 +223,19 @@ jobs:
             Pop-Location
           }
 
+      - name: Diagnosticar pontos do hotfix V40
+        shell: pwsh
+        run: |
+          $patterns = @('Refr','Chorus','Cue','Preview','QuickPad','Acesso Rápido','Acesso Rapido','Restart','Reiniciar')
+          Get-ChildItem -LiteralPath $env:CATARINA_ROOT -Recurse -File -Include *.cs,*.xaml |
+            Select-String -Pattern $patterns -SimpleMatch -Context 2,5 |
+            ForEach-Object {
+              Write-Host "### $($_.Path):$($_.LineNumber)"
+              Write-Host $_.Context.PreContext
+              Write-Host $_.Line
+              Write-Host $_.Context.PostContext
+            }
+
       - name: Executar testes V40 quando o harness estiver completo
         shell: pwsh
         run: |
