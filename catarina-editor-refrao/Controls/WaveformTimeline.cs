@@ -9,6 +9,7 @@ namespace Catarina.Editor.Refrao.Controls;
 public enum CueMarker
 {
     PlayStart,
+    TransitionIn,
     ChorusStart,
     ChorusEnd,
     TransitionStart,
@@ -40,6 +41,7 @@ public sealed class WaveformTimeline : FrameworkElement
         Cursor = Cursors.Arrow;
 
         _markers[CueMarker.PlayStart] = 0;
+        _markers[CueMarker.TransitionIn] = 0;
         _markers[CueMarker.ChorusStart] = 0;
         _markers[CueMarker.ChorusEnd] = 0;
         _markers[CueMarker.TransitionStart] = 0;
@@ -64,10 +66,11 @@ public sealed class WaveformTimeline : FrameworkElement
         return _duration;
     }
 
-    public void SetMarkers(double playStart, double chorusStart, double chorusEnd,
+    public void SetMarkers(double playStart, double transitionIn, double chorusStart, double chorusEnd,
         double transitionStart, double endAt)
     {
         _markers[CueMarker.PlayStart] = Clamp(playStart);
+        _markers[CueMarker.TransitionIn] = Clamp(transitionIn);
         _markers[CueMarker.ChorusStart] = Clamp(chorusStart);
         _markers[CueMarker.ChorusEnd] = Clamp(chorusEnd);
         _markers[CueMarker.TransitionStart] = Clamp(transitionStart);
@@ -173,11 +176,12 @@ public sealed class WaveformTimeline : FrameworkElement
     {
         var definitions = new[]
         {
-            (CueMarker.PlayStart, "INÍCIO", Color.FromRgb(105, 231, 155), 0),
-            (CueMarker.ChorusStart, "REFRÃO IN", Color.FromRgb(255, 213, 80), 1),
-            (CueMarker.ChorusEnd, "REFRÃO OUT", Color.FromRgb(255, 165, 66), 2),
-            (CueMarker.TransitionStart, "TRANSIÇÃO", Color.FromRgb(88, 190, 255), 3),
-            (CueMarker.EndAt, "FINAL", Color.FromRgb(255, 105, 112), 4)
+            (CueMarker.PlayStart, "INÍCIO ÚTIL", Color.FromRgb(105, 231, 155), 0),
+            (CueMarker.TransitionIn, "ENTRADA MIX", Color.FromRgb(189, 140, 255), 1),
+            (CueMarker.ChorusStart, "REFRÃO IN", Color.FromRgb(255, 213, 80), 2),
+            (CueMarker.ChorusEnd, "REFRÃO OUT", Color.FromRgb(255, 165, 66), 3),
+            (CueMarker.TransitionStart, "TRANSIÇÃO OUT", Color.FromRgb(88, 190, 255), 4),
+            (CueMarker.EndAt, "FINAL", Color.FromRgb(255, 105, 112), 5)
         };
 
         foreach (var (marker, name, color, lane) in definitions)
@@ -303,9 +307,11 @@ public sealed class WaveformTimeline : FrameworkElement
                 chorusOut = Math.Min(_duration, chorusIn + 0.05);
         }
 
+        var transitionIn = Math.Clamp(Clamp(_markers[CueMarker.TransitionIn]), 0, end);
         var transition = Math.Clamp(Clamp(_markers[CueMarker.TransitionStart]), play, end);
 
         _markers[CueMarker.PlayStart] = play;
+        _markers[CueMarker.TransitionIn] = transitionIn;
         _markers[CueMarker.EndAt] = end;
         _markers[CueMarker.ChorusStart] = chorusIn;
         _markers[CueMarker.ChorusEnd] = chorusOut;
