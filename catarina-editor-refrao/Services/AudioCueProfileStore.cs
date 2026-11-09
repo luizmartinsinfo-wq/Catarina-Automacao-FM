@@ -16,6 +16,8 @@ public sealed record AudioCueProfile
     public bool AutoLevelEnabled { get; init; }
     public double AutoLevelTargetDbfs { get; init; } = -16.0;
     public double AutoLevelStrength { get; init; } = 0.85;
+    public string MixMode { get; init; } = "AUTO";
+    public double OverlapSeconds { get; init; } = 2.0;
 
     public AudioCueProfile Validated(double totalSeconds)
     {
@@ -49,6 +51,9 @@ public sealed record AudioCueProfile
         var levelStrength = double.IsFinite(AutoLevelStrength)
             ? Math.Clamp(AutoLevelStrength, 0, 1)
             : 0.85;
+        var mixMode = string.Equals(MixMode, "MANUAL", StringComparison.OrdinalIgnoreCase)
+            ? "MANUAL" : "AUTO";
+        var overlap = Math.Clamp(double.IsFinite(OverlapSeconds) ? OverlapSeconds : 2.0, 0.1, 8.0);
 
         return this with
         {
@@ -61,7 +66,9 @@ public sealed record AudioCueProfile
             GainDb = gainDb,
             NormalizeTargetPeakPercent = normalizeTarget,
             AutoLevelTargetDbfs = levelTarget,
-            AutoLevelStrength = levelStrength
+            AutoLevelStrength = levelStrength,
+            MixMode = mixMode,
+            OverlapSeconds = overlap
         };
     }
 }
