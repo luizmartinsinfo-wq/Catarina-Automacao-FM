@@ -180,6 +180,45 @@ cue_file.write_text(cue, encoding="utf-8")
 main_file = root / "MainWindow.xaml.cs"
 main = main_file.read_text(encoding="utf-8")
 
+
+right_click_old = r'''    private void OperationalScheduleGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_restoringOperationalSelection) return;
+        _lastOperationalInteraction = DateTime.Now;
+        if (OperationalScheduleGrid.SelectedItem is OperationalScheduleRow selected)
+            _selectedOperationalKey = selected.Key;
+        // SelectedItem pode ficar temporariamente null durante a renovacao
+        // da grade. Nesse caso manter a escolha do operador.
+    }
+'''
+right_click_new = r'''    private void OperationalScheduleGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_restoringOperationalSelection) return;
+        _lastOperationalInteraction = DateTime.Now;
+        if (OperationalScheduleGrid.SelectedItem is OperationalScheduleRow selected)
+            _selectedOperationalKey = selected.Key;
+        // SelectedItem pode ficar temporariamente null durante a renovacao
+        // da grade. Nesse caso manter a escolha do operador.
+    }
+
+    private void OperationalScheduleGrid_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        // Na V40 o ContextMenu pertence ao DataGrid. O clique direito não
+        // selecionava automaticamente a linha sob o mouse, então o comando
+        // "Criar / editar refrão" podia receber uma seleção antiga ou nula.
+        var container = ItemsControl.ContainerFromElement(
+            OperationalScheduleGrid, e.OriginalSource as DependencyObject) as DataGridRow;
+        if (container?.Item is not OperationalScheduleRow selected) return;
+
+        OperationalScheduleGrid.SelectedItem = selected;
+        _selectedOperationalKey = selected.Key;
+        _lastOperationalInteraction = DateTime.Now;
+    }
+'''
+if right_click_old not in main:
+    raise SystemExit("Trecho SelectionChanged da grade esperado não encontrado")
+main = main.replace(right_click_old, right_click_new, 1)
+
 preview_old = r'''    private void PreviewOperationalRow(OperationalScheduleRow row)
     {
         var path = row.QueuedItem?.Path ?? row.PlannedItem?.AudioPath;
@@ -246,10 +285,9 @@ preview_new = r'''    private void PreviewOperationalRow(OperationalScheduleRow 
                 ? 0f : (float)Math.Clamp(CueVolumeSlider?.Value ?? 100, 0, 100) / 100f;
             _engine.SetVolume(StudioRoute.Cue, cueVolume);
 
+            // WasapiOut pode precisar de alguns milissegundos para refletir Active.
+            // Não cancelar uma reprodução válida por consultar o estado cedo demais.
             _engine.Preview(path);
-            if (!_engine.CueProgress.Active)
-                throw new InvalidOperationException("O canal CUE não iniciou a reprodução.");
-
             _operationalPreviewPath = path;
             RefreshOperationalSchedule(_engine.CurrentEntrySnapshot(), _engine.QueueSnapshot());
             SetStatus("Pré-escuta: " + row.Title + " (somente canal CUE).");
@@ -275,6 +313,17 @@ main_file.write_text(main, encoding="utf-8")
 # sem o limite antigo de 64 px e sem reticências prematuras.
 xaml_file = root / "MainWindow.xaml"
 xaml = xaml_file.read_text(encoding="utf-8")
+
+
+xaml_right_old = '''                                PreviewMouseLeftButtonDown="OperationalScheduleGrid_PreviewMouseLeftButtonDown"
+                                PreviewMouseLeftButtonUp="OperationalScheduleGrid_PreviewMouseLeftButtonUp"'''
+xaml_right_new = '''                                PreviewMouseLeftButtonDown="OperationalScheduleGrid_PreviewMouseLeftButtonDown"
+                                PreviewMouseRightButtonDown="OperationalScheduleGrid_PreviewMouseRightButtonDown"
+                                PreviewMouseLeftButtonUp="OperationalScheduleGrid_PreviewMouseLeftButtonUp"'''
+if xaml_right_old not in xaml:
+    raise SystemExit("Trecho de eventos da grade para clique direito não encontrado")
+xaml = xaml.replace(xaml_right_old, xaml_right_new, 1)
+
 quick_old = '''                          <Button Tag="{Binding Path}" Click="LegacyFolderShortcutButton_Click"
                                   HorizontalContentAlignment="Left" Padding="4,9" Margin="3,1"
                                   Background="#1B4053" ToolTip="{Binding Path}">
