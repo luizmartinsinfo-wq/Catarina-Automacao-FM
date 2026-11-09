@@ -1298,29 +1298,6 @@ methods = r'''
         SetStatus("Código específico removido. Se houver código na pasta, ele volta a ser herdado.");
     }
 
-    private void LegacyFolderCode_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not MenuItem { Tag: LegacyFolderShortcut folder }) return;
-        var current = AcervoCodeStore.ResolveDirect(folder.Path);
-        var code = AskQuickPadText("Código da pasta " + folder.Name, current);
-        if (string.IsNullOrWhiteSpace(code)) return;
-
-        AcervoCodeStore.Set(folder.Path, code, true);
-        RefreshLegacyFolderNavigation();
-        _ = LoadLegacyAcervoItemsAsync(_legacyAcervoCurrent);
-        SetStatus($"Código {code.Trim().ToUpperInvariant()} salvo na pasta {folder.Name}. " +
-                  "Os itens internos herdam esse código.");
-    }
-
-    private void LegacyFolderRemoveCode_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not MenuItem { Tag: LegacyFolderShortcut folder }) return;
-        AcervoCodeStore.Remove(folder.Path);
-        RefreshLegacyFolderNavigation();
-        _ = LoadLegacyAcervoItemsAsync(_legacyAcervoCurrent);
-        SetStatus("Código removido da pasta " + folder.Name + ".");
-    }
-
 '''
 if "private void LegacyAcervoSetCode_Click" not in main:
     anchor = "    private void LegacyFolderShortcutButton_Click"
@@ -1346,13 +1323,7 @@ quick_button_new = '''                          <Button Tag="{Binding Path}" Cli
                                   PreviewMouseMove="LegacyFolderShortcutButton_PreviewMouseMove"
                                   HorizontalContentAlignment="Stretch" Padding="4,7" Margin="3,1"
                                   Background="#1B4053"
-                                  ToolTip="Clique para abrir · arraste para a grade para sortear 1 áudio">
-                            <Button.ContextMenu>
-                              <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                                <MenuItem Header="Código..." Tag="{Binding}" Click="LegacyFolderCode_Click" />
-                                <MenuItem Header="Remover código específico" Tag="{Binding}" Click="LegacyFolderRemoveCode_Click" />
-                              </ContextMenu>
-                            </Button.ContextMenu>'''
+                                  ToolTip="Clique para abrir · arraste para a grade para sortear 1 áudio">'''
 if quick_button_old not in xaml:
     raise SystemExit("Botão de pasta rápida com arrastar não encontrado")
 xaml = xaml.replace(quick_button_old, quick_button_new, 1)
@@ -1364,13 +1335,7 @@ sub_button_old = '''                        <Button Tag="{Binding Path}" Click="
 sub_button_new = '''                        <Button Tag="{Binding Path}" Click="LegacyFolderShortcutButton_Click"
                                 ToolTip="{Binding Path}" Padding="8,8" Margin="3"
                                 Width="125" MinHeight="77" Background="#274A65"
-                                BorderBrush="#426B85">
-                          <Button.ContextMenu>
-                            <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                              <MenuItem Header="Código..." Tag="{Binding}" Click="LegacyFolderCode_Click" />
-                              <MenuItem Header="Remover código específico" Tag="{Binding}" Click="LegacyFolderRemoveCode_Click" />
-                            </ContextMenu>
-                          </Button.ContextMenu>'''
+                                BorderBrush="#426B85">'''
 if sub_button_old in xaml:
     xaml = xaml.replace(sub_button_old, sub_button_new, 1)
 
@@ -1380,9 +1345,7 @@ folder_name_old = '''                            <TextBlock Text="{Binding Name}
                                        TextTrimming="CharacterEllipsis" />'''
 folder_name_new = '''                            <TextBlock Text="{Binding Name}" FontSize="10" MaxWidth="112"
                                        HorizontalAlignment="Center" FontWeight="Bold"
-                                       TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding Code, StringFormat=[{0}]}" FontSize="9"
-                                       HorizontalAlignment="Center" Foreground="#90E6CB" />'''
+                                       TextTrimming="CharacterEllipsis" />'''
 if folder_name_old in xaml:
     xaml = xaml.replace(folder_name_old, folder_name_new, 1)
 
