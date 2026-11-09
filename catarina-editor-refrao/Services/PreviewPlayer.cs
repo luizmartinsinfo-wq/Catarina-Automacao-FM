@@ -44,9 +44,11 @@ public sealed class PreviewPlayer : IDisposable
     private WasapiPlayer? _player;
     private AudioFileReader? _reader;
     private MMDevice? _device;
+    private VolumeSampleProvider? _gainProvider;
     private VolumeSampleProvider? _volumeProvider;
     private string? _deviceId;
     private float _volume = 1f;
+    private double _gainDb;
     private bool _disposed;
 
     public event Action? PlaybackStopped;
@@ -70,6 +72,20 @@ public sealed class PreviewPlayer : IDisposable
             {
                 _volume = Math.Clamp(value, 0f, 1f);
                 if (_volumeProvider is not null) _volumeProvider.Volume = _volume;
+            }
+        }
+    }
+
+    public double GainDb
+    {
+        get { lock (_sync) return _gainDb; }
+        set
+        {
+            lock (_sync)
+            {
+                _gainDb = Math.Clamp(double.IsFinite(value) ? value : 0, -24, 24);
+                if (_gainProvider is not null)
+                    _gainProvider.Volume = (float)Math.Pow(10d, _gainDb / 20d);
             }
         }
     }
@@ -130,7 +146,11 @@ public sealed class PreviewPlayer : IDisposable
                     Math.Min(Math.Max(0.05, duration.TotalSeconds), remaining));
 
                 var segment = new SegmentSampleProvider(_reader, effectiveDuration);
-                _volumeProvider = new VolumeSampleProvider(segment) { Volume = _volume };
+                _gainProvider = new VolumeSampleProvider(segment)
+                {
+                    Volume = (float)Math.Pow(10d, _gainDb / 20d)
+                };
+                _volumeProvider = new VolumeSampleProvider(_gainProvider) { Volume = _volume };
 
                 var builder = new WasapiPlayerBuilder()
                     .WithSharedMode()
@@ -188,6 +208,7 @@ public sealed class PreviewPlayer : IDisposable
         }
 
         _volumeProvider = null;
+        _gainProvider = null;
         _reader?.Dispose();
         _reader = null;
         _device?.Dispose();
