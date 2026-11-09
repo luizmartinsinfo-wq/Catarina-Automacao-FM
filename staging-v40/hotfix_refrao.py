@@ -175,4 +175,98 @@ cue = cue.replace(seconds_old, seconds_new, 1)
 
 cue_file.write_text(cue, encoding="utf-8")
 
-print("Hotfix do editor de refrão aplicado com sucesso.")
+
+
+main_file = root / "MainWindow.xaml.cs"
+main = main_file.read_text(encoding="utf-8")
+
+preview_old = r'''    private void PreviewOperationalRow(OperationalScheduleRow row)
+    {
+        var path = row.QueuedItem?.Path ?? row.PlannedItem?.AudioPath;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            SetStatus("Este item ainda não possui MP3/WAV disponível para pré-escuta.", true);
+            return;
+        }
+        try
+        {
+            if (string.Equals(_operationalPreviewPath, path,
+                    StringComparison.OrdinalIgnoreCase) && _engine.CueProgress.Active)
+            {
+                _engine.StopPreview();
+                _operationalPreviewPath = null;
+                SetStatus("Pré-escuta interrompida (canal CUE).");
+            }
+            else
+            {
+                _engine.Preview(path);
+                _operationalPreviewPath = path;
+                SetStatus("Pré-escuta: " + row.Title + " (somente canal CUE).");
+            }
+            RefreshOperationalSchedule(_engine.CurrentEntrySnapshot(), _engine.QueueSnapshot());
+        }
+        catch (Exception ex) { SetStatus("Pré-escuta indisponível: " + ex.Message, true); }
+    }
+'''
+
+preview_new = r'''    private void PreviewOperationalRow(OperationalScheduleRow row)
+    {
+        var path = row.QueuedItem?.Path ?? row.PlannedItem?.AudioPath;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            SetStatus("Este item ainda não possui MP3/WAV disponível para pré-escuta.", true);
+            return;
+        }
+
+        try
+        {
+            // Mesmo botão = OUvir/STOP. A decisão não depende de um callback
+            // atrasado do WASAPI; o caminho operacional é a fonte de verdade.
+            if (string.Equals(_operationalPreviewPath, path, StringComparison.OrdinalIgnoreCase))
+            {
+                _engine.StopPreview();
+                _operationalPreviewPath = null;
+                RefreshOperationalSchedule(_engine.CurrentEntrySnapshot(), _engine.QueueSnapshot());
+                SetStatus("Pré-escuta interrompida (canal CUE).");
+                return;
+            }
+
+            // Nunca misturar a prévia anterior com a nova. Isto afeta apenas CUE.
+            _engine.StopPreview();
+
+            // Reaplica explicitamente a saída/volume escolhidos para a pré-escuta.
+            // Não toca nem altera os decks do AR.
+            var selectedCue = CueDeviceCombo?.SelectedValue as string;
+            var cueDevice = string.IsNullOrWhiteSpace(selectedCue) ? null : selectedCue;
+            if (!string.Equals(_engine.GetOutput(StudioRoute.Cue), cueDevice,
+                    StringComparison.OrdinalIgnoreCase))
+                _engine.SetOutput(StudioRoute.Cue, cueDevice);
+
+            var cueVolume = LegacyMuteCue?.IsChecked == true
+                ? 0f : (float)Math.Clamp(CueVolumeSlider?.Value ?? 100, 0, 100) / 100f;
+            _engine.SetVolume(StudioRoute.Cue, cueVolume);
+
+            _engine.Preview(path);
+            if (!_engine.CueProgress.Active)
+                throw new InvalidOperationException("O canal CUE não iniciou a reprodução.");
+
+            _operationalPreviewPath = path;
+            RefreshOperationalSchedule(_engine.CurrentEntrySnapshot(), _engine.QueueSnapshot());
+            SetStatus("Pré-escuta: " + row.Title + " (somente canal CUE).");
+        }
+        catch (Exception ex)
+        {
+            try { _engine.StopPreview(); } catch { }
+            _operationalPreviewPath = null;
+            RefreshOperationalSchedule(_engine.CurrentEntrySnapshot(), _engine.QueueSnapshot());
+            SetStatus("Pré-escuta indisponível: " + ex.Message, true);
+        }
+    }
+'''
+
+if preview_old not in main:
+    raise SystemExit("Trecho PreviewOperationalRow esperado não encontrado")
+main = main.replace(preview_old, preview_new, 1)
+main_file.write_text(main, encoding="utf-8")
+
+print("Hotfix do editor de refrão e pré-escuta da grade aplicado com sucesso.")
