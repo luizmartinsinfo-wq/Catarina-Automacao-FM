@@ -12,6 +12,9 @@ public sealed record AudioCueProfile
     public double EndAtSeconds { get; init; }
     public double GainDb { get; init; }
     public double NormalizeTargetPeakPercent { get; init; } = 99.9;
+    public bool AutoLevelEnabled { get; init; }
+    public double AutoLevelTargetDbfs { get; init; } = -16.0;
+    public double AutoLevelStrength { get; init; } = 0.85;
 
     public AudioCueProfile Validated(double totalSeconds)
     {
@@ -36,6 +39,12 @@ public sealed record AudioCueProfile
         var normalizeTarget = NormalizeTargetPeakPercent <= 0
             ? 99.9
             : Math.Clamp(NormalizeTargetPeakPercent, 1, 100);
+        var levelTarget = double.IsFinite(AutoLevelTargetDbfs)
+            ? Math.Clamp(AutoLevelTargetDbfs, -24, -8)
+            : -16.0;
+        var levelStrength = double.IsFinite(AutoLevelStrength)
+            ? Math.Clamp(AutoLevelStrength, 0, 1)
+            : 0.85;
 
         return this with
         {
@@ -45,7 +54,9 @@ public sealed record AudioCueProfile
             ChorusStartSeconds = chorusStart,
             ChorusEndSeconds = chorusEnd,
             GainDb = gainDb,
-            NormalizeTargetPeakPercent = normalizeTarget
+            NormalizeTargetPeakPercent = normalizeTarget,
+            AutoLevelTargetDbfs = levelTarget,
+            AutoLevelStrength = levelStrength
         };
     }
 }
