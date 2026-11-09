@@ -72,8 +72,8 @@ async function previewPlannedAudio(button){
   throw new Error('O áudio deste horário ainda não foi definido ou está indisponível para pré-escuta.');
  }
  await engine.playPreview(media.id);
- button.classList.toggle('cue-playing',engine.previewTrack?.id===media.id);
- button.textContent=engine.previewTrack?.id===media.id?'■ Stop':'◖ Ouvir';
+ button.classList?.toggle?.('cue-playing',engine.previewTrack?.id===media.id);
+ if('textContent' in button)button.textContent=engine.previewTrack?.id===media.id?'■ Stop':'◖ Ouvir';
 }
 function cueButtonMediaID(button){
  if(button.dataset.planCue)return plannedCueTrack(button)?.id||'';
