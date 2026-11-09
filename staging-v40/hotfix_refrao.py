@@ -2221,3 +2221,10 @@ settings = settings[:start] + new_library + settings[end:]
 settings_file.write_text(settings, encoding="utf-8")
 
 print("V40: editor e pre-escuta restaurados da V39; Acesso Rapido preservado.")
+
+
+# # AJUSTES OPERACIONAIS R3
+_extra_patch = pathlib.Path(__file__).with_name("hotfix_operacional_r3.py")
+if not _extra_patch.exists():
+    raise SystemExit("hotfix_operacional_r3.py não encontrado")
+exec(compile(_extra_patch.read_text(encoding="utf-8"), str(_extra_patch), "exec"), globals())
