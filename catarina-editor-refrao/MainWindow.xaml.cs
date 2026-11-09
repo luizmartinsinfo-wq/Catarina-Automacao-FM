@@ -1,0 +1,445 @@
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using Catarina.Editor.Refrao.Controls;
+using Catarina.Editor.Refrao.Services;
+using Microsoft.Win32;
+
+namespace Catarina.Editor.Refrao;
+
+public partial class MainWindow : Window
+{
+    private readonly PreviewPlayer _preview = new();
+    private readonly DispatcherTimer _progressTimer;
+    private readonly string? _initialPath;
+    private string? _audioPath;
+    private double _duration;
+    private bool _syncing;
+    private bool _audioLoaded;
+
+    public MainWindow(string? initialPath = null)
+    {
+        _initialPath = initialPath;
+        InitializeComponent();
+
+        Timeline.MarkerChanged += Timeline_MarkerChanged;
+        _preview.PlaybackStopped += () => Dispatcher.BeginInvoke(() =>
+        {
+            Timeline.SetPlayhead(double.NaN);
+            StatusText.Text = "CUE parado.";
+        });
+
+        _progressTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(80)
+        };
+        _progressTimer.Tick += (_, _) =>
+        {
+            if (_preview.IsActive)
+                Timeline.SetPlayhead(_preview.PositionSeconds);
+        };
+        _progressTimer.Start();
+
+        Loaded += MainWindow_Loaded;
+        ProfilePathText.Text = AudioCueProfileStore.FileName;
+    }
+
+    private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        LoadDevices();
+        UpdateTimelineWidth();
+
+        if (!string.IsNullOrWhiteSpace(_initialPath) && File.Exists(_initialPath))
+            await OpenAudioAsync(_initialPath);
+    }
+
+    private void LoadDevices()
+    {
+        try
+        {
+            var devices = PreviewPlayer.GetDevices();
+            DeviceCombo.ItemsSource = devices;
+            var defaultId = PreviewPlayer.DefaultDeviceId();
+
+            if (!string.IsNullOrWhiteSpace(defaultId) &&
+                devices.Any(x => string.Equals(x.Id, defaultId, StringComparison.OrdinalIgnoreCase)))
+                DeviceCombo.SelectedValue = defaultId;
+            else if (devices.Count > 0)
+                DeviceCombo.SelectedIndex = 0;
+
+            _preview.OutputDeviceId = DeviceCombo.SelectedValue as string;
+            _preview.Volume = (float)(VolumeSlider.Value / 100d);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Não foi possível listar as saídas de CUE: " + ex.Message;
+        }
+    }
+
+    private async Task OpenAudioAsync(string path)
+    {
+        if (!File.Exists(path))
+        {
+            StatusText.Text = "Arquivo não encontrado.";
+            return;
+        }
+
+        var extension = Path.GetExtension(path);
+        if (!extension.Equals(".mp3", StringComparison.OrdinalIgnoreCase) &&
+            !extension.Equals(".wav", StringComparison.OrdinalIgnoreCase))
+        {
+            MessageBox.Show(this, "Este editor aceita MP3 e WAV.",
+                "Catarina · Editor de Refrão",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            StopPreview();
+            _audioLoaded = false;
+            StatusText.Text = "Carregando waveform…";
+            AudioTitleText.Text = Path.GetFileNameWithoutExtension(path);
+            AudioPathText.Text = path;
+
+            var duration = await Timeline.LoadAudioAsync(path);
+            if (!double.IsFinite(duration) || duration <= 0)
+                throw new InvalidDataException("O áudio não possui duração válida.");
+
+            _audioPath = Path.GetFullPath(path);
+            _duration = duration;
+            DurationText.Text = FormatTime(duration);
+
+            var stored = AudioCueProfileStore.Get(_audioPath);
+            var profile = IsEmpty(stored)
+                ? SuggestedProfile(duration)
+                : stored.Validated(duration);
+
+            SetControls(profile);
+            _audioLoaded = true;
+            UpdateTimelineWidth();
+            StatusText.Text = "Áudio carregado. Arraste os marcadores ou use os controles abaixo.";
+        }
+        catch (Exception ex)
+        {
+            _audioPath = null;
+            _duration = 0;
+            _audioLoaded = false;
+            AudioTitleText.Text = "Falha ao abrir áudio";
+            StatusText.Text = ex.Message;
+            MessageBox.Show(this,
+                "Não foi possível abrir este áudio:\n\n" + ex.Message,
+                "Catarina · Editor de Refrão",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void SetControls(AudioCueProfile profile)
+    {
+        profile = profile.Validated(_duration);
+
+        _syncing = true;
+        try
+        {
+            foreach (var slider in MarkerSliders())
+            {
+                slider.Minimum = 0;
+                slider.Maximum = Math.Max(0.05, _duration);
+            }
+
+            PlayStartSlider.Value = profile.PlayStartSeconds;
+            ChorusStartSlider.Value = profile.ChorusStartSeconds;
+            ChorusEndSlider.Value = profile.ChorusEndSeconds;
+            TransitionStartSlider.Value = profile.TransitionStartSeconds;
+            EndAtSlider.Value = profile.EndAtSeconds <= 0 ? _duration : profile.EndAtSeconds;
+
+            Timeline.SetMarkers(
+                PlayStartSlider.Value,
+                ChorusStartSlider.Value,
+                ChorusEndSlider.Value,
+                TransitionStartSlider.Value,
+                EndAtSlider.Value);
+
+            SyncControlsFromTimeline();
+        }
+        finally
+        {
+            _syncing = false;
+        }
+    }
+
+    private IEnumerable<Slider> MarkerSliders()
+    {
+        yield return PlayStartSlider;
+        yield return ChorusStartSlider;
+        yield return ChorusEndSlider;
+        yield return TransitionStartSlider;
+        yield return EndAtSlider;
+    }
+
+    private void MarkerSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_syncing || !_audioLoaded || sender is not Slider slider ||
+            slider.Tag is not string markerName ||
+            !Enum.TryParse<CueMarker>(markerName, out var marker))
+            return;
+
+        Timeline.SetMarker(marker, slider.Value);
+        SyncControlsFromTimeline();
+    }
+
+    private void Timeline_MarkerChanged(object? sender, CueMarkersChangedEventArgs e)
+    {
+        if (!_audioLoaded) return;
+        SyncControlsFromTimeline();
+    }
+
+    private void SyncControlsFromTimeline()
+    {
+        if (_duration <= 0) return;
+
+        _syncing = true;
+        try
+        {
+            PlayStartSlider.Value = Timeline.GetMarker(CueMarker.PlayStart);
+            ChorusStartSlider.Value = Timeline.GetMarker(CueMarker.ChorusStart);
+            ChorusEndSlider.Value = Timeline.GetMarker(CueMarker.ChorusEnd);
+            TransitionStartSlider.Value = Timeline.GetMarker(CueMarker.TransitionStart);
+            EndAtSlider.Value = Timeline.GetMarker(CueMarker.EndAt);
+
+            PlayStartValue.Text = FormatTime(PlayStartSlider.Value);
+            ChorusStartValue.Text = FormatTime(ChorusStartSlider.Value);
+            ChorusEndValue.Text = FormatTime(ChorusEndSlider.Value);
+            TransitionStartValue.Text = FormatTime(TransitionStartSlider.Value);
+            EndAtValue.Text = FormatTime(EndAtSlider.Value);
+        }
+        finally
+        {
+            _syncing = false;
+        }
+    }
+
+    private AudioCueProfile CurrentProfile() =>
+        new AudioCueProfile
+        {
+            PlayStartSeconds = Timeline.GetMarker(CueMarker.PlayStart),
+            ChorusStartSeconds = Timeline.GetMarker(CueMarker.ChorusStart),
+            ChorusEndSeconds = Timeline.GetMarker(CueMarker.ChorusEnd),
+            TransitionStartSeconds = Timeline.GetMarker(CueMarker.TransitionStart),
+            EndAtSeconds = Timeline.GetMarker(CueMarker.EndAt)
+        }.Validated(_duration);
+
+    private static AudioCueProfile SuggestedProfile(double duration)
+    {
+        duration = Math.Max(0.05, duration);
+        var chorusStart = Math.Min(duration * 0.35, Math.Max(0, duration - 20));
+        var chorusEnd = Math.Min(duration, chorusStart + Math.Min(20, duration));
+        var endAt = duration;
+        var transition = Math.Max(0, endAt - Math.Min(2, endAt));
+
+        return new AudioCueProfile
+        {
+            PlayStartSeconds = 0,
+            ChorusStartSeconds = chorusStart,
+            ChorusEndSeconds = chorusEnd,
+            TransitionStartSeconds = transition,
+            EndAtSeconds = endAt
+        }.Validated(duration);
+    }
+
+    private static bool IsEmpty(AudioCueProfile profile) =>
+        profile.PlayStartSeconds == 0 &&
+        profile.ChorusStartSeconds == 0 &&
+        profile.ChorusEndSeconds == 0 &&
+        profile.TransitionStartSeconds == 0 &&
+        profile.EndAtSeconds == 0;
+
+    private void OpenButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Abrir áudio no Catarina Editor de Refrão",
+            Filter = "Áudio MP3/WAV|*.mp3;*.wav|MP3|*.mp3|WAV|*.wav",
+            Multiselect = false,
+            CheckFileExists = true
+        };
+
+        if (dialog.ShowDialog(this) == true)
+            _ = OpenAudioAsync(dialog.FileName);
+    }
+
+    private void Window_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+        var file = files.FirstOrDefault(path =>
+            File.Exists(path) &&
+            (Path.GetExtension(path).Equals(".mp3", StringComparison.OrdinalIgnoreCase) ||
+             Path.GetExtension(path).Equals(".wav", StringComparison.OrdinalIgnoreCase)));
+
+        if (file is not null)
+            _ = OpenAudioAsync(file);
+    }
+
+    private void DeviceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsLoaded) return;
+        try
+        {
+            _preview.OutputDeviceId = DeviceCombo.SelectedValue as string;
+            StatusText.Text = "Saída CUE selecionada.";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Falha ao trocar saída CUE: " + ex.Message;
+        }
+    }
+
+    private void VolumeSlider_ValueChanged(object sender,
+        RoutedPropertyChangedEventArgs<double> e)
+    {
+        _preview.Volume = (float)(Math.Clamp(e.NewValue, 0, 100) / 100d);
+    }
+
+    private void ZoomSlider_ValueChanged(object sender,
+        RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!IsLoaded) return;
+        UpdateTimelineWidth();
+    }
+
+    private void WaveScroll_SizeChanged(object sender, SizeChangedEventArgs e) =>
+        UpdateTimelineWidth();
+
+    private void UpdateTimelineWidth()
+    {
+        if (!IsLoaded) return;
+
+        var viewport = WaveScroll.ViewportWidth;
+        if (!double.IsFinite(viewport) || viewport <= 10)
+            viewport = WaveScroll.ActualWidth - 18;
+        if (!double.IsFinite(viewport) || viewport <= 10)
+            viewport = 900;
+
+        var zoom = ZoomSlider.Value;
+        if (!double.IsFinite(zoom) || zoom < 1) zoom = 1;
+
+        Timeline.Width = Math.Max(900, viewport) * zoom;
+    }
+
+    private void PreviewStartButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!EnsureAudio()) return;
+        var profile = CurrentProfile();
+        var seconds = Math.Min(15, Math.Max(0.2,
+            profile.EndAtSeconds - profile.PlayStartSeconds));
+        PlayPreview(profile.PlayStartSeconds, seconds, "CUE · início útil");
+    }
+
+    private void PreviewChorusButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!EnsureAudio()) return;
+        var profile = CurrentProfile();
+        PlayPreview(profile.ChorusStartSeconds,
+            Math.Max(0.2, profile.ChorusEndSeconds - profile.ChorusStartSeconds),
+            "CUE · refrão");
+    }
+
+    private void PreviewTransitionButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!EnsureAudio()) return;
+        var profile = CurrentProfile();
+        var start = Math.Clamp(profile.TransitionStartSeconds,
+            profile.PlayStartSeconds, profile.EndAtSeconds);
+        PlayPreview(start,
+            Math.Max(0.2, profile.EndAtSeconds - start),
+            "CUE · transição/final");
+    }
+
+    private void PlayPreview(double startSeconds, double durationSeconds, string label)
+    {
+        if (_audioPath is null) return;
+
+        try
+        {
+            _preview.OutputDeviceId = DeviceCombo.SelectedValue as string;
+            _preview.Volume = (float)(VolumeSlider.Value / 100d);
+            _preview.Play(_audioPath,
+                TimeSpan.FromSeconds(Math.Max(0, startSeconds)),
+                TimeSpan.FromSeconds(Math.Max(0.2, durationSeconds)));
+            Timeline.SetPlayhead(startSeconds);
+            StatusText.Text = label;
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "CUE indisponível: " + ex.Message;
+            MessageBox.Show(this,
+                "Não foi possível tocar na pré-escuta:\n\n" + ex.Message,
+                "Catarina · Editor de Refrão",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void StopPreviewButton_Click(object sender, RoutedEventArgs e) => StopPreview();
+
+    private void StopPreview()
+    {
+        try { _preview.Stop(); } catch { }
+        Timeline.SetPlayhead(double.NaN);
+        if (_audioLoaded) StatusText.Text = "CUE parado.";
+    }
+
+    private void ResetButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!EnsureAudio()) return;
+        SetControls(SuggestedProfile(_duration));
+        StatusText.Text = "Pontos sugeridos restaurados. Clique em Salvar para gravar.";
+    }
+
+    private void SaveButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!EnsureAudio() || _audioPath is null) return;
+
+        try
+        {
+            var profile = CurrentProfile();
+            AudioCueProfileStore.Save(_audioPath, profile);
+            StatusText.Text = "Pontos salvos. O Catarina poderá ler este mesmo perfil.";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Falha ao salvar: " + ex.Message;
+            MessageBox.Show(this,
+                "Não foi possível salvar o perfil:\n\n" + ex.Message,
+                "Catarina · Editor de Refrão",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private bool EnsureAudio()
+    {
+        if (_audioLoaded && _audioPath is not null && File.Exists(_audioPath))
+            return true;
+
+        MessageBox.Show(this, "Abra um MP3 ou WAV primeiro.",
+            "Catarina · Editor de Refrão",
+            MessageBoxButton.OK, MessageBoxImage.Information);
+        return false;
+    }
+
+    private void Window_Closing(object? sender,
+        System.ComponentModel.CancelEventArgs e)
+    {
+        _progressTimer.Stop();
+        _preview.Dispose();
+    }
+
+    private static string FormatTime(double seconds)
+    {
+        if (!double.IsFinite(seconds)) seconds = 0;
+        var t = TimeSpan.FromSeconds(Math.Max(0, seconds));
+        return t.TotalHours >= 1
+            ? t.ToString(@"h\:mm\:ss\.f")
+            : t.ToString(@"m\:ss\.f");
+    }
+}
