@@ -1,0 +1,197 @@
+<Window x:Class="Catarina.Editor.Refrao.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Catarina.Editor.Refrao.Controls"
+        Title="Catarina · Editor de Refrão"
+        Width="1180" Height="820" MinWidth="900" MinHeight="650"
+        Background="{StaticResource WindowBackground}" Foreground="White"
+        WindowStartupLocation="CenterScreen"
+        AllowDrop="True" Drop="Window_Drop"
+        Closing="Window_Closing">
+  <Grid Margin="14">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+    </Grid.RowDefinitions>
+
+    <DockPanel Grid.Row="0" Margin="0,0,0,10">
+      <StackPanel>
+        <TextBlock Text="CATARINA · EDITOR DE REFRÃO"
+                   FontSize="22" FontWeight="Bold"
+                   Foreground="{StaticResource AccentBrush}"/>
+        <TextBlock Text="Editor independente · nenhum comando é enviado ao AR"
+                   Foreground="{StaticResource MutedBrush}" FontSize="12"/>
+      </StackPanel>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                  HorizontalAlignment="Right" VerticalAlignment="Center">
+        <Button Content="Abrir MP3 / WAV" Click="OpenButton_Click" MinWidth="130"/>
+        <Button Content="Salvar pontos" Click="SaveButton_Click"
+                MinWidth="120" Background="#1F6754" FontWeight="Bold"/>
+      </StackPanel>
+    </DockPanel>
+
+    <Border Grid.Row="1" Background="{StaticResource PanelBackground}"
+            BorderBrush="{StaticResource PanelBorder}" BorderThickness="1"
+            CornerRadius="8" Padding="10" Margin="0,0,0,9">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="2*"/>
+          <ColumnDefinition Width="1.2*"/>
+          <ColumnDefinition Width="1.1*"/>
+          <ColumnDefinition Width="0.9*"/>
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.Column="0">
+          <TextBlock x:Name="AudioTitleText" Text="Nenhum áudio aberto"
+                     FontWeight="Bold" FontSize="16" TextTrimming="CharacterEllipsis"/>
+          <TextBlock x:Name="AudioPathText" Text="Arraste um MP3/WAV para esta janela ou clique em Abrir."
+                     Foreground="{StaticResource MutedBrush}" FontSize="10"
+                     TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Margin="12,0,0,0">
+          <TextBlock Text="SAÍDA CUE" FontSize="10" FontWeight="Bold"
+                     Foreground="{StaticResource MutedBrush}"/>
+          <ComboBox x:Name="DeviceCombo" DisplayMemberPath="Name" SelectedValuePath="Id"
+                    SelectionChanged="DeviceCombo_SelectionChanged"/>
+        </StackPanel>
+
+        <StackPanel Grid.Column="2" Margin="12,0,0,0">
+          <TextBlock Text="VOLUME CUE" FontSize="10" FontWeight="Bold"
+                     Foreground="{StaticResource MutedBrush}"/>
+          <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100" Value="90"
+                  TickFrequency="5" ValueChanged="VolumeSlider_ValueChanged"/>
+        </StackPanel>
+
+        <StackPanel Grid.Column="3" Margin="12,0,0,0">
+          <TextBlock Text="ZOOM WAVEFORM" FontSize="10" FontWeight="Bold"
+                     Foreground="{StaticResource MutedBrush}"/>
+          <Slider x:Name="ZoomSlider" Minimum="1" Maximum="8" Value="1"
+                  TickFrequency=".25" ValueChanged="ZoomSlider_ValueChanged"/>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="2" Background="#0A1F2E"
+            BorderBrush="{StaticResource PanelBorder}" BorderThickness="1"
+            CornerRadius="8" Padding="7">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto"/>
+          <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <DockPanel Margin="3,0,3,6">
+          <TextBlock Text="FORMA DE ONDA · arraste os marcadores coloridos"
+                     FontWeight="Bold" Foreground="#BFEDE2"/>
+          <TextBlock x:Name="DurationText" DockPanel.Dock="Right" Text="00:00.0"
+                     FontFamily="Consolas" Foreground="{StaticResource MutedBrush}"/>
+        </DockPanel>
+        <ScrollViewer x:Name="WaveScroll" Grid.Row="1"
+                      HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Disabled"
+                      SizeChanged="WaveScroll_SizeChanged">
+          <controls:WaveformTimeline x:Name="Timeline"
+                                     Height="310" MinWidth="900"/>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+
+    <Grid Grid.Row="3" Margin="0,10,0,8">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition/>
+        <ColumnDefinition Width="12"/>
+        <ColumnDefinition/>
+      </Grid.ColumnDefinitions>
+
+      <Border Grid.Column="0" Background="{StaticResource PanelBackground}"
+              BorderBrush="{StaticResource PanelBorder}" BorderThickness="1"
+              CornerRadius="8" Padding="10">
+        <StackPanel>
+          <TextBlock Text="REFRÃO" FontWeight="Bold" Foreground="#FFD550"
+                     Margin="2,0,2,7"/>
+          <Grid Margin="0,2">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="110"/><ColumnDefinition/><ColumnDefinition Width="75"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Início" VerticalAlignment="Center"/>
+            <Slider x:Name="ChorusStartSlider" Grid.Column="1" Tag="ChorusStart"
+                    IsMoveToPointEnabled="True" ValueChanged="MarkerSlider_ValueChanged"/>
+            <TextBlock x:Name="ChorusStartValue" Grid.Column="2" FontFamily="Consolas"
+                       Text="00:00.0" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+          </Grid>
+          <Grid Margin="0,2">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="110"/><ColumnDefinition/><ColumnDefinition Width="75"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Fim" VerticalAlignment="Center"/>
+            <Slider x:Name="ChorusEndSlider" Grid.Column="1" Tag="ChorusEnd"
+                    IsMoveToPointEnabled="True" ValueChanged="MarkerSlider_ValueChanged"/>
+            <TextBlock x:Name="ChorusEndValue" Grid.Column="2" FontFamily="Consolas"
+                       Text="00:00.0" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+          </Grid>
+          <Button Content="▶ OUVIR REFRÃO" Click="PreviewChorusButton_Click"
+                  HorizontalAlignment="Left" MinWidth="150" Margin="0,8,0,0"/>
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="2" Background="{StaticResource PanelBackground}"
+              BorderBrush="{StaticResource PanelBorder}" BorderThickness="1"
+              CornerRadius="8" Padding="10">
+        <StackPanel>
+          <TextBlock Text="EXECUÇÃO / TRANSIÇÃO" FontWeight="Bold" Foreground="#74E7CD"
+                     Margin="2,0,2,7"/>
+          <Grid Margin="0,2">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="110"/><ColumnDefinition/><ColumnDefinition Width="75"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Início útil" VerticalAlignment="Center"/>
+            <Slider x:Name="PlayStartSlider" Grid.Column="1" Tag="PlayStart"
+                    IsMoveToPointEnabled="True" ValueChanged="MarkerSlider_ValueChanged"/>
+            <TextBlock x:Name="PlayStartValue" Grid.Column="2" FontFamily="Consolas"
+                       Text="00:00.0" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+          </Grid>
+          <Grid Margin="0,2">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="110"/><ColumnDefinition/><ColumnDefinition Width="75"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Transição" VerticalAlignment="Center"/>
+            <Slider x:Name="TransitionStartSlider" Grid.Column="1" Tag="TransitionStart"
+                    IsMoveToPointEnabled="True" ValueChanged="MarkerSlider_ValueChanged"/>
+            <TextBlock x:Name="TransitionStartValue" Grid.Column="2" FontFamily="Consolas"
+                       Text="00:00.0" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+          </Grid>
+          <Grid Margin="0,2">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="110"/><ColumnDefinition/><ColumnDefinition Width="75"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Final útil" VerticalAlignment="Center"/>
+            <Slider x:Name="EndAtSlider" Grid.Column="1" Tag="EndAt"
+                    IsMoveToPointEnabled="True" ValueChanged="MarkerSlider_ValueChanged"/>
+            <TextBlock x:Name="EndAtValue" Grid.Column="2" FontFamily="Consolas"
+                       Text="00:00.0" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+          </Grid>
+          <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+            <Button Content="▶ OUVIR INÍCIO" Click="PreviewStartButton_Click" MinWidth="130"/>
+            <Button Content="▶ OUVIR FINAL" Click="PreviewTransitionButton_Click" MinWidth="130"/>
+            <Button Content="■ STOP" Click="StopPreviewButton_Click" MinWidth="90"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+
+    <DockPanel Grid.Row="4">
+      <StackPanel Orientation="Horizontal">
+        <Button Content="Restaurar pontos sugeridos" Click="ResetButton_Click"/>
+        <TextBlock x:Name="StatusText" Text="Abra um áudio para começar."
+                   Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
+                   Margin="10,0,0,0"/>
+      </StackPanel>
+      <TextBlock x:Name="ProfilePathText" DockPanel.Dock="Right"
+                 Foreground="#728E9E" FontSize="9"
+                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+    </DockPanel>
+  </Grid>
+</Window>
