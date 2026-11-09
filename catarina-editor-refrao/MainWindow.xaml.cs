@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -17,6 +18,7 @@ public partial class MainWindow : Window
     private double _duration;
     private bool _syncing;
     private bool _audioLoaded;
+    private PeakGainAnalysis? _peakAnalysis;
 
     public MainWindow(string? initialPath = null)
     {
@@ -116,8 +118,13 @@ public partial class MainWindow : Window
                 ? SuggestedProfile(duration)
                 : stored.Validated(duration);
 
+            StatusText.Text = "Medindo pico e ganho…";
+            _peakAnalysis = await Task.Run(() =>
+                PeakGainAnalyzer.Analyze(_audioPath, profile.NormalizeTargetPeakPercent));
+
             SetControls(profile);
             _audioLoaded = true;
+            UpdateGainPanel();
             UpdateTimelineWidth();
 
             var savedAnalysis = IntelligentAudioAnalysisStore.Get(_audioPath);
@@ -132,6 +139,7 @@ public partial class MainWindow : Window
             _audioPath = null;
             _duration = 0;
             _audioLoaded = false;
+            _peakAnalysis = null;
             AudioTitleText.Text = "Falha ao abrir áudio";
             StatusText.Text = ex.Message;
             MessageBox.Show(this,
@@ -159,6 +167,8 @@ public partial class MainWindow : Window
             ChorusEndSlider.Value = profile.ChorusEndSeconds;
             TransitionStartSlider.Value = profile.TransitionStartSeconds;
             EndAtSlider.Value = profile.EndAtSeconds <= 0 ? _duration : profile.EndAtSeconds;
+            GainSlider.Value = profile.GainDb;
+            SelectNormalizeTarget(profile.NormalizeTargetPeakPercent);
 
             Timeline.SetMarkers(
                 PlayStartSlider.Value,
@@ -233,7 +243,9 @@ public partial class MainWindow : Window
             ChorusStartSeconds = Timeline.GetMarker(CueMarker.ChorusStart),
             ChorusEndSeconds = Timeline.GetMarker(CueMarker.ChorusEnd),
             TransitionStartSeconds = Timeline.GetMarker(CueMarker.TransitionStart),
-            EndAtSeconds = Timeline.GetMarker(CueMarker.EndAt)
+            EndAtSeconds = Timeline.GetMarker(CueMarker.EndAt),
+            GainDb = GainSlider.Value,
+            NormalizeTargetPeakPercent = SelectedNormalizeTarget()
         }.Validated(_duration);
 
     private static AudioCueProfile SuggestedProfile(double duration)
@@ -259,7 +271,8 @@ public partial class MainWindow : Window
         profile.ChorusStartSeconds == 0 &&
         profile.ChorusEndSeconds == 0 &&
         profile.TransitionStartSeconds == 0 &&
-        profile.EndAtSeconds == 0;
+        profile.EndAtSeconds == 0 &&
+        Math.Abs(profile.GainDb) < 0.0001;
 
     private async void AnalyzeButton_Click(object sender, RoutedEventArgs e)
     {
@@ -284,7 +297,9 @@ public partial class MainWindow : Window
                 ChorusStartSeconds = analysis.ChorusStartSeconds,
                 ChorusEndSeconds = analysis.ChorusEndSeconds,
                 TransitionStartSeconds = analysis.TransitionStartSeconds,
-                EndAtSeconds = analysis.UsefulEndSeconds
+                EndAtSeconds = analysis.UsefulEndSeconds,
+                GainDb = GainSlider.Value,
+                NormalizeTargetPeakPercent = SelectedNormalizeTarget()
             }.Validated(_duration);
 
             SetControls(suggested);
@@ -316,6 +331,125 @@ public partial class MainWindow : Window
                $"Transição {FormatTime(analysis.TransitionStartSeconds)} · " +
                $"Final {FormatTime(analysis.UsefulEndSeconds)} · {bpm} · " +
                $"{analysis.TransitionHint}";
+    }
+
+    private double SelectedNormalizeTarget()
+    {
+        if (NormalizeTargetCombo.SelectedItem is ComboBoxItem item &&
+            item.Tag is string text &&
+            double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+            return Math.Clamp(value, 1, 100);
+
+        return 99.9;
+    }
+
+    private void SelectNormalizeTarget(double target)
+    {
+        target = target <= 0 ? 99.9 : Math.Clamp(target, 1, 100);
+
+        foreach (var raw in NormalizeTargetCombo.Items)
+        {
+            if (raw is not ComboBoxItem item || item.Tag is not string text ||
+                !double.TryParse(text, NumberStyles.Float,
+                    CultureInfo.InvariantCulture, out var value))
+                continue;
+
+            if (Math.Abs(value - target) < 0.051)
+            {
+                NormalizeTargetCombo.SelectedItem = item;
+                return;
+            }
+        }
+
+        NormalizeTargetCombo.SelectedIndex = 1;
+    }
+
+    private void NormalizeTargetCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncing) return;
+        UpdateGainPanel();
+    }
+
+    private void GainSlider_ValueChanged(object sender,
+        RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_syncing) return;
+
+        if (_peakAnalysis is not null)
+        {
+            var safeMax = PeakGainAnalyzer.MaxSafeGainDb(
+                _peakAnalysis.PeakLinear, SelectedNormalizeTarget());
+
+            if (GainSlider.Value > safeMax + 0.001)
+            {
+                _syncing = true;
+                GainSlider.Value = safeMax;
+                _syncing = false;
+            }
+        }
+
+        _preview.GainDb = GainSlider.Value;
+        UpdateGainPanel();
+    }
+
+    private async void NormalizeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!EnsureAudio() || _audioPath is null) return;
+
+        try
+        {
+            NormalizeButton.IsEnabled = false;
+            var target = SelectedNormalizeTarget();
+
+            if (_peakAnalysis is null)
+            {
+                StatusText.Text = "Medindo pico do áudio…";
+                _peakAnalysis = await Task.Run(() =>
+                    PeakGainAnalyzer.Analyze(_audioPath, target));
+            }
+
+            var gainDb = PeakGainAnalyzer.MaxSafeGainDb(
+                _peakAnalysis.PeakLinear, target);
+
+            _syncing = true;
+            GainSlider.Value = gainDb;
+            _syncing = false;
+            _preview.GainDb = gainDb;
+            UpdateGainPanel();
+
+            StatusText.Text =
+                $"Normalização preparada para {target:0.0}% · ganho {gainDb:+0.00;-0.00;0.00} dB. " +
+                "Ouça no CUE e clique em Salvar pontos para gravar no perfil.";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Falha ao calcular normalização: " + ex.Message;
+        }
+        finally
+        {
+            NormalizeButton.IsEnabled = true;
+        }
+    }
+
+    private void UpdateGainPanel()
+    {
+        var gainDb = GainSlider.Value;
+        GainValueText.Text = gainDb.ToString("+0.00;-0.00;0.00", CultureInfo.InvariantCulture) + " dB";
+
+        if (_peakAnalysis is null)
+        {
+            PeakCurrentText.Text = "—";
+            PredictedPeakText.Text = "—";
+            return;
+        }
+
+        var peak = _peakAnalysis.PeakPercent;
+        var predicted = _peakAnalysis.PeakLinear *
+            Math.Pow(10d, gainDb / 20d) * 100d;
+
+        PeakCurrentText.Text = peak.ToString("0.0", CultureInfo.CurrentCulture) + "%";
+        PredictedPeakText.Text = Math.Clamp(predicted, 0, 999)
+            .ToString("0.0", CultureInfo.CurrentCulture) + "%";
     }
 
     private void OpenButton_Click(object sender, RoutedEventArgs e)
@@ -427,6 +561,7 @@ public partial class MainWindow : Window
         {
             _preview.OutputDeviceId = DeviceCombo.SelectedValue as string;
             _preview.Volume = (float)(VolumeSlider.Value / 100d);
+            _preview.GainDb = GainSlider.Value;
             _preview.Play(_audioPath,
                 TimeSpan.FromSeconds(Math.Max(0, startSeconds)),
                 TimeSpan.FromSeconds(Math.Max(0.2, durationSeconds)));
@@ -455,8 +590,13 @@ public partial class MainWindow : Window
     private void ResetButton_Click(object sender, RoutedEventArgs e)
     {
         if (!EnsureAudio()) return;
-        SetControls(SuggestedProfile(_duration));
-        StatusText.Text = "Pontos sugeridos restaurados. Clique em Salvar para gravar.";
+        var suggested = SuggestedProfile(_duration) with
+        {
+            GainDb = GainSlider.Value,
+            NormalizeTargetPeakPercent = SelectedNormalizeTarget()
+        };
+        SetControls(suggested);
+        StatusText.Text = "Pontos sugeridos restaurados; ganho preservado. Clique em Salvar para gravar.";
     }
 
     private void SaveButton_Click(object sender, RoutedEventArgs e)
@@ -467,7 +607,9 @@ public partial class MainWindow : Window
         {
             var profile = CurrentProfile();
             AudioCueProfileStore.Save(_audioPath, profile);
-            StatusText.Text = "Pontos salvos. O Catarina poderá ler este mesmo perfil.";
+            StatusText.Text =
+                $"Perfil salvo · ganho {profile.GainDb:+0.00;-0.00;0.00} dB · alvo " +
+                $"{profile.NormalizeTargetPeakPercent:0.0}%.";
         }
         catch (Exception ex)
         {
