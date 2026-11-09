@@ -174,6 +174,113 @@ main, count = preview_pattern.subn(preview_replacement, main, count=1)
 if count != 1:
     raise SystemExit("Não foi possível restaurar PreviewSelectedOperationalAudio da V39")
 
+
+# CUE operacional: um único comando CUE/STOP no botão direito.
+# Não toca no AR e evita a corrida do WASAPI logo após o Play().
+main = main.replace(
+    '''    private string? _operationalPreviewPath;''',
+    '''    private string? _operationalPreviewPath;
+    private DateTime _operationalPreviewStartedAt = DateTime.MinValue;''',
+    1
+)
+
+progress_old = '''        if (!preview.Active && _operationalPreviewPath is not null)
+        {
+            _operationalPreviewPath = null;
+            RefreshOperationalSchedule(_engine.CurrentEntrySnapshot(), _engine.QueueSnapshot());
+        }'''
+progress_new = '''        if (!preview.Active && _operationalPreviewPath is not null &&
+            (DateTime.UtcNow - _operationalPreviewStartedAt).TotalMilliseconds > 900)
+        {
+            _operationalPreviewPath = null;
+            RefreshOperationalSchedule(_engine.CurrentEntrySnapshot(), _engine.QueueSnapshot());
+        }'''
+if progress_old not in main:
+    raise SystemExit("Trecho de atualização do CUE não encontrado")
+main = main.replace(progress_old, progress_new, 1)
+
+toggle_method = r'''
+    private void OperationalCueToggle_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = SelectedOperationalRow();
+        if (selected is null)
+        {
+            SetStatus("Selecione um áudio na grade para CUE.", true);
+            return;
+        }
+
+        var path = selected.QueuedItem?.Path ?? selected.PlannedItem?.AudioPath;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            SetStatus("Este item não possui MP3/WAV disponível para CUE.", true);
+            return;
+        }
+
+        try
+        {
+            var sameItem = string.Equals(_operationalPreviewPath, path,
+                StringComparison.OrdinalIgnoreCase);
+            var cue = _engine.CueProgress;
+            var startingNow = (DateTime.UtcNow - _operationalPreviewStartedAt)
+                .TotalMilliseconds <= 900;
+
+            // Mesmo comando: se este item está tocando (ou acabou de iniciar), STOP.
+            if (sameItem && (cue.Active || startingNow))
+            {
+                _engine.StopPreview();
+                _operationalPreviewPath = null;
+                _operationalPreviewStartedAt = DateTime.MinValue;
+                RefreshOperationalSchedule(_engine.CurrentEntrySnapshot(), _engine.QueueSnapshot());
+                SetStatus("CUE parado.");
+                return;
+            }
+
+            // Outro item: encerra a prévia anterior e inicia esta no CUE.
+            _engine.StopPreview();
+
+            var cueDevice = CueDeviceCombo?.SelectedValue as string;
+            if (!string.IsNullOrWhiteSpace(cueDevice) &&
+                !string.Equals(_engine.GetOutput(StudioRoute.Cue), cueDevice,
+                    StringComparison.OrdinalIgnoreCase))
+                _engine.SetOutput(StudioRoute.Cue, cueDevice);
+
+            var cueVolume = LegacyMuteCue?.IsChecked == true
+                ? 0f : (float)Math.Clamp(CueVolumeSlider?.Value ?? 100, 0, 100) / 100f;
+            _engine.SetVolume(StudioRoute.Cue, cueVolume);
+
+            _engine.Preview(path);
+            _operationalPreviewPath = path;
+            _operationalPreviewStartedAt = DateTime.UtcNow;
+            RefreshOperationalSchedule(_engine.CurrentEntrySnapshot(), _engine.QueueSnapshot());
+            SetStatus("CUE: " + selected.Title);
+        }
+        catch (Exception ex)
+        {
+            try { _engine.StopPreview(); } catch { }
+            _operationalPreviewPath = null;
+            _operationalPreviewStartedAt = DateTime.MinValue;
+            SetStatus("CUE indisponível: " + ex.Message, true);
+        }
+    }
+
+    private void OperationalScheduleGrid_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        var row = ItemsControl.ContainerFromElement(
+            OperationalScheduleGrid, e.OriginalSource as DependencyObject) as DataGridRow;
+        if (row?.Item is not OperationalScheduleRow selected) return;
+        OperationalScheduleGrid.SelectedItem = selected;
+        _selectedOperationalKey = selected.Key;
+        _lastOperationalInteraction = DateTime.Now;
+    }
+
+'''
+if "private void OperationalCueToggle_Click" not in main:
+    anchor = "    private void OperationalCardMoveUpButton_Click"
+    pos = main.find(anchor)
+    if pos < 0:
+        raise SystemExit("Ponto de inserção do CUE/STOP não encontrado")
+    main = main[:pos] + toggle_method + main[pos:]
+
 main_file.write_text(main, encoding="utf-8")
 
 # 3) Manter somente a correção já aprovada do Acesso Rápido.
@@ -207,6 +314,53 @@ quick_new = '''                          <Button Tag="{Binding Path}" Click="Leg
                           </Button>'''
 if quick_old in xaml:
     xaml = xaml.replace(quick_old, quick_new, 1)
+
+# Botão Ouvir sai do cartão. CUE/STOP fica num único comando no botão direito.
+events_old = '''                                PreviewMouseLeftButtonDown="OperationalScheduleGrid_PreviewMouseLeftButtonDown"
+                                PreviewMouseLeftButtonUp="OperationalScheduleGrid_PreviewMouseLeftButtonUp"'''
+events_new = '''                                PreviewMouseLeftButtonDown="OperationalScheduleGrid_PreviewMouseLeftButtonDown"
+                                PreviewMouseRightButtonDown="OperationalScheduleGrid_PreviewMouseRightButtonDown"
+                                PreviewMouseLeftButtonUp="OperationalScheduleGrid_PreviewMouseLeftButtonUp"'''
+if events_old not in xaml:
+    raise SystemExit("Eventos da grade para botão direito não encontrados")
+xaml = xaml.replace(events_old, events_new, 1)
+
+context_old = '''                        <DataGrid.ContextMenu>
+                          <ContextMenu>
+                            <MenuItem Header="Criar / editar refrão e transição..." Click="AudioCueEditorForSelectedSchedule_Click" />
+                          </ContextMenu>
+                        </DataGrid.ContextMenu>'''
+context_new = '''                        <DataGrid.ContextMenu>
+                          <ContextMenu>
+                            <MenuItem Header="▶/■ CUE / STOP" Click="OperationalCueToggle_Click" />
+                            <Separator />
+                            <MenuItem Header="Criar / editar refrão e transição..." Click="AudioCueEditorForSelectedSchedule_Click" />
+                          </ContextMenu>
+                        </DataGrid.ContextMenu>'''
+if context_old not in xaml:
+    raise SystemExit("Menu de contexto da grade não encontrado")
+xaml = xaml.replace(context_old, context_new, 1)
+
+preview_button = '''                                    <Button Grid.Column="4" Content="{Binding PreviewButtonLabel}"
+                                            VerticalAlignment="Center" Padding="1,4" Margin="3,0,0,0"
+                                            FontSize="10" ToolTip="Ouvir ou parar apenas na pré-escuta"
+                                            Tag="{Binding}" IsEnabled="{Binding CanPreview}"
+                                            Click="OperationalCardPreviewButton_Click" />'''
+if preview_button not in xaml:
+    raise SystemExit("Botão Ouvir da grade não encontrado")
+xaml = xaml.replace(preview_button,
+    '''                                    <Border Grid.Column="4" Width="1" />''', 1)
+
+# Retira a largura reservada ao botão antigo neste cartão.
+card_cols_old = '''                                      <ColumnDefinition Width="21" />
+                                      <ColumnDefinition Width="*" />
+                                      <ColumnDefinition Width="69" />'''
+card_cols_new = '''                                      <ColumnDefinition Width="21" />
+                                      <ColumnDefinition Width="*" />
+                                      <ColumnDefinition Width="1" />'''
+if card_cols_old in xaml:
+    xaml = xaml.replace(card_cols_old, card_cols_new, 1)
+
 xaml_file.write_text(xaml, encoding="utf-8")
 
 print("V40: editor e pre-escuta restaurados da V39; Acesso Rapido preservado.")
