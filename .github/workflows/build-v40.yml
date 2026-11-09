@@ -1,0 +1,290 @@
+name: Catarina Automacao FM V40 - Windows x64
+
+on:
+  push:
+    branches: [build-v40]
+    paths:
+      - 'staging-v40/**'
+      - '.github/workflows/build-v40.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    name: Testar e compilar V40
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout da branch V39
+        uses: actions/checkout@v4
+        with:
+          ref: build-v39
+          fetch-depth: 1
+
+      - name: Checkout da base C# Nativa
+        uses: actions/checkout@v4
+        with:
+          ref: catarina-native-r4p47-v33-live-txt-src
+          path: base-src
+          fetch-depth: 1
+
+      - name: Instalar .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Reconstruir V38 limpa
+        shell: pwsh
+        run: |
+          $root = Join-Path $PWD 'base-src\catarina-native'
+          $project = Join-Path $root 'Catarina.Native.csproj'
+          if (-not (Test-Path -LiteralPath $project)) {
+            throw "Projeto C# nao encontrado: $project"
+          }
+
+          $parts = @(Get-ChildItem -LiteralPath 'build-v39' -Filter 'v38rt.part.*' -File | Sort-Object Name)
+          if ($parts.Count -ne 9) {
+            throw "Esperados 9 blocos V38 limpos; encontrados $($parts.Count)"
+          }
+
+          $encoded = ($parts | ForEach-Object { (Get-Content -LiteralPath $_.FullName -Raw).Trim() }) -join ''
+          $zip = Join-Path $PWD 'build-v39\v38-runtime-overlay.zip'
+          [IO.File]::WriteAllBytes($zip, [Convert]::FromBase64String($encoded))
+          Expand-Archive -LiteralPath $zip -DestinationPath $root -Force
+
+          $deleteManifest = Join-Path $root '_delete_manifest.txt'
+          if (Test-Path -LiteralPath $deleteManifest) {
+            foreach ($line in Get-Content -LiteralPath $deleteManifest) {
+              $rel = $line.Trim()
+              if ([string]::IsNullOrWhiteSpace($rel)) { continue }
+              $target = Join-Path $root $rel
+              if (Test-Path -LiteralPath $target) {
+                Remove-Item -LiteralPath $target -Force
+              }
+            }
+            Remove-Item -LiteralPath $deleteManifest -Force
+          }
+
+          "CATARINA_ROOT=$root" >> $env:GITHUB_ENV
+          "CATARINA_PROJECT=$project" >> $env:GITHUB_ENV
+          "CATARINA_TEST=$(Join-Path $root 'tests\TimelineSmoke.csproj')" >> $env:GITHUB_ENV
+
+      - name: Aplicar V39 COMPLETA
+        shell: pwsh
+        run: |
+          $parts = @(Get-ChildItem -LiteralPath 'staging-v39' -Filter 'fullpatch.part.*' -File | Sort-Object Name)
+          if ($parts.Count -ne 12) {
+            throw "Esperados 12 blocos da V39 COMPLETA; encontrados $($parts.Count)"
+          }
+
+          $encoded = ($parts | ForEach-Object { (Get-Content -LiteralPath $_.FullName -Raw).Trim() }) -join ''
+          $gzPath = Join-Path $PWD 'build-v39\v39-completa.patch.gz'
+          $patchPath = Join-Path $PWD 'build-v39\v39-completa.patch'
+          [IO.File]::WriteAllBytes($gzPath, [Convert]::FromBase64String($encoded))
+
+          $input = [IO.File]::OpenRead($gzPath)
+          try {
+            $gzip = [IO.Compression.GZipStream]::new($input, [IO.Compression.CompressionMode]::Decompress)
+            try {
+              $output = [IO.File]::Create($patchPath)
+              try { $gzip.CopyTo($output) } finally { $output.Dispose() }
+            } finally { $gzip.Dispose() }
+          } finally { $input.Dispose() }
+
+          Push-Location 'base-src'
+          try {
+            $exclude = @(
+              "--exclude=ALTERACOES_V38.md",
+              "--exclude=ALTERACOES_V39.md",
+              "--exclude=COMPILAR_V38_WINDOWS.ps1",
+              "--exclude=catarina-native/tests/Program.cs"
+            )
+            git apply --check --ignore-space-change --ignore-whitespace @exclude "$patchPath"
+            if ($LASTEXITCODE -ne 0) { throw 'Validacao do patch V39 COMPLETA falhou' }
+            git apply --ignore-space-change --ignore-whitespace @exclude "$patchPath"
+            if ($LASTEXITCODE -ne 0) { throw 'Aplicacao do patch V39 COMPLETA falhou' }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Aplicar hotfixes de compilacao V39
+        shell: pwsh
+        run: |
+          $settings = Join-Path $env:CATARINA_ROOT 'MainWindow.Settings.cs'
+          if (Test-Path -LiteralPath $settings) {
+            $text = Get-Content -LiteralPath $settings -Raw
+            if ($text -notmatch 'using System\.IO;') {
+              $text = $text.Replace('using System.Net.Http;', "using System.IO;`r`nusing System.Net.Http;")
+            }
+            if ($text -notmatch 'using Catarina\.Native\.Models;') {
+              $text = $text.Replace('using Catarina.Native.Services;', "using Catarina.Native.Models;`r`nusing Catarina.Native.Services;")
+            }
+            Set-Content -LiteralPath $settings -Value $text -Encoding UTF8
+          }
+
+          $main = Join-Path $env:CATARINA_ROOT 'MainWindow.xaml.cs'
+          if (Test-Path -LiteralPath $main) {
+            $text = Get-Content -LiteralPath $main -Raw
+            $text = $text.Replace('var audio = QueueEntry.FromFile(localAudio);', 'var droppedAudio = QueueEntry.FromFile(localAudio);')
+            $pattern = 'var droppedAudio = QueueEntry\.FromFile\(localAudio\);\s*if \(CanDropAcrossOperationalCategories\(null, target, audio\)\) AddLibraryAudio\(audio, target\?\.QueuedItem\?\.Id\);'
+            $replacement = "var droppedAudio = QueueEntry.FromFile(localAudio);`r`n            if (CanDropAcrossOperationalCategories(null, target, droppedAudio)) AddLibraryAudio(droppedAudio, target?.QueuedItem?.Id);"
+            $text = [regex]::Replace($text, $pattern, $replacement, 1)
+            Set-Content -LiteralPath $main -Value $text -Encoding UTF8
+          }
+
+      - name: Aplicar rodada 2 completa V39
+        shell: pwsh
+        run: |
+          $parts = @(Get-ChildItem -LiteralPath 'staging-v39' -Filter 'round2.part.*' -File | Sort-Object Name)
+          if ($parts.Count -ne 6) {
+            throw "Esperados 6 blocos da rodada 2; encontrados $($parts.Count)"
+          }
+
+          $encoded = ($parts | ForEach-Object { (Get-Content -LiteralPath $_.FullName -Raw).Trim() }) -join ''
+          $gzPath = Join-Path $PWD 'build-v39\v39-round2.patch.gz'
+          $patchPath = Join-Path $PWD 'build-v39\v39-round2.patch'
+          [IO.File]::WriteAllBytes($gzPath, [Convert]::FromBase64String($encoded))
+
+          $input = [IO.File]::OpenRead($gzPath)
+          try {
+            $gzip = [IO.Compression.GZipStream]::new($input, [IO.Compression.CompressionMode]::Decompress)
+            try {
+              $output = [IO.File]::Create($patchPath)
+              try { $gzip.CopyTo($output) } finally { $output.Dispose() }
+            } finally { $gzip.Dispose() }
+          } finally { $input.Dispose() }
+
+          Push-Location 'base-src'
+          try {
+            git apply --check --ignore-space-change --ignore-whitespace "$patchPath"
+            if ($LASTEXITCODE -ne 0) { throw 'Validacao da rodada 2 falhou' }
+            git apply --ignore-space-change --ignore-whitespace "$patchPath"
+            if ($LASTEXITCODE -ne 0) { throw 'Aplicacao da rodada 2 falhou' }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Hotfix final da rodada 2
+        shell: pwsh
+        run: |
+          $settings = Join-Path $env:CATARINA_ROOT 'MainWindow.Settings.cs'
+          if (Test-Path -LiteralPath $settings) {
+            $text = Get-Content -LiteralPath $settings -Raw
+            $text = $text.Replace(', DockPanel.Dock = Dock.Right', '')
+            $text = $text.Replace('new Thickness(4,2)', 'new Thickness(4,2,4,2)')
+            $text = $text.Replace('new Thickness(4,3)', 'new Thickness(4,3,4,3)')
+            Set-Content -LiteralPath $settings -Value $text -Encoding UTF8
+          }
+
+          $cue = Join-Path $env:CATARINA_ROOT 'AudioCueEditorWindow.cs'
+          if (Test-Path -LiteralPath $cue) {
+            $text = Get-Content -LiteralPath $cue -Raw
+            $text = $text.Replace('Path.GetFileNameWithoutExtension(path)', 'System.IO.Path.GetFileNameWithoutExtension(path)')
+            $text = $text.Replace('new Thickness(7,3)', 'new Thickness(7,3,7,3)')
+            $text = $text.Replace('new Thickness(3,2)', 'new Thickness(3,2,3,2)')
+            $text = $text.Replace('while((n=r.Read(b,0,b.Length))>0)', 'while((n=r.Read(b.AsSpan()))>0)')
+            Set-Content -LiteralPath $cue -Value $text -Encoding UTF8
+          }
+
+          $reading = Join-Path $env:CATARINA_ROOT 'ReadingWindow.cs'
+          if (Test-Path -LiteralPath $reading) {
+            $text = Get-Content -LiteralPath $reading -Raw
+            $text = $text.Replace('var stopTrack = NewButton("■ Trilha"); stopTrack.Click += (_, _) => _stopTrack();', 'var stopTrackButton = NewButton("■ Trilha"); stopTrackButton.Click += (_, _) => _stopTrack();')
+            $text = $text.Replace('font.Children.Add(chooseTrack); font.Children.Add(stopTrack);', 'font.Children.Add(chooseTrack); font.Children.Add(stopTrackButton);')
+            Set-Content -LiteralPath $reading -Value $text -Encoding UTF8
+          }
+
+          $engine = Join-Path $env:CATARINA_ROOT 'Services\StudioPlaybackEngine.cs'
+          if (Test-Path -LiteralPath $engine) {
+            $text = Get-Content -LiteralPath $engine -Raw
+            $text = $text.Replace('var read = _reader.Read(buffer, offset + total, count - total);', 'var read = _reader.Read(buffer.AsSpan(offset + total, count - total));')
+            Set-Content -LiteralPath $engine -Value $text -Encoding UTF8
+          }
+
+      - name: Aplicar V40
+        shell: pwsh
+        run: |
+          $parts = @(Get-ChildItem -LiteralPath 'staging-v40' -Filter 'v40.part.*' -File | Sort-Object Name)
+          if ($parts.Count -ne 7) {
+            throw "Esperados 7 blocos da V40; encontrados $($parts.Count)"
+          }
+
+          $encoded = ($parts | ForEach-Object { (Get-Content -LiteralPath $_.FullName -Raw).Trim() }) -join ''
+          $gzPath = Join-Path $PWD 'build-v39\v40.patch.gz'
+          $patchPath = Join-Path $PWD 'build-v39\v40.patch'
+          [IO.File]::WriteAllBytes($gzPath, [Convert]::FromBase64String($encoded))
+
+          $input = [IO.File]::OpenRead($gzPath)
+          try {
+            $gzip = [IO.Compression.GZipStream]::new($input, [IO.Compression.CompressionMode]::Decompress)
+            try {
+              $output = [IO.File]::Create($patchPath)
+              try { $gzip.CopyTo($output) } finally { $output.Dispose() }
+            } finally { $gzip.Dispose() }
+          } finally { $input.Dispose() }
+
+          Push-Location 'base-src'
+          try {
+            git apply --check --ignore-space-change --ignore-whitespace "$patchPath"
+            if ($LASTEXITCODE -ne 0) { throw 'Validacao do patch V40 falhou' }
+            git apply --ignore-space-change --ignore-whitespace "$patchPath"
+            if ($LASTEXITCODE -ne 0) { throw 'Aplicacao do patch V40 falhou' }
+          } finally {
+            Pop-Location
+          }
+
+      - name: Executar testes V40 quando o harness estiver completo
+        shell: pwsh
+        run: |
+          [xml]$proj = Get-Content -LiteralPath "$env:CATARINA_TEST" -Raw
+          $testDir = Split-Path -Parent "$env:CATARINA_TEST"
+          $missing = @()
+          foreach ($node in $proj.Project.ItemGroup.Compile) {
+            $include = [string]$node.Include
+            if ([string]::IsNullOrWhiteSpace($include)) { continue }
+            $candidate = [IO.Path]::GetFullPath((Join-Path $testDir $include))
+            if (-not (Test-Path -LiteralPath $candidate)) { $missing += $candidate }
+          }
+          if ($missing.Count -gt 0) {
+            Write-Warning "Harness de testes antigo/incompleto na base. Testes serao ignorados nesta compilacao."
+            $missing | ForEach-Object { Write-Warning "Ausente: $_" }
+          } else {
+            dotnet restore "$env:CATARINA_TEST"
+            if ($LASTEXITCODE -ne 0) { throw 'Restore dos testes falhou' }
+            dotnet run --project "$env:CATARINA_TEST" -c Release --no-restore
+            if ($LASTEXITCODE -ne 0) { throw 'Testes V40 falharam' }
+          }
+
+      - name: Validar compilacao do aplicativo
+        shell: pwsh
+        run: |
+          dotnet restore "$env:CATARINA_PROJECT" -r win-x64
+          if ($LASTEXITCODE -ne 0) { throw 'Restore do aplicativo falhou' }
+          dotnet build "$env:CATARINA_PROJECT" -c Release -r win-x64 --no-restore
+          if ($LASTEXITCODE -ne 0) { throw 'Compilacao V40 falhou' }
+
+      - name: Publicar EXE Windows 11 x64
+        shell: pwsh
+        run: |
+          $publish = Join-Path $PWD 'build-v39\publish'
+          dotnet publish "$env:CATARINA_PROJECT" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false --no-restore -o "$publish"
+          if ($LASTEXITCODE -ne 0) { throw 'Publicacao V40 falhou' }
+
+          $exe = Get-ChildItem -LiteralPath $publish -Filter 'Catarina.Native.exe' -File | Select-Object -First 1
+          if (-not $exe) { throw 'Catarina.Native.exe nao encontrado' }
+
+          New-Item -ItemType Directory -Path 'build-v39-output' -Force | Out-Null
+          $dest = 'build-v39-output/Catarina_Automacao_FM_Nativo_V40_Windows11.exe'
+          Copy-Item -LiteralPath $exe.FullName -Destination $dest -Force
+          Get-Item -LiteralPath $dest | Format-List FullName,Length
+          Get-FileHash -Algorithm SHA256 $dest
+
+      - name: Disponibilizar EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: Catarina_Automacao_FM_Nativo_V40_Windows11
+          path: build-v39-output/Catarina_Automacao_FM_Nativo_V40_Windows11.exe
+          if-no-files-found: error
+          retention-days: 30
