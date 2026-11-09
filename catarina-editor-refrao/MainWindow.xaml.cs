@@ -6,12 +6,14 @@ using System.Windows.Threading;
 using Catarina.Editor.Refrao.Controls;
 using Catarina.Editor.Refrao.Services;
 using Microsoft.Win32;
+using NAudio.Wave;
 
 namespace Catarina.Editor.Refrao;
 
 public partial class MainWindow : Window
 {
     private readonly PreviewPlayer _preview = new();
+    private readonly TransitionPreviewPlayer _transitionPreview = new();
     private readonly DispatcherTimer _progressTimer;
     private readonly string? _initialPath;
     private string? _audioPath;
@@ -19,6 +21,7 @@ public partial class MainWindow : Window
     private bool _syncing;
     private bool _audioLoaded;
     private PeakGainAnalysis? _peakAnalysis;
+    private string? _nextAudioPath;
 
     public MainWindow(string? initialPath = null)
     {
@@ -30,6 +33,11 @@ public partial class MainWindow : Window
         {
             Timeline.SetPlayhead(double.NaN);
             StatusText.Text = "CUE parado.";
+        });
+        _transitionPreview.PlaybackStopped += () => Dispatcher.BeginInvoke(() =>
+        {
+            Timeline.SetPlayhead(double.NaN);
+            StatusText.Text = "Pré-escuta MIX finalizada.";
         });
 
         _progressTimer = new DispatcherTimer
@@ -171,6 +179,7 @@ public partial class MainWindow : Window
             GainSlider.Value = profile.GainDb;
             AutoLevelCheckbox.IsChecked = profile.AutoLevelEnabled;
             SelectNormalizeTarget(profile.NormalizeTargetPeakPercent);
+            SelectMixSettings(profile.MixMode, profile.OverlapSeconds);
 
             Timeline.SetMarkers(
                 PlayStartSlider.Value,
@@ -255,7 +264,9 @@ public partial class MainWindow : Window
             NormalizeTargetPeakPercent = SelectedNormalizeTarget(),
             AutoLevelEnabled = AutoLevelCheckbox.IsChecked == true,
             AutoLevelTargetDbfs = -16.0,
-            AutoLevelStrength = 0.85
+            AutoLevelStrength = 0.85,
+            MixMode = SelectedMixMode(),
+            OverlapSeconds = EffectiveOverlapSeconds()
         }.Validated(_duration);
 
     private static AudioCueProfile SuggestedProfile(double duration)
@@ -273,7 +284,9 @@ public partial class MainWindow : Window
             ChorusStartSeconds = chorusStart,
             ChorusEndSeconds = chorusEnd,
             TransitionStartSeconds = transition,
-            EndAtSeconds = endAt
+            EndAtSeconds = endAt,
+            MixMode = "AUTO",
+            OverlapSeconds = Math.Max(0.1, endAt - transition)
         }.Validated(duration);
     }
 
@@ -315,7 +328,9 @@ public partial class MainWindow : Window
                 NormalizeTargetPeakPercent = SelectedNormalizeTarget(),
                 AutoLevelEnabled = AutoLevelCheckbox.IsChecked == true,
                 AutoLevelTargetDbfs = -16.0,
-                AutoLevelStrength = 0.85
+                AutoLevelStrength = 0.85,
+                MixMode = SelectedMixMode(),
+                OverlapSeconds = Math.Max(0.1, analysis.UsefulEndSeconds - analysis.TransitionStartSeconds)
             }.Validated(_duration);
 
             SetControls(suggested);
@@ -347,6 +362,189 @@ public partial class MainWindow : Window
                $"Transição {FormatTime(analysis.TransitionStartSeconds)} · " +
                $"Final {FormatTime(analysis.UsefulEndSeconds)} · {bpm} · " +
                $"{analysis.TransitionHint}";
+    }
+
+    private string SelectedMixMode()
+    {
+        if (MixModeCombo.SelectedItem is ComboBoxItem item &&
+            item.Tag is string mode &&
+            string.Equals(mode, "MANUAL", StringComparison.OrdinalIgnoreCase))
+            return "MANUAL";
+        return "AUTO";
+    }
+
+    private double SelectedOverlapSeconds()
+    {
+        if (OverlapCombo.SelectedItem is ComboBoxItem item &&
+            item.Tag is string text &&
+            double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+            return Math.Clamp(value, 0.1, 8.0);
+        return 2.0;
+    }
+
+    private double EffectiveOverlapSeconds()
+    {
+        if (_duration <= 0) return SelectedOverlapSeconds();
+        var overlap = Timeline.GetMarker(CueMarker.EndAt) -
+                      Timeline.GetMarker(CueMarker.TransitionStart);
+        return Math.Clamp(double.IsFinite(overlap) ? overlap : SelectedOverlapSeconds(), 0.1, 8.0);
+    }
+
+    private void SelectMixSettings(string mode, double overlap)
+    {
+        foreach (var raw in MixModeCombo.Items)
+        {
+            if (raw is ComboBoxItem item && item.Tag is string tag &&
+                string.Equals(tag, mode, StringComparison.OrdinalIgnoreCase))
+            {
+                MixModeCombo.SelectedItem = item;
+                break;
+            }
+        }
+
+        var nearest = OverlapCombo.Items.OfType<ComboBoxItem>()
+            .Select(item => new
+            {
+                Item = item,
+                Value = item.Tag is string text &&
+                        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+                    ? value : 2.0
+            })
+            .OrderBy(x => Math.Abs(x.Value - overlap))
+            .FirstOrDefault();
+
+        if (nearest is not null)
+            OverlapCombo.SelectedItem = nearest.Item;
+
+        OverlapCombo.IsEnabled = string.Equals(SelectedMixMode(), "MANUAL",
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void MixSettings_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncing || !IsLoaded) return;
+
+        var manual = string.Equals(SelectedMixMode(), "MANUAL",
+            StringComparison.OrdinalIgnoreCase);
+        OverlapCombo.IsEnabled = manual;
+
+        if (manual && _audioLoaded && _duration > 0)
+        {
+            var end = Timeline.GetMarker(CueMarker.EndAt);
+            var overlap = SelectedOverlapSeconds();
+            Timeline.SetMarker(CueMarker.TransitionStart,
+                Math.Max(Timeline.GetMarker(CueMarker.PlayStart), end - overlap));
+            SyncControlsFromTimeline();
+            StatusText.Text = $"Mixagem manual: {overlap:0.0} s.";
+        }
+        else if (_audioLoaded)
+        {
+            StatusText.Text = "Mixagem AUTO: a IA escolherá o overlap ao testar A → B.";
+        }
+    }
+
+    private void SelectNextAudioButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Escolher próximo áudio para testar a transição",
+            Filter = "Áudio MP3/WAV|*.mp3;*.wav|MP3|*.mp3|WAV|*.wav",
+            Multiselect = false,
+            CheckFileExists = true
+        };
+
+        if (dialog.ShowDialog(this) != true) return;
+
+        _nextAudioPath = Path.GetFullPath(dialog.FileName);
+        NextAudioText.Text = Path.GetFileName(_nextAudioPath);
+        StatusText.Text = "Próximo áudio selecionado. Use OUVIR MIX A → B.";
+    }
+
+    private async void PreviewMixButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!EnsureAudio() || _audioPath is null) return;
+
+        if (string.IsNullOrWhiteSpace(_nextAudioPath) || !File.Exists(_nextAudioPath))
+        {
+            SelectNextAudioButton_Click(sender, e);
+            if (string.IsNullOrWhiteSpace(_nextAudioPath) || !File.Exists(_nextAudioPath))
+                return;
+        }
+
+        try
+        {
+            StopPreview();
+            StatusText.Text = "Preparando pré-escuta MIX A → B…";
+
+            var current = CurrentProfile();
+            var nextDuration = GetAudioDurationSeconds(_nextAudioPath);
+            var nextStored = AudioCueProfileStore.Get(_nextAudioPath);
+            var next = IsEmpty(nextStored)
+                ? SuggestedProfile(nextDuration)
+                : nextStored.Validated(nextDuration);
+
+            double overlap;
+            if (string.Equals(SelectedMixMode(), "AUTO", StringComparison.OrdinalIgnoreCase))
+            {
+                var currentAnalysis = IntelligentAudioAnalysisStore.Get(_audioPath)
+                    ?? await Task.Run(() => IntelligentAudioAnalyzer.Analyze(_audioPath));
+                var nextAnalysis = IntelligentAudioAnalysisStore.Get(_nextAudioPath)
+                    ?? await Task.Run(() => IntelligentAudioAnalyzer.Analyze(_nextAudioPath));
+
+                IntelligentAudioAnalysisStore.Save(_audioPath, currentAnalysis);
+                IntelligentAudioAnalysisStore.Save(_nextAudioPath, nextAnalysis);
+
+                var recommendation = SmartTransitionAdvisor.Recommend(
+                    currentAnalysis, nextAnalysis, "Música", "Música", next);
+                overlap = recommendation.OverlapSeconds;
+
+                _syncing = true;
+                Timeline.SetMarker(CueMarker.TransitionStart,
+                    Math.Max(current.PlayStartSeconds, current.EndAtSeconds - overlap));
+                SyncControlsFromTimeline();
+                _syncing = false;
+                current = CurrentProfile();
+
+                StatusText.Text =
+                    $"MIX AUTO: {overlap:0.00} s · entrada B em {FormatTime(next.TransitionInStartSeconds)} · " +
+                    recommendation.Style + ".";
+            }
+            else
+            {
+                overlap = SelectedOverlapSeconds();
+                Timeline.SetMarker(CueMarker.TransitionStart,
+                    Math.Max(current.PlayStartSeconds, current.EndAtSeconds - overlap));
+                SyncControlsFromTimeline();
+                current = CurrentProfile();
+                StatusText.Text =
+                    $"MIX MANUAL: {overlap:0.00} s · entrada B em {FormatTime(next.TransitionInStartSeconds)}.";
+            }
+
+            _transitionPreview.Play(
+                _audioPath,
+                current,
+                _nextAudioPath,
+                next,
+                overlap,
+                DeviceCombo.SelectedValue as string,
+                (float)(VolumeSlider.Value / 100d));
+
+            Timeline.SetPlayhead(current.TransitionStartSeconds);
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = "Falha na pré-escuta MIX: " + ex.Message;
+            MessageBox.Show(this,
+                "Não foi possível tocar a transição A → B:\n\n" + ex.Message,
+                "Catarina · Editor de Refrão",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private static double GetAudioDurationSeconds(string path)
+    {
+        using var reader = new AudioFileReader(path);
+        return Math.Max(0.05, reader.TotalTime.TotalSeconds);
     }
 
     private double SelectedNormalizeTarget()
@@ -630,6 +828,7 @@ public partial class MainWindow : Window
     private void StopPreview()
     {
         try { _preview.Stop(); } catch { }
+        try { _transitionPreview.Stop(); } catch { }
         Timeline.SetPlayhead(double.NaN);
         if (_audioLoaded) StatusText.Text = "CUE parado.";
     }
@@ -643,7 +842,9 @@ public partial class MainWindow : Window
             NormalizeTargetPeakPercent = SelectedNormalizeTarget(),
             AutoLevelEnabled = AutoLevelCheckbox.IsChecked == true,
             AutoLevelTargetDbfs = -16.0,
-            AutoLevelStrength = 0.85
+            AutoLevelStrength = 0.85,
+            MixMode = SelectedMixMode(),
+            OverlapSeconds = EffectiveOverlapSeconds()
         };
         SetControls(suggested);
         StatusText.Text = "Pontos sugeridos restaurados; ganho preservado. Clique em Salvar para gravar.";
@@ -660,7 +861,8 @@ public partial class MainWindow : Window
             StatusText.Text =
                 $"Perfil salvo · ganho {profile.GainDb:+0.00;-0.00;0.00} dB · alvo " +
                 $"{profile.NormalizeTargetPeakPercent:0.0}% · nivelador " +
-                $"{(profile.AutoLevelEnabled ? "LIGADO" : "DESLIGADO")}.";
+                $"{(profile.AutoLevelEnabled ? "LIGADO" : "DESLIGADO")} · MIX {profile.MixMode} " +
+                $"{profile.OverlapSeconds:0.00} s.";
         }
         catch (Exception ex)
         {
@@ -688,6 +890,7 @@ public partial class MainWindow : Window
     {
         _progressTimer.Stop();
         _preview.Dispose();
+        _transitionPreview.Dispose();
     }
 
     private static string FormatTime(double seconds)
