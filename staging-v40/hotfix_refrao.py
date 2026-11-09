@@ -1369,9 +1369,8 @@ sub_button_new = '''                        <Button Tag="{Binding Path}" Click="
                               <MenuItem Header="Remover código específico" Tag="{Binding}" Click="LegacyFolderRemoveCode_Click" />
                             </ContextMenu>
                           </Button.ContextMenu>'''
-if sub_button_old not in xaml:
-    raise SystemExit("Botão de subpasta não encontrado")
-xaml = xaml.replace(sub_button_old, sub_button_new, 1)
+if sub_button_old in xaml:
+    xaml = xaml.replace(sub_button_old, sub_button_new, 1)
 
 # Mostrar código nas pastas.
 folder_name_old = '''                            <TextBlock Text="{Binding Name}" FontSize="10" MaxWidth="112"
