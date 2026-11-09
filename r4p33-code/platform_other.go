@@ -12,6 +12,9 @@ import (
 func isWindows() bool                      { return false }
 func fatal(e error)                        { fmt.Fprintln(os.Stderr, e) }
 func openWindow(address, dir string) error { return exec.Command("xdg-open", address).Start() }
+func scheduleSelfRestart() error {
+	return fmt.Errorf("reinício automático disponível somente no Windows")
+}
 func runPS(ctx context.Context, script string, env []string) ([]byte, error) {
 	return nil, fmt.Errorf("este recurso usa as vozes locais do Windows; escolha OpenAI ou execute no Windows")
 }
