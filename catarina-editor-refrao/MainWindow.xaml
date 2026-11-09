@@ -16,6 +16,7 @@
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
     <DockPanel Grid.Row="0" Margin="0,0,0,10">
@@ -185,7 +186,67 @@
       </Border>
     </Grid>
 
-    <Border Grid.Row="4" Background="#101F31"
+    <Border Grid.Row="4" Background="#102D30"
+            BorderBrush="#2E6C66" BorderThickness="1"
+            CornerRadius="8" Padding="10" Margin="0,0,0,8">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="180"/>
+          <ColumnDefinition Width="115"/>
+          <ColumnDefinition Width="115"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="120"/>
+          <ColumnDefinition Width="175"/>
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.Column="0">
+          <TextBlock Text="GANHO / NORMALIZAÇÃO"
+                     FontWeight="Bold" Foreground="#74E7CD"/>
+          <TextBlock Text="Não destrutivo · salvo no perfil"
+                     FontSize="10" Foreground="{StaticResource MutedBrush}"/>
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Margin="8,0,0,0">
+          <TextBlock Text="PICO ATUAL" FontSize="10" Foreground="{StaticResource MutedBrush}"/>
+          <TextBlock x:Name="PeakCurrentText" Text="—"
+                     FontFamily="Consolas" FontWeight="Bold" FontSize="14"/>
+        </StackPanel>
+
+        <StackPanel Grid.Column="2" Margin="8,0,0,0">
+          <TextBlock Text="ALVO" FontSize="10" Foreground="{StaticResource MutedBrush}"/>
+          <ComboBox x:Name="NormalizeTargetCombo" SelectionChanged="NormalizeTargetCombo_SelectionChanged">
+            <ComboBoxItem Content="99,6%" Tag="99.6"/>
+            <ComboBoxItem Content="99,9%" Tag="99.9" IsSelected="True"/>
+            <ComboBoxItem Content="100,0%" Tag="100"/>
+          </ComboBox>
+        </StackPanel>
+
+        <StackPanel Grid.Column="3" Margin="8,0,0,0">
+          <DockPanel>
+            <TextBlock Text="GANHO" FontSize="10" Foreground="{StaticResource MutedBrush}"/>
+            <TextBlock x:Name="GainValueText" DockPanel.Dock="Right" Text="+0,00 dB"
+                       FontFamily="Consolas" FontWeight="Bold" Foreground="#BDEEDD"/>
+          </DockPanel>
+          <Slider x:Name="GainSlider" Minimum="-24" Maximum="24" Value="0"
+                  TickFrequency=".1" IsMoveToPointEnabled="True"
+                  ValueChanged="GainSlider_ValueChanged"/>
+        </StackPanel>
+
+        <StackPanel Grid.Column="4" Margin="8,0,0,0">
+          <TextBlock Text="PICO PREVISTO" FontSize="10" Foreground="{StaticResource MutedBrush}"/>
+          <TextBlock x:Name="PredictedPeakText" Text="—"
+                     FontFamily="Consolas" FontWeight="Bold" FontSize="14"/>
+        </StackPanel>
+
+        <Button Grid.Column="5" x:Name="NormalizeButton"
+                Content="↥ NORMALIZAR PARA ALVO"
+                Click="NormalizeButton_Click"
+                MinWidth="160" Background="#205E55" FontWeight="Bold"
+                VerticalAlignment="Center"/>
+      </Grid>
+    </Border>
+
+    <Border Grid.Row="5" Background="#101F31"
             BorderBrush="#3D5D75" BorderThickness="1"
             CornerRadius="8" Padding="10" Margin="0,0,0,8">
       <Grid>
@@ -206,7 +267,7 @@
       </Grid>
     </Border>
 
-    <DockPanel Grid.Row="5">
+    <DockPanel Grid.Row="6">
       <StackPanel Orientation="Horizontal">
         <Button Content="Restaurar pontos sugeridos" Click="ResetButton_Click"/>
         <TextBlock x:Name="StatusText" Text="Abra um áudio para começar."
