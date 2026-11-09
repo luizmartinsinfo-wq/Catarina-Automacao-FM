@@ -8,6 +8,7 @@ public sealed record AudioCueProfile
     public double ChorusStartSeconds { get; init; }
     public double ChorusEndSeconds { get; init; }
     public double PlayStartSeconds { get; init; }
+    public double TransitionInStartSeconds { get; init; }
     public double TransitionStartSeconds { get; init; }
     public double EndAtSeconds { get; init; }
     public double GainDb { get; init; }
@@ -30,6 +31,9 @@ public sealed record AudioCueProfile
                 ? ChorusEndSeconds
                 : Math.Min(totalSeconds, chorusStart + 20),
             chorusStart, totalSeconds);
+        var transitionInStart = Math.Clamp(
+            double.IsFinite(TransitionInStartSeconds) ? TransitionInStartSeconds : 0,
+            0, endAt);
         var transitionStart = Math.Clamp(
             double.IsFinite(TransitionStartSeconds) && TransitionStartSeconds > 0
                 ? TransitionStartSeconds
@@ -49,6 +53,7 @@ public sealed record AudioCueProfile
         return this with
         {
             PlayStartSeconds = playStart,
+            TransitionInStartSeconds = transitionInStart,
             TransitionStartSeconds = transitionStart,
             EndAtSeconds = endAt,
             ChorusStartSeconds = chorusStart,
