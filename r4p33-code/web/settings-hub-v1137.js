@@ -116,6 +116,7 @@
   try{
    await api('restart',{});
    toast('Reiniciando Catarina Automação…');
+   setTimeout(()=>{try{window.close()}catch{}},180);
   }catch(error){
    button.disabled=false;button.textContent='↻ Reiniciar programa';
    toast('Não foi possível reiniciar: '+error.message,true);
