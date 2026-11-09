@@ -49,15 +49,42 @@
   },90);
  }
  globalThis.catarinaNativeCueSyncVolume=scheduleNativeVolume;
- const nativeEnabled=()=>state?.settings&&(state.settings.cueEngine||'wasapi')==='wasapi'&&!!state.settings.wasapiCueDevice;
+ const nativeRequested=()=>state?.settings&&(state.settings.cueEngine||'wasapi')==='wasapi';
+ const nativeEnabled=()=>nativeRequested()&&!!state.settings.wasapiCueDevice;
+ // If WASAPI is requested but CUE has never been assigned, adopt a physical
+ // endpoint only when there is exactly one safe choice different from AR.
+ // This repairs old configurations without ever guessing the on-air device.
+ const resolveSafeCueDevice=async()=>{
+  if(!nativeRequested())return '';
+  if(state.settings.wasapiCueDevice)return state.settings.wasapiCueDevice;
+  const official=state.settings.wasapiOfficialDevice||'';
+  if(!official)return '';
+  try{
+   const info=await api('native-audio');
+   const candidates=(info.devices||[]).filter(device=>device.id&&device.id!==official);
+   if(candidates.length!==1)return '';
+   const id=candidates[0].id;
+   await api('settings',{...state.settings,wasapiCueDevice:id});
+   state.settings.wasapiCueDevice=id;
+   status('Pré-escuta WASAPI vinculada automaticamente a '+candidates[0].name+'.');
+   return id;
+  }catch{return ''}
+ };
  // Prepare a single MP3/WAV on intentional hover or keyboard focus. No
  // decoder work is started just because the operator scrolls the grade.
  let warmTimer=null,lastWarmId='',lastWarmAt=0,warmBusy=false;
- const cueSelector='[data-queue-cue],[data-playing-cue],[data-played-cue],[data-preview]';
+ const cueSelector='[data-queue-cue],[data-playing-cue],[data-played-cue],[data-plan-cue],[data-preview]';
  const cueID=button=>{
   if(button.hasAttribute('data-queue-cue')){
    const entry=state.queue?.find(item=>item.id===button.dataset.queueCue);
    return entry&&entryTrack(entry)?.id;
+  }
+  if(button.hasAttribute('data-plan-cue')){
+   const [blockIndex,position]=String(button.dataset.planCue||'').split(':').map(Number);
+   const block=typeof txtPlanWindow!=='undefined'?txtPlanWindow?.blocks?.[blockIndex]:null;
+   if(!block||!Number.isInteger(position)||position<0)return '';
+   const resolved=entryTrack({trackId:block.trackIds?.[position],selectedTrackId:block.chosenTrackIds?.[position]});
+   return resolved?.id||'';
   }
   return button.dataset.playingCue||button.dataset.playedCue||button.dataset.preview;
  };
@@ -92,12 +119,13 @@
   const t=track(id);
   // Unsaved editor overrides and seek positions remain on the original
   // preview; saved IN/OUT markers are applied by the native Go decoder.
-  if(!nativeEnabled()||override||position!==null&&position!==undefined||!t?.path||!/\.(mp3|wav)$/i.test(t.path)){
+  if(!nativeRequested()||override||position!==null&&position!==undefined||!t?.path||!/\.(mp3|wav)$/i.test(t.path)){
    if(nativeCueTrack)engine.stopPreview('interrompido');
    return originalPlay(id,override,position);
   }
   if(nativeCueTrack?.id===id){engine.stopPreview('interrompido');return}
-  const nativeOutput=state.settings.wasapiCueDevice;
+  const nativeOutput=nativeEnabled()?state.settings.wasapiCueDevice:await resolveSafeCueDevice();
+  if(!nativeOutput)return originalPlay(id,override,position);
   const serial=++cueSerial;
   cueStarting=true;
   const requestedAt=performance.now();
