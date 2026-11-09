@@ -6,7 +6,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AssemblyName>Catarina.Editor.Refrao</AssemblyName>
+    <AssemblyName>Catarina.Marcadores</AssemblyName>
     <RootNamespace>Catarina.Editor.Refrao</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
