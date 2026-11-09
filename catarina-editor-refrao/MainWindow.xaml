@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:Catarina.Editor.Refrao.Controls"
         Title="Catarina · Editor de Refrão"
-        Width="1180" Height="820" MinWidth="900" MinHeight="650"
+        Width="1240" Height="900" MinWidth="980" MinHeight="700"
         Background="{StaticResource WindowBackground}" Foreground="White"
         WindowStartupLocation="CenterScreen"
         AllowDrop="True" Drop="Window_Drop"
@@ -189,10 +189,40 @@
             <TextBlock x:Name="EndAtValue" Grid.Column="2" FontFamily="Consolas"
                        Text="00:00.0" VerticalAlignment="Center" HorizontalAlignment="Right"/>
           </Grid>
+          <Grid Margin="0,7,0,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="110"/>
+              <ColumnDefinition Width="120"/>
+              <ColumnDefinition Width="120"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Mixagem" VerticalAlignment="Center"/>
+            <ComboBox x:Name="MixModeCombo" Grid.Column="1"
+                      SelectionChanged="MixSettings_Changed">
+              <ComboBoxItem Content="AUTO" Tag="AUTO" IsSelected="True"/>
+              <ComboBoxItem Content="MANUAL" Tag="MANUAL"/>
+            </ComboBox>
+            <ComboBox x:Name="OverlapCombo" Grid.Column="2"
+                      SelectionChanged="MixSettings_Changed">
+              <ComboBoxItem Content="0,5 s" Tag="0.5"/>
+              <ComboBoxItem Content="1,0 s" Tag="1.0"/>
+              <ComboBoxItem Content="1,5 s" Tag="1.5"/>
+              <ComboBoxItem Content="2,0 s" Tag="2.0" IsSelected="True"/>
+              <ComboBoxItem Content="3,0 s" Tag="3.0"/>
+            </ComboBox>
+            <StackPanel Grid.Column="3" Orientation="Horizontal">
+              <Button Content="Escolher próximo áudio" Click="SelectNextAudioButton_Click"/>
+              <TextBlock x:Name="NextAudioText" Text="Nenhum próximo áudio"
+                         VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"
+                         MaxWidth="260" TextTrimming="CharacterEllipsis" Margin="6,0,0,0"/>
+            </StackPanel>
+          </Grid>
           <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
             <Button Content="▶ OUVIR INÍCIO" Click="PreviewStartButton_Click" MinWidth="130"/>
             <Button Content="▶ OUVIR ENTRADA MIX" Click="PreviewTransitionInButton_Click" MinWidth="150"/>
             <Button Content="▶ OUVIR FINAL" Click="PreviewTransitionButton_Click" MinWidth="130"/>
+            <Button Content="▶ OUVIR MIX A → B" Click="PreviewMixButton_Click"
+                    MinWidth="150" Background="#4C3C79" FontWeight="Bold"/>
             <Button Content="■ STOP" Click="StopPreviewButton_Click" MinWidth="90"/>
           </StackPanel>
         </StackPanel>
