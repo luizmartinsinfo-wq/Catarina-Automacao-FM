@@ -1298,29 +1298,6 @@ methods = r'''
         SetStatus("Código específico removido. Se houver código na pasta, ele volta a ser herdado.");
     }
 
-    private void LegacyFolderCode_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not MenuItem { Tag: LegacyFolderShortcut folder }) return;
-        var current = AcervoCodeStore.ResolveDirect(folder.Path);
-        var code = AskQuickPadText("Código da pasta " + folder.Name, current);
-        if (string.IsNullOrWhiteSpace(code)) return;
-
-        AcervoCodeStore.Set(folder.Path, code, true);
-        RefreshLegacyFolderNavigation();
-        _ = LoadLegacyAcervoItemsAsync(_legacyAcervoCurrent);
-        SetStatus($"Código {code.Trim().ToUpperInvariant()} salvo na pasta {folder.Name}. " +
-                  "Os itens internos herdam esse código.");
-    }
-
-    private void LegacyFolderRemoveCode_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not MenuItem { Tag: LegacyFolderShortcut folder }) return;
-        AcervoCodeStore.Remove(folder.Path);
-        RefreshLegacyFolderNavigation();
-        _ = LoadLegacyAcervoItemsAsync(_legacyAcervoCurrent);
-        SetStatus("Código removido da pasta " + folder.Name + ".");
-    }
-
 '''
 if "private void LegacyAcervoSetCode_Click" not in main:
     anchor = "    private void LegacyFolderShortcutButton_Click"
@@ -1346,13 +1323,7 @@ quick_button_new = '''                          <Button Tag="{Binding Path}" Cli
                                   PreviewMouseMove="LegacyFolderShortcutButton_PreviewMouseMove"
                                   HorizontalContentAlignment="Stretch" Padding="4,7" Margin="3,1"
                                   Background="#1B4053"
-                                  ToolTip="Clique para abrir · arraste para a grade para sortear 1 áudio">
-                            <Button.ContextMenu>
-                              <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                                <MenuItem Header="Código..." Tag="{Binding}" Click="LegacyFolderCode_Click" />
-                                <MenuItem Header="Remover código específico" Tag="{Binding}" Click="LegacyFolderRemoveCode_Click" />
-                              </ContextMenu>
-                            </Button.ContextMenu>'''
+                                  ToolTip="Clique para abrir · arraste para a grade para sortear 1 áudio">'''
 if quick_button_old not in xaml:
     raise SystemExit("Botão de pasta rápida com arrastar não encontrado")
 xaml = xaml.replace(quick_button_old, quick_button_new, 1)
@@ -1364,13 +1335,7 @@ sub_button_old = '''                        <Button Tag="{Binding Path}" Click="
 sub_button_new = '''                        <Button Tag="{Binding Path}" Click="LegacyFolderShortcutButton_Click"
                                 ToolTip="{Binding Path}" Padding="8,8" Margin="3"
                                 Width="125" MinHeight="77" Background="#274A65"
-                                BorderBrush="#426B85">
-                          <Button.ContextMenu>
-                            <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                              <MenuItem Header="Código..." Tag="{Binding}" Click="LegacyFolderCode_Click" />
-                              <MenuItem Header="Remover código específico" Tag="{Binding}" Click="LegacyFolderRemoveCode_Click" />
-                            </ContextMenu>
-                          </Button.ContextMenu>'''
+                                BorderBrush="#426B85">'''
 if sub_button_old in xaml:
     xaml = xaml.replace(sub_button_old, sub_button_new, 1)
 
@@ -1380,9 +1345,7 @@ folder_name_old = '''                            <TextBlock Text="{Binding Name}
                                        TextTrimming="CharacterEllipsis" />'''
 folder_name_new = '''                            <TextBlock Text="{Binding Name}" FontSize="10" MaxWidth="112"
                                        HorizontalAlignment="Center" FontWeight="Bold"
-                                       TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding Code, StringFormat=[{0}]}" FontSize="9"
-                                       HorizontalAlignment="Center" Foreground="#90E6CB" />'''
+                                       TextTrimming="CharacterEllipsis" />'''
 if folder_name_old in xaml:
     xaml = xaml.replace(folder_name_old, folder_name_new, 1)
 
@@ -1417,9 +1380,6 @@ library_menu_new = '''                <DataGrid.ContextMenu>
                     <MenuItem Header="➜ Adicionar à grade" Click="LibraryAddSelectedButton_Click" />
                     <Separator />
                     <MenuItem Header="Criar / editar refrão e transição..." Click="AudioCueEditorForSelectedLibrary_Click" />
-                    <Separator />
-                    <MenuItem Header="Código..." Click="LegacyAcervoSetCode_Click" />
-                    <MenuItem Header="Remover código específico" Click="LegacyAcervoRemoveCode_Click" />
                   </ContextMenu>
                 </DataGrid.ContextMenu>'''
 if library_menu_old not in xaml:
@@ -1443,5 +1403,821 @@ if library_cell_old not in xaml:
 xaml = xaml.replace(library_cell_old, library_cell_new, 1)
 
 xaml_file.write_text(xaml, encoding="utf-8")
+
+
+# -------------------------------------------------------------------------
+# ACERVO PROFISSIONAL
+# Cadastro central de pastas: Nome, Código, Finalidade, Pasta, Mostrar/Ocultar.
+# Acesso Rápido continua apenas operacional; nenhuma edição administrativa ali.
+# -------------------------------------------------------------------------
+
+acervo_store = root / "Services" / "AcervoCodeStore.cs"
+acervo_store.write_text(r'''using System.IO;
+using System.Text.Json;
+using Catarina.Native.Models;
+
+namespace Catarina.Native.Services;
+
+public sealed record AcervoCodeAssignment
+{
+    public string Id { get; init; } = Guid.NewGuid().ToString("N");
+    public string Name { get; init; } = "";
+    public string Path { get; init; } = "";
+    public string Code { get; init; } = "";
+    public string Purpose { get; init; } = "";
+    public bool Visible { get; init; } = true;
+    public bool IsFolder { get; init; }
+    public string Notes { get; init; } = "";
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string VisibilityLabel => Visible ? "MOSTRAR" : "OCULTAR";
+}
+
+public static class AcervoCodeStore
+{
+    private static readonly object Sync = new();
+    public static readonly string[] Purposes =
+    [
+        "Música", "Comercial", "Spot", "Trilha", "Vinheta", "Vinheta Cantada",
+        "Jingle", "Chamada", "Locução", "TTS", "Hora Certa", "Leitura", "Outro"
+    ];
+
+    private static string StorePath => System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Catarina.Automacao.Nativo", "acervo-codes.json");
+
+    public static IReadOnlyList<AcervoCodeAssignment> Load()
+    {
+        lock (Sync) return NormalizeEntries(LoadUnlocked());
+    }
+
+    public static IReadOnlyList<AcervoCodeAssignment> Folders() =>
+        Load().Where(x => x.IsFolder)
+            .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToArray();
+
+    public static string ResolveDirect(string path) =>
+        FindExact(path)?.Code ?? "";
+
+    public static string ResolveForPath(string path)
+    {
+        var exact = FindExact(path);
+        if (exact is { IsFolder: false } && !string.IsNullOrWhiteSpace(exact.Code))
+            return exact.Code;
+        return ResolveFolderProfile(path)?.Code ?? "";
+    }
+
+    public static string ResolvePurpose(string path)
+    {
+        var exact = FindExact(path);
+        if (exact is { IsFolder: false } && !string.IsNullOrWhiteSpace(exact.Purpose))
+            return NormalizePurpose(exact.Purpose);
+        return ResolveFolderProfile(path) is { } folder
+            ? NormalizePurpose(folder.Purpose) : "";
+    }
+
+    public static bool IsVisible(string path)
+    {
+        var exactFolder = FindExact(path);
+        return exactFolder is not { IsFolder: true } || exactFolder.Visible;
+    }
+
+    public static AcervoCodeAssignment? FindExact(string path)
+    {
+        var full = Normalize(path);
+        if (string.IsNullOrWhiteSpace(full)) return null;
+        return Load().FirstOrDefault(item =>
+            string.Equals(Normalize(item.Path), full, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static AcervoCodeAssignment? ResolveFolderProfile(string path)
+    {
+        var full = Normalize(path);
+        if (string.IsNullOrWhiteSpace(full)) return null;
+        return Load().Where(item => item.IsFolder &&
+                         IsInsideOrSame(full, Normalize(item.Path)))
+            .OrderByDescending(item => Normalize(item.Path).Length)
+            .FirstOrDefault();
+    }
+
+    public static void SyncFolders(IEnumerable<string> paths)
+    {
+        lock (Sync)
+        {
+            var list = NormalizeEntries(LoadUnlocked()).ToList();
+            var changed = false;
+            foreach (var path in paths.Where(Directory.Exists))
+            {
+                var full = Normalize(path);
+                if (list.Any(x => x.IsFolder &&
+                    string.Equals(Normalize(x.Path), full, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+                list.Add(new AcervoCodeAssignment
+                {
+                    Name = System.IO.Path.GetFileName(full),
+                    Path = full,
+                    Code = "",
+                    Purpose = GuessPurpose(full),
+                    Visible = true,
+                    IsFolder = true
+                });
+                changed = true;
+            }
+            if (changed) SaveUnlocked(list);
+        }
+    }
+
+    public static void Upsert(AcervoCodeAssignment entry)
+    {
+        var full = Normalize(entry.Path);
+        if (string.IsNullOrWhiteSpace(full)) return;
+        var normalized = NormalizeEntry(entry with { Path = full });
+        lock (Sync)
+        {
+            var list = NormalizeEntries(LoadUnlocked()).ToList();
+            list.RemoveAll(x =>
+                (!string.IsNullOrWhiteSpace(normalized.Id) &&
+                 string.Equals(x.Id, normalized.Id, StringComparison.OrdinalIgnoreCase)) ||
+                string.Equals(Normalize(x.Path), full, StringComparison.OrdinalIgnoreCase));
+            list.Add(normalized);
+            SaveUnlocked(list);
+        }
+    }
+
+    // Compatibilidade com códigos individuais legados.
+    public static void Set(string path, string code, bool isFolder)
+    {
+        var full = Normalize(path);
+        if (string.IsNullOrWhiteSpace(full)) return;
+        var existing = FindExact(full);
+        Upsert((existing ?? new AcervoCodeAssignment
+        {
+            Path = full,
+            Name = System.IO.Path.GetFileName(full),
+            IsFolder = isFolder,
+            Purpose = isFolder ? GuessPurpose(full) : ""
+        }) with
+        {
+            Code = NormalizeCode(code),
+            IsFolder = isFolder
+        });
+    }
+
+    public static void Remove(string path)
+    {
+        var full = Normalize(path);
+        lock (Sync)
+        {
+            var list = NormalizeEntries(LoadUnlocked()).ToList();
+            list.RemoveAll(item => string.Equals(Normalize(item.Path), full,
+                StringComparison.OrdinalIgnoreCase));
+            SaveUnlocked(list);
+        }
+    }
+
+    public static QueueEntry ApplyTo(QueueEntry entry)
+    {
+        if (entry is null || string.IsNullOrWhiteSpace(entry.Path)) return entry;
+        var code = ResolveForPath(entry.Path);
+        if (!string.IsNullOrWhiteSpace(code)) entry.Code = code;
+
+        var purpose = ResolvePurpose(entry.Path);
+        if (string.IsNullOrWhiteSpace(purpose)) return entry;
+
+        entry.Kind = purpose switch
+        {
+            "TTS" => "TTS",
+            "Leitura" => "Leitura",
+            _ => purpose
+        };
+
+        // Finalidade é comportamento, não apenas etiqueta.
+        entry.Loop = purpose.Equals("Trilha", StringComparison.OrdinalIgnoreCase);
+        return entry;
+    }
+
+    public static string GuessPurpose(string path)
+    {
+        var name = Fold(System.IO.Path.GetFileName(path));
+        if (name.Contains("TRILHA")) return "Trilha";
+        if (name.Contains("VINHETA") && name.Contains("CANTADA")) return "Vinheta Cantada";
+        if (name.Contains("VINHETA") || name == "VHT") return "Vinheta";
+        if (name.Contains("COMERCIAL")) return "Comercial";
+        if (name.Contains("SPOT")) return "Spot";
+        if (name.Contains("JINGLE")) return "Jingle";
+        if (name.Contains("CHAMADA")) return "Chamada";
+        if (name.Contains("LOCU")) return "Locução";
+        if (name.Contains("TTS")) return "TTS";
+        if (name.Contains("HORA CERTA")) return "Hora Certa";
+        if (name.Contains("LEITURA") || name.Contains("TEXTO")) return "Leitura";
+        if (name.Contains("MUSICA")) return "Música";
+        return "Outro";
+    }
+
+    public static string NormalizePurpose(string? purpose)
+    {
+        var candidate = (purpose ?? "").Trim();
+        return Purposes.FirstOrDefault(x =>
+            x.Equals(candidate, StringComparison.OrdinalIgnoreCase)) ?? candidate;
+    }
+
+    private static string NormalizeCode(string? code) =>
+        (code ?? "").Trim().ToUpperInvariant();
+
+    private static List<AcervoCodeAssignment> NormalizeEntries(
+        IEnumerable<AcervoCodeAssignment> source) =>
+        source.Select(NormalizeEntry).ToList();
+
+    private static AcervoCodeAssignment NormalizeEntry(AcervoCodeAssignment entry)
+    {
+        var full = Normalize(entry.Path);
+        var name = string.IsNullOrWhiteSpace(entry.Name)
+            ? System.IO.Path.GetFileName(full) : entry.Name.Trim();
+        var purpose = entry.IsFolder
+            ? (string.IsNullOrWhiteSpace(entry.Purpose) ? GuessPurpose(full) :
+                NormalizePurpose(entry.Purpose))
+            : NormalizePurpose(entry.Purpose);
+        return entry with
+        {
+            Id = string.IsNullOrWhiteSpace(entry.Id) ? Guid.NewGuid().ToString("N") : entry.Id,
+            Name = name,
+            Path = full,
+            Code = NormalizeCode(entry.Code),
+            Purpose = purpose,
+            Notes = (entry.Notes ?? "").Trim()
+        };
+    }
+
+    private static List<AcervoCodeAssignment> LoadUnlocked()
+    {
+        try
+        {
+            if (!File.Exists(StorePath)) return [];
+            return JsonSerializer.Deserialize<List<AcervoCodeAssignment>>(
+                File.ReadAllText(StorePath)) ?? [];
+        }
+        catch { return []; }
+    }
+
+    private static void SaveUnlocked(IEnumerable<AcervoCodeAssignment> items)
+    {
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(StorePath)!);
+        var temp = StorePath + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(
+            items.OrderByDescending(item => item.IsFolder)
+                 .ThenBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase)
+                 .ThenBy(item => item.Path, StringComparer.OrdinalIgnoreCase),
+            new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(temp, StorePath, true);
+    }
+
+    private static string Normalize(string? path)
+    {
+        try { return System.IO.Path.GetFullPath(path ?? ""); }
+        catch { return path ?? ""; }
+    }
+
+    private static bool IsInsideOrSame(string path, string folder)
+    {
+        if (string.Equals(path, folder, StringComparison.OrdinalIgnoreCase))
+            return true;
+        var prefix = folder.TrimEnd(System.IO.Path.DirectorySeparatorChar,
+            System.IO.Path.AltDirectorySeparatorChar) +
+            System.IO.Path.DirectorySeparatorChar;
+        return path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string Fold(string? value)
+    {
+        var form = (value ?? "").ToUpperInvariant()
+            .Normalize(System.Text.NormalizationForm.FormD);
+        return string.Concat(form.Where(x =>
+            System.Globalization.CharUnicodeInfo.GetUnicodeCategory(x) !=
+            System.Globalization.UnicodeCategory.NonSpacingMark));
+    }
+}
+''', encoding="utf-8")
+
+# Editor administrativo do cadastro de pasta.
+editor_file = root / "AcervoCatalogEditorWindow.cs"
+editor_file.write_text(r'''using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Catarina.Native.Services;
+
+namespace Catarina.Native;
+
+public sealed class AcervoCatalogEditorWindow : Window
+{
+    private readonly bool _createFolder;
+    private readonly string _root;
+    private readonly AcervoCodeAssignment? _original;
+    private readonly TextBox _name = new();
+    private readonly TextBox _code = new();
+    private readonly ComboBox _purpose = new();
+    private readonly TextBox _path = new();
+    private readonly CheckBox _visible = new();
+    private readonly TextBox _notes = new();
+
+    public AcervoCodeAssignment? Result { get; private set; }
+
+    public AcervoCatalogEditorWindow(string root, AcervoCodeAssignment? existing = null,
+        bool createFolder = false)
+    {
+        _root = root ?? "";
+        _original = existing;
+        _createFolder = createFolder;
+
+        Title = createFolder ? "Nova pasta do Acervo" :
+            existing is null ? "Cadastrar pasta no Acervo" : "Editar cadastro do Acervo";
+        Width = 650; Height = 570; MinWidth = 560; MinHeight = 520;
+        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Background = new SolidColorBrush(Color.FromRgb(16, 26, 39));
+        Foreground = Brushes.White;
+
+        var rootPanel = new Grid { Margin = new Thickness(18) };
+        for (var i = 0; i < 7; i++)
+            rootPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        rootPanel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        rootPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        rootPanel.Children.Add(new TextBlock
+        {
+            Text = "CADASTRO DO ACERVO",
+            FontSize = 18, FontWeight = FontWeights.Bold,
+            Foreground = new SolidColorBrush(Color.FromRgb(116, 231, 205)),
+            Margin = new Thickness(0, 0, 0, 12)
+        });
+
+        AddField(rootPanel, 1, "Nome", _name);
+        AddField(rootPanel, 2, "Código", _code);
+
+        _purpose.ItemsSource = AcervoCodeStore.Purposes;
+        _purpose.Margin = new Thickness(0, 4, 0, 10);
+        AddField(rootPanel, 3, "Finalidade", _purpose);
+
+        _path.IsReadOnly = true;
+        _path.Foreground = Brushes.LightGray;
+        AddField(rootPanel, 4, createFolder ? "Pasta que será criada" : "Pasta vinculada", _path);
+
+        _visible.Content = "Mostrar no Acesso Rápido do Estúdio";
+        _visible.Margin = new Thickness(0, 5, 0, 10);
+        Grid.SetRow(_visible, 5); rootPanel.Children.Add(_visible);
+
+        var notesHost = new StackPanel();
+        notesHost.Children.Add(new TextBlock { Text = "Observação / uso", Foreground = Brushes.LightGray });
+        _notes.AcceptsReturn = true;
+        _notes.TextWrapping = TextWrapping.Wrap;
+        _notes.MinHeight = 80;
+        _notes.Margin = new Thickness(0, 4, 0, 10);
+        notesHost.Children.Add(_notes);
+        Grid.SetRow(notesHost, 6); rootPanel.Children.Add(notesHost);
+
+        var hint = new TextBlock
+        {
+            Text = "A finalidade define o comportamento. Ex.: TRILHA entra em LOOP; " +
+                   "VINHETA usa transição seca; COMERCIAL, LOCUÇÃO e TTS recebem suas regras próprias.",
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = new SolidColorBrush(Color.FromRgb(171, 199, 211)),
+            Margin = new Thickness(0, 4, 0, 10)
+        };
+        Grid.SetRow(hint, 7); rootPanel.Children.Add(hint);
+
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        var cancel = new Button { Content = "Cancelar", MinWidth = 100, IsCancel = true };
+        var save = new Button
+        {
+            Content = "Salvar cadastro", MinWidth = 140, IsDefault = true,
+            Background = new SolidColorBrush(Color.FromRgb(31, 103, 84))
+        };
+        save.Click += (_, _) => Save();
+        buttons.Children.Add(cancel); buttons.Children.Add(save);
+        Grid.SetRow(buttons, 8); rootPanel.Children.Add(buttons);
+
+        Content = rootPanel;
+
+        var initialName = existing?.Name ?? "";
+        var initialPath = existing?.Path ?? "";
+        _name.Text = initialName;
+        _code.Text = existing?.Code ?? "";
+        _purpose.SelectedItem = string.IsNullOrWhiteSpace(existing?.Purpose)
+            ? "Outro" : AcervoCodeStore.NormalizePurpose(existing.Purpose);
+        _visible.IsChecked = existing?.Visible ?? true;
+        _notes.Text = existing?.Notes ?? "";
+        _path.Text = createFolder ? PreviewNewPath(initialName) : initialPath;
+
+        if (createFolder)
+            _name.TextChanged += (_, _) => _path.Text = PreviewNewPath(_name.Text);
+    }
+
+    private static void AddField(Grid root, int row, string label, Control control)
+    {
+        var host = new StackPanel { Margin = new Thickness(0, 0, 0, 5) };
+        host.Children.Add(new TextBlock { Text = label, Foreground = Brushes.LightGray });
+        control.Margin = new Thickness(0, 4, 0, 5);
+        control.Padding = new Thickness(7, 5, 7, 5);
+        host.Children.Add(control);
+        Grid.SetRow(host, row);
+        root.Children.Add(host);
+    }
+
+    private string PreviewNewPath(string name)
+    {
+        var safe = SafeFolderName(name);
+        return string.IsNullOrWhiteSpace(_root) || string.IsNullOrWhiteSpace(safe)
+            ? _root : System.IO.Path.Combine(_root, safe);
+    }
+
+    private void Save()
+    {
+        var name = _name.Text.Trim();
+        var code = _code.Text.Trim().ToUpperInvariant();
+        var purpose = _purpose.SelectedItem?.ToString() ?? "Outro";
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            MessageBox.Show(this, "Informe o nome do cadastro.", "Acervo",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var path = _createFolder ? PreviewNewPath(name) : (_original?.Path ?? _path.Text);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            MessageBox.Show(this, "Informe uma pasta válida.", "Acervo",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        if (_createFolder)
+        {
+            try { Directory.CreateDirectory(path); }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Não foi possível criar a pasta:\n" + ex.Message,
+                    "Acervo", MessageBoxButton.OK, MessageBoxImage.Error);
+                return;
+            }
+        }
+        else if (!Directory.Exists(path))
+        {
+            MessageBox.Show(this, "A pasta vinculada não existe.", "Acervo",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        Result = new AcervoCodeAssignment
+        {
+            Id = _original?.Id ?? Guid.NewGuid().ToString("N"),
+            Name = name,
+            Path = System.IO.Path.GetFullPath(path),
+            Code = code,
+            Purpose = purpose,
+            Visible = _visible.IsChecked == true,
+            IsFolder = true,
+            Notes = _notes.Text.Trim()
+        };
+        DialogResult = true;
+    }
+
+    private static string SafeFolderName(string value)
+    {
+        var invalid = System.IO.Path.GetInvalidFileNameChars();
+        return new string((value ?? "").Trim()
+            .Where(ch => !invalid.Contains(ch)).ToArray()).Trim();
+    }
+}
+''', encoding="utf-8")
+
+# QueueEntry.FromFile aplica automaticamente o cadastro da pasta.
+queue_file = root / "Models" / "QueueEntry.cs"
+queue = queue_file.read_text(encoding="utf-8")
+if "using Catarina.Native.Services;" not in queue:
+    queue = queue.replace("using System.Runtime.CompilerServices;",
+                          "using System.Runtime.CompilerServices;\nusing Catarina.Native.Services;", 1)
+queue_old = '''    public static QueueEntry FromFile(string path) => new()
+    {
+        Title = System.IO.Path.GetFileNameWithoutExtension(path),
+        Path = System.IO.Path.GetFullPath(path)
+    };'''
+queue_new = '''    public static QueueEntry FromFile(string path)
+    {
+        var entry = new QueueEntry
+        {
+            Title = System.IO.Path.GetFileNameWithoutExtension(path),
+            Path = System.IO.Path.GetFullPath(path)
+        };
+        return AcervoCodeStore.ApplyTo(entry);
+    }'''
+if queue_old in queue:
+    queue = queue.replace(queue_old, queue_new, 1)
+queue_file.write_text(queue, encoding="utf-8")
+
+# LOOP de TRILHA não pode pré-carregar/transicionar para o próximo item.
+engine_file = root / "Services" / "StudioPlaybackEngine.cs"
+engine = engine_file.read_text(encoding="utf-8")
+engine = engine.replace(
+    '''            else if (!_deferTransition &&
+                     PauseMarkerPolicy.MayPreload(_current, nextEnabled) &&''',
+    '''            else if (!_deferTransition && _current?.Loop != true &&
+                     PauseMarkerPolicy.MayPreload(_current, nextEnabled) &&''',
+    1)
+engine = engine.replace(
+    '''            else if (!_deferTransition && _skipSilence && _crossfadeSeconds == 0 &&''',
+    '''            else if (!_deferTransition && _current?.Loop != true &&
+                     _skipSilence && _crossfadeSeconds == 0 &&''',
+    1)
+engine_file.write_text(engine, encoding="utf-8")
+
+# Navegação do Acesso Rápido respeita apenas a visibilidade definida no cadastro.
+main_file = root / "MainWindow.xaml.cs"
+main = main_file.read_text(encoding="utf-8")
+main = main.replace(
+    '''            var top = DiscoverQuickFolderPaths()
+                .Where(path => !_hiddenQuickFolderPaths.Contains(path))''',
+    '''            var top = DiscoverQuickFolderPaths()
+                .Where(AcervoCodeStore.IsVisible)''',
+    1)
+
+# Retira a edição administrativa de código do Acervo operacional.
+main = re.sub(
+    r'''    private void LegacyAcervoSetCode_Click\(object sender, RoutedEventArgs e\)\n    \{.*?\n    \}\n\n    private void LegacyAcervoRemoveCode_Click\(object sender, RoutedEventArgs e\)\n    \{.*?\n    \}\n\n''',
+    '', main, count=1, flags=re.S)
+main_file.write_text(main, encoding="utf-8")
+
+# Retira Código... do menu operacional do LibraryGrid. Código pode ser exibido,
+# mas só é administrado em Ajustes > Acervo.
+xaml_file = root / "MainWindow.xaml"
+xaml = xaml_file.read_text(encoding="utf-8")
+xaml = xaml.replace(
+    '''                    <Separator />
+                    <MenuItem Header="Código..." Click="LegacyAcervoSetCode_Click" />
+                    <MenuItem Header="Remover código específico" Click="LegacyAcervoRemoveCode_Click" />''',
+    '', 1)
+xaml_file.write_text(xaml, encoding="utf-8")
+
+# Painel profissional em Ajustes > ACERVO.
+settings_file = root / "MainWindow.Settings.cs"
+settings = settings_file.read_text(encoding="utf-8")
+settings = settings.replace(
+    'tabs.Items.Add(new TabItem { Header = "BIBLIOTECA", Content = BuildLibrarySettings() });',
+    'tabs.Items.Add(new TabItem { Header = "ACERVO", Content = BuildLibrarySettings() });', 1)
+
+start = settings.find("    private ScrollViewer BuildLibrarySettings()")
+end = settings.find("    private ScrollViewer BuildIntelligentTtsSettings()", start)
+if start < 0 or end < 0:
+    raise SystemExit("BuildLibrarySettings não encontrado")
+
+new_library = r'''    private ScrollViewer BuildLibrarySettings()
+    {
+        var panel = SettingsPanel();
+        panel.Children.Add(SettingsTitle("Cadastro profissional do Acervo"));
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Administre aqui as pastas da rádio. O Acesso Rápido do Estúdio é somente operacional. " +
+                   "Nome, Código, Finalidade e Mostrar/Ocultar só podem ser alterados neste painel.",
+            Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(7, 0, 7, 10)
+        });
+
+        var toolbar = new DockPanel { Margin = new Thickness(5, 2, 5, 8) };
+        var search = new TextBox
+        {
+            MinWidth = 220, Padding = new Thickness(8, 5, 8, 5),
+            ToolTip = "Pesquisar por nome, código, finalidade ou pasta"
+        };
+        DockPanel.SetDock(search, Dock.Left); toolbar.Children.Add(search);
+
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        var create = new Button { Content = "＋ Nova pasta", MinWidth = 110 };
+        var existing = new Button { Content = "＋ Cadastrar existente", MinWidth = 145 };
+        var edit = new Button { Content = "✎ Editar", MinWidth = 90 };
+        var visibility = new Button { Content = "◉ Mostrar / Ocultar", MinWidth = 135 };
+        var remove = new Button { Content = "Excluir cadastro", MinWidth = 110 };
+        var refresh = new Button { Content = "↻ Atualizar", MinWidth = 90 };
+        actions.Children.Add(create); actions.Children.Add(existing);
+        actions.Children.Add(edit); actions.Children.Add(visibility);
+        actions.Children.Add(remove); actions.Children.Add(refresh);
+        toolbar.Children.Add(actions);
+        panel.Children.Add(toolbar);
+
+        var grid = new DataGrid
+        {
+            AutoGenerateColumns = false,
+            IsReadOnly = true,
+            CanUserAddRows = false,
+            SelectionMode = DataGridSelectionMode.Single,
+            HeadersVisibility = DataGridHeadersVisibility.Column,
+            Height = 390,
+            Margin = new Thickness(7),
+            Background = new SolidColorBrush(Color.FromRgb(18, 39, 55)),
+            AlternationCount = 2
+        };
+        grid.Columns.Add(new DataGridTextColumn
+        {
+            Header = "MOSTRAR", Binding = new Binding(nameof(AcervoCodeAssignment.VisibilityLabel)),
+            Width = 85
+        });
+        grid.Columns.Add(new DataGridTextColumn
+        {
+            Header = "NOME", Binding = new Binding(nameof(AcervoCodeAssignment.Name)),
+            Width = new DataGridLength(1.2, DataGridLengthUnitType.Star)
+        });
+        grid.Columns.Add(new DataGridTextColumn
+        {
+            Header = "CÓDIGO", Binding = new Binding(nameof(AcervoCodeAssignment.Code)),
+            Width = 85
+        });
+        grid.Columns.Add(new DataGridTextColumn
+        {
+            Header = "FINALIDADE", Binding = new Binding(nameof(AcervoCodeAssignment.Purpose)),
+            Width = 120
+        });
+        grid.Columns.Add(new DataGridTextColumn
+        {
+            Header = "PASTA", Binding = new Binding(nameof(AcervoCodeAssignment.Path)),
+            Width = new DataGridLength(2.2, DataGridLengthUnitType.Star)
+        });
+        panel.Children.Add(grid);
+
+        var info = new TextBlock
+        {
+            Foreground = new SolidColorBrush(Color.FromRgb(144, 230, 203)),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(7, 2, 7, 8)
+        };
+        panel.Children.Add(info);
+
+        IEnumerable<string> AllFolderPaths()
+        {
+            var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (Directory.Exists(_legacyAcervoRoot))
+            {
+                try
+                {
+                    foreach (var path in Directory.EnumerateDirectories(_legacyAcervoRoot))
+                        paths.Add(Path.GetFullPath(path));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+            foreach (var path in _extraQuickFolderPaths)
+                if (Directory.Exists(path)) paths.Add(Path.GetFullPath(path));
+            foreach (var item in AcervoCodeStore.Folders())
+                if (Directory.Exists(item.Path)) paths.Add(Path.GetFullPath(item.Path));
+            return paths;
+        }
+
+        void Refresh()
+        {
+            AcervoCodeStore.SyncFolders(AllFolderPaths());
+            var query = search.Text.Trim();
+            var rows = AcervoCodeStore.Folders()
+                .Where(item => query.Length == 0 ||
+                    item.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                    item.Code.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                    item.Purpose.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                    item.Path.Contains(query, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            grid.ItemsSource = rows;
+            info.Text = $"{rows.Length} pasta(s) no cadastro · finalidade define o comportamento da grade.";
+            RefreshLegacyFolderNavigation();
+        }
+
+        void EditSelected()
+        {
+            if (grid.SelectedItem is not AcervoCodeAssignment selected)
+            {
+                SetStatus("Selecione uma pasta no cadastro do Acervo.", true);
+                return;
+            }
+            var dialog = new AcervoCatalogEditorWindow(_legacyAcervoRoot, selected)
+            {
+                Owner = _modernSettingsWindow ?? this
+            };
+            if (dialog.ShowDialog() != true || dialog.Result is null) return;
+            AcervoCodeStore.Upsert(dialog.Result);
+            if (dialog.Result.Visible) _hiddenQuickFolderPaths.Remove(dialog.Result.Path);
+            else _hiddenQuickFolderPaths.Add(dialog.Result.Path);
+            SaveNativeSurface();
+            Refresh();
+        }
+
+        create.Click += (_, _) =>
+        {
+            var rootFolder = _legacyAcervoRoot;
+            if (!Directory.Exists(rootFolder))
+            {
+                var choose = new OpenFolderDialog
+                {
+                    Title = "Escolha a pasta raiz do Acervo",
+                    Multiselect = false
+                };
+                if (choose.ShowDialog(this) != true) return;
+                rootFolder = choose.FolderName;
+                _legacyAcervoRoot = rootFolder;
+            }
+            var dialog = new AcervoCatalogEditorWindow(rootFolder, createFolder: true)
+            {
+                Owner = _modernSettingsWindow ?? this
+            };
+            if (dialog.ShowDialog() != true || dialog.Result is null) return;
+            AcervoCodeStore.Upsert(dialog.Result);
+            _knownQuickFolderPaths.Add(dialog.Result.Path);
+            if (dialog.Result.Visible) _hiddenQuickFolderPaths.Remove(dialog.Result.Path);
+            else _hiddenQuickFolderPaths.Add(dialog.Result.Path);
+            SaveNativeSurface();
+            Refresh();
+        };
+
+        existing.Click += (_, _) =>
+        {
+            var choose = new OpenFolderDialog
+            {
+                Title = "Cadastrar pasta existente no Acervo",
+                Multiselect = false,
+                InitialDirectory = Directory.Exists(_legacyAcervoRoot) ? _legacyAcervoRoot : ""
+            };
+            if (choose.ShowDialog(this) != true) return;
+            var path = Path.GetFullPath(choose.FolderName);
+            var current = AcervoCodeStore.FindExact(path) ?? new AcervoCodeAssignment
+            {
+                Name = Path.GetFileName(path),
+                Path = path,
+                Purpose = AcervoCodeStore.GuessPurpose(path),
+                Visible = true,
+                IsFolder = true
+            };
+            var dialog = new AcervoCatalogEditorWindow(_legacyAcervoRoot, current)
+            {
+                Owner = _modernSettingsWindow ?? this
+            };
+            if (dialog.ShowDialog() != true || dialog.Result is null) return;
+            AcervoCodeStore.Upsert(dialog.Result);
+            _extraQuickFolderPaths.Add(dialog.Result.Path);
+            if (dialog.Result.Visible) _hiddenQuickFolderPaths.Remove(dialog.Result.Path);
+            else _hiddenQuickFolderPaths.Add(dialog.Result.Path);
+            SaveNativeSurface();
+            Refresh();
+        };
+
+        edit.Click += (_, _) => EditSelected();
+        grid.MouseDoubleClick += (_, _) => EditSelected();
+
+        visibility.Click += (_, _) =>
+        {
+            if (grid.SelectedItem is not AcervoCodeAssignment selected)
+            {
+                SetStatus("Selecione uma pasta para mostrar ou ocultar.", true);
+                return;
+            }
+            var updated = selected with { Visible = !selected.Visible };
+            AcervoCodeStore.Upsert(updated);
+            if (updated.Visible) _hiddenQuickFolderPaths.Remove(updated.Path);
+            else _hiddenQuickFolderPaths.Add(updated.Path);
+            SaveNativeSurface();
+            Refresh();
+        };
+
+        remove.Click += (_, _) =>
+        {
+            if (grid.SelectedItem is not AcervoCodeAssignment selected) return;
+            if (MessageBox.Show(_modernSettingsWindow ?? this,
+                    $"Excluir apenas o cadastro de '{selected.Name}'?\n\nA pasta e os arquivos não serão apagados.",
+                    "Acervo", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                    MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            AcervoCodeStore.Remove(selected.Path);
+            _hiddenQuickFolderPaths.Remove(selected.Path);
+            SaveNativeSurface();
+            Refresh();
+        };
+
+        refresh.Click += (_, _) => Refresh();
+        search.TextChanged += (_, _) => Refresh();
+
+        panel.Children.Add(SettingsTitle("Regras automáticas por finalidade"));
+        panel.Children.Add(new TextBlock
+        {
+            Text = "TRILHA → LOOP contínuo e sem avanço automático.  VINHETA / JINGLE / CHAMADA → transição seca.  " +
+                   "COMERCIAL / SPOT → regras comerciais e proteção de fala.  LOCUÇÃO / TTS → regras de locução.  " +
+                   "MÚSICA → regra musical normal.",
+            Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(7, 0, 7, 8)
+        });
+
+        Refresh();
+        return WrapSettings(panel);
+    }
+
+'''
+settings = settings[:start] + new_library + settings[end:]
+settings_file.write_text(settings, encoding="utf-8")
 
 print("V40: editor e pre-escuta restaurados da V39; Acesso Rapido preservado.")
