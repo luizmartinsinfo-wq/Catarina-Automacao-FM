@@ -1380,9 +1380,6 @@ library_menu_new = '''                <DataGrid.ContextMenu>
                     <MenuItem Header="➜ Adicionar à grade" Click="LibraryAddSelectedButton_Click" />
                     <Separator />
                     <MenuItem Header="Criar / editar refrão e transição..." Click="AudioCueEditorForSelectedLibrary_Click" />
-                    <Separator />
-                    <MenuItem Header="Código..." Click="LegacyAcervoSetCode_Click" />
-                    <MenuItem Header="Remover código específico" Click="LegacyAcervoRemoveCode_Click" />
                   </ContextMenu>
                 </DataGrid.ContextMenu>'''
 if library_menu_old not in xaml:
