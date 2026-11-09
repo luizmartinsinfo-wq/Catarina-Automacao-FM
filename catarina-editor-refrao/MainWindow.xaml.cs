@@ -101,7 +101,7 @@ public partial class MainWindow : Window
             !extension.Equals(".wav", StringComparison.OrdinalIgnoreCase))
         {
             MessageBox.Show(this, "Este editor aceita MP3 e WAV.",
-                "Catarina · Editor de Refrão",
+                "CATARINA MARCADORES",
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -153,7 +153,7 @@ public partial class MainWindow : Window
             StatusText.Text = ex.Message;
             MessageBox.Show(this,
                 "Não foi possível abrir este áudio:\n\n" + ex.Message,
-                "Catarina · Editor de Refrão",
+                "CATARINA MARCADORES",
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -537,7 +537,7 @@ public partial class MainWindow : Window
             StatusText.Text = "Falha na pré-escuta MIX: " + ex.Message;
             MessageBox.Show(this,
                 "Não foi possível tocar a transição A → B:\n\n" + ex.Message,
-                "Catarina · Editor de Refrão",
+                "CATARINA MARCADORES",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -699,7 +699,7 @@ public partial class MainWindow : Window
     {
         var dialog = new OpenFileDialog
         {
-            Title = "Abrir áudio no Catarina Editor de Refrão",
+            Title = "Abrir áudio no CATARINA MARCADORES",
             Filter = "Áudio MP3/WAV|*.mp3;*.wav|MP3|*.mp3|WAV|*.wav",
             Multiselect = false,
             CheckFileExists = true
@@ -829,7 +829,7 @@ public partial class MainWindow : Window
             StatusText.Text = "CUE indisponível: " + ex.Message;
             MessageBox.Show(this,
                 "Não foi possível tocar na pré-escuta:\n\n" + ex.Message,
-                "Catarina · Editor de Refrão",
+                "CATARINA MARCADORES",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -880,7 +880,7 @@ public partial class MainWindow : Window
             StatusText.Text = "Falha ao salvar: " + ex.Message;
             MessageBox.Show(this,
                 "Não foi possível salvar o perfil:\n\n" + ex.Message,
-                "Catarina · Editor de Refrão",
+                "CATARINA MARCADORES",
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
@@ -891,7 +891,7 @@ public partial class MainWindow : Window
             return true;
 
         MessageBox.Show(this, "Abra um MP3 ou WAV primeiro.",
-            "Catarina · Editor de Refrão",
+            "CATARINA MARCADORES",
             MessageBoxButton.OK, MessageBoxImage.Information);
         return false;
     }
