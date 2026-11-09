@@ -41,6 +41,15 @@ async function previewProgramEntry(en){
 // Future TXT rows are real resolved audio choices in the 24h playlist.
 // They are not yet entries in state.queue, so a normal queue-cue lookup
 // cannot find them. Audition the selected media directly on the cue bus.
+function plannedCueTrack(button){
+ const parts=String(button.dataset.planCue||'').split(':').map(Number);
+ const [blockIndex,position]=parts;
+ if(parts.length!==2||!Number.isInteger(blockIndex)||!Number.isInteger(position)||blockIndex<0||position<0)return null;
+ const block=txtPlanWindow?.blocks?.[blockIndex];
+ if(!block||!block.trackIds?.[position])return null;
+ const resolved=entryTrack({trackId:block.trackIds[position],selectedTrackId:block.chosenTrackIds?.[position]});
+ return resolved?.id&&track(resolved.id)||null;
+}
 async function previewPlannedAudio(button){
  const parts=String(button.dataset.planCue||'').split(':').map(Number);
  const [blockIndex,position]=parts;
@@ -63,6 +72,8 @@ async function previewPlannedAudio(button){
   throw new Error('O áudio deste horário ainda não foi definido ou está indisponível para pré-escuta.');
  }
  await engine.playPreview(media.id);
+ button.classList.toggle('cue-playing',engine.previewTrack?.id===media.id);
+ button.textContent=engine.previewTrack?.id===media.id?'■ Stop':'◖ Ouvir';
 }
 document.addEventListener('click',async e=>{
  const b=e.target.closest?.('button');if(!b)return;
