@@ -161,7 +161,19 @@
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="110"/><ColumnDefinition/><ColumnDefinition Width="75"/>
             </Grid.ColumnDefinitions>
-            <TextBlock Text="Transição" VerticalAlignment="Center"/>
+            <TextBlock Text="Entrada MIX" VerticalAlignment="Center"
+                       ToolTip="Ponto deste áudio usado quando ele entra sobre o final do áudio anterior."/>
+            <Slider x:Name="TransitionInSlider" Grid.Column="1" Tag="TransitionIn"
+                    IsMoveToPointEnabled="True" ValueChanged="MarkerSlider_ValueChanged"/>
+            <TextBlock x:Name="TransitionInValue" Grid.Column="2" FontFamily="Consolas"
+                       Text="00:00.0" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+          </Grid>
+          <Grid Margin="0,2">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="110"/><ColumnDefinition/><ColumnDefinition Width="75"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Transição OUT" VerticalAlignment="Center"
+                         ToolTip="Aqui começa a mistura; o áudio continua tocando até o FINAL."/>
             <Slider x:Name="TransitionStartSlider" Grid.Column="1" Tag="TransitionStart"
                     IsMoveToPointEnabled="True" ValueChanged="MarkerSlider_ValueChanged"/>
             <TextBlock x:Name="TransitionStartValue" Grid.Column="2" FontFamily="Consolas"
@@ -179,6 +191,7 @@
           </Grid>
           <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
             <Button Content="▶ OUVIR INÍCIO" Click="PreviewStartButton_Click" MinWidth="130"/>
+            <Button Content="▶ OUVIR ENTRADA MIX" Click="PreviewTransitionInButton_Click" MinWidth="150"/>
             <Button Content="▶ OUVIR FINAL" Click="PreviewTransitionButton_Click" MinWidth="130"/>
             <Button Content="■ STOP" Click="StopPreviewButton_Click" MinWidth="90"/>
           </StackPanel>
@@ -238,11 +251,17 @@
                      FontFamily="Consolas" FontWeight="Bold" FontSize="14"/>
         </StackPanel>
 
-        <Button Grid.Column="5" x:Name="NormalizeButton"
-                Content="↥ NORMALIZAR PARA ALVO"
-                Click="NormalizeButton_Click"
-                MinWidth="160" Background="#205E55" FontWeight="Bold"
-                VerticalAlignment="Center"/>
+        <StackPanel Grid.Column="5" Margin="8,0,0,0" VerticalAlignment="Center">
+          <CheckBox x:Name="AutoLevelCheckbox"
+                    Content="Nivelar volume"
+                    Checked="AutoLevelCheckbox_Changed"
+                    Unchecked="AutoLevelCheckbox_Changed"
+                    ToolTip="Sobe trechos baixos, segura trechos fortes e limita no alvo."/>
+          <Button x:Name="NormalizeButton"
+                  Content="↥ NORMALIZAR + NIVELAR"
+                  Click="NormalizeButton_Click"
+                  MinWidth="160" Background="#205E55" FontWeight="Bold"/>
+        </StackPanel>
       </Grid>
     </Border>
 
