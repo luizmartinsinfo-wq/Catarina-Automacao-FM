@@ -104,6 +104,23 @@
   const btn=document.createElement('button');btn.type='button';btn.dataset.hubView=target;btn.textContent='↗ '+label;links.append(btn);
  }
  panes.voices.querySelector('.settings-hub-intro').after(links);
+
+ const restartCard=document.createElement('article');
+ restartCard.className='panel settings-restart-card';
+ restartCard.innerHTML='<div class="panel-head"><div><span class="eyebrow">MANUTENÇÃO</span><h2>Reiniciar Catarina Automação</h2></div></div><div class="form-stack"><p>Fecha e abre novamente o programa usando a mesma configuração de inicialização. Use quando precisar recuperar a interface ou os dispositivos sem procurar o executável no Windows.</p><button type="button" id="settingsRestartApp" class="primary">↻ Reiniciar programa</button><small>A reprodução em andamento será interrompida durante o reinício.</small></div>';
+ panes.system.querySelector('.settings-hub-intro').after(restartCard);
+ restartCard.querySelector('#settingsRestartApp').addEventListener('click',async event=>{
+  const button=event.currentTarget;
+  if(!await appConfirm('Reiniciar o Catarina Automação agora? Qualquer áudio em reprodução será interrompido e o programa abrirá novamente.',{title:'Reiniciar Catarina Automação',danger:true,confirmLabel:'Reiniciar'}))return;
+  button.disabled=true;button.textContent='↻ Reiniciando…';
+  try{
+   await api('restart',{});
+   toast('Reiniciando Catarina Automação…');
+  }catch(error){
+   button.disabled=false;button.textContent='↻ Reiniciar programa';
+   toast('Não foi possível reiniciar: '+error.message,true);
+  }
+ });
  links.addEventListener('click',event=>{
   const btn=event.target.closest('[data-hub-view]');if(btn&&typeof showView==='function')void showView(btn.dataset.hubView);
  });
