@@ -121,15 +121,12 @@ x = must_layout(x,
 x = must_layout(x,
 '''              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <Button Content="⌂" Width="34" Height="32" Padding="2" FontSize="15" Click="BrowseLibraryButton_Click" ToolTip="Escolher pasta" />''',
-'''              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                <Button Content="↑" Width="30" Height="30" Padding="1" FontSize="14" Click="LegacyFolderUpButton_Click" ToolTip="Voltar uma pasta" />
-                <Button Content="⌂" Width="30" Height="30" Padding="1" FontSize="14" Click="LegacyFolderHomeButton_Click" ToolTip="Início do acervo" />
-                <Button Content="▣" Width="30" Height="30" Padding="1" FontSize="13" Click="BrowseLibraryButton_Click" ToolTip="Escolher pasta" />''',
-"navegação compacta")
+'''              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">''',
+"remover comandos da biblioteca")
 
 x = must_layout(x,
 '<DockPanel Grid.Row="1" Background="#19334B" Margin="7,1,7,5">',
-'<DockPanel Grid.Row="1" Background="#19334B" Margin="0" Height="0" Visibility="Collapsed">',
+'<DockPanel Grid.Row="1" Background="Transparent" Margin="0" Height="0" MinHeight="0" Visibility="Collapsed">',
 "linha do caminho")
 
 x = must_layout(x,
