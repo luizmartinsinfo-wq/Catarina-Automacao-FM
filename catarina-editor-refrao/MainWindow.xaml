@@ -15,6 +15,7 @@
       <RowDefinition Height="*"/>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
 
     <DockPanel Grid.Row="0" Margin="0,0,0,10">
@@ -28,6 +29,8 @@
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
                   HorizontalAlignment="Right" VerticalAlignment="Center">
         <Button Content="Abrir MP3 / WAV" Click="OpenButton_Click" MinWidth="130"/>
+        <Button x:Name="AnalyzeButton" Content="✨ ANALISAR COM IA" Click="AnalyzeButton_Click"
+                MinWidth="150" Background="#5C3C8C" FontWeight="Bold"/>
         <Button Content="Salvar pontos" Click="SaveButton_Click"
                 MinWidth="120" Background="#1F6754" FontWeight="Bold"/>
       </StackPanel>
@@ -182,7 +185,28 @@
       </Border>
     </Grid>
 
-    <DockPanel Grid.Row="4">
+    <Border Grid.Row="4" Background="#101F31"
+            BorderBrush="#3D5D75" BorderThickness="1"
+            CornerRadius="8" Padding="10" Margin="0,0,0,8">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="190"/>
+          <ColumnDefinition/>
+        </Grid.ColumnDefinitions>
+        <StackPanel>
+          <TextBlock Text="✨ ANÁLISE INTELIGENTE"
+                     FontWeight="Bold" Foreground="#CFA8FF"/>
+          <TextBlock Text="Sugestão local · revise antes de salvar"
+                     FontSize="10" Foreground="{StaticResource MutedBrush}"/>
+        </StackPanel>
+        <TextBlock x:Name="AnalysisSummaryText" Grid.Column="1"
+                   Text="Abra um áudio e clique em ANALISAR COM IA."
+                   TextWrapping="Wrap" VerticalAlignment="Center"
+                   Foreground="#D5E5EC" Margin="10,0,0,0"/>
+      </Grid>
+    </Border>
+
+    <DockPanel Grid.Row="5">
       <StackPanel Orientation="Horizontal">
         <Button Content="Restaurar pontos sugeridos" Click="ResetButton_Click"/>
         <TextBlock x:Name="StatusText" Text="Abra um áudio para começar."
