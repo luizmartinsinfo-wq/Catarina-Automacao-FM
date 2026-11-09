@@ -64,10 +64,6 @@ public sealed class TransitionPreviewPlayer : IDisposable
 
             // A próxima faixa começa exatamente no TRANSIÇÃO OUT da atual.
             var nextDelay = Math.Max(0, currentTransition - previewStart);
-            var delayedNext = new OffsetSampleProvider(nextProvider)
-            {
-                DelayBy = TimeSpan.FromSeconds(nextDelay)
-            };
 
             // Fade suave da faixa atual ao longo do overlap.
             var currentFade = new FadeInOutSampleProvider(currentProvider, true);
@@ -80,10 +76,15 @@ public sealed class TransitionPreviewPlayer : IDisposable
                 : CreateImmediateFade(currentFade, overlap);
 
             // Próxima faixa entra subindo durante o mesmo overlap.
-            var nextFade = new FadeInOutSampleProvider(delayedNext, true);
+            // O fade acontece depois do atraso, para não ser consumido durante o silêncio.
+            var nextFade = new FadeInOutSampleProvider(nextProvider, true);
             nextFade.BeginFadeIn(Math.Max(10, overlap * 1000));
+            var delayedNext = new OffsetSampleProvider(nextFade)
+            {
+                DelayBy = TimeSpan.FromSeconds(nextDelay)
+            };
 
-            var mixer = new MixingSampleProvider(new[] { fadedCurrent, nextFade })
+            var mixer = new MixingSampleProvider(new ISampleProvider[] { fadedCurrent, delayedNext })
             {
                 ReadFully = false
             };
