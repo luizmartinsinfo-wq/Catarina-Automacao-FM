@@ -59,6 +59,7 @@ public partial class MainWindow : Window
     {
         LoadDevices();
         UpdateTimelineWidth();
+        UpdateGainPanel();
 
         if (!string.IsNullOrWhiteSpace(_initialPath) && File.Exists(_initialPath))
             await OpenAudioAsync(_initialPath);
@@ -580,14 +581,17 @@ public partial class MainWindow : Window
 
     private void NormalizeTargetCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_syncing) return;
+        // Durante InitializeComponent o item marcado no XAML dispara SelectionChanged
+        // antes de GainSlider/GainValueText/PeakCurrentText existirem.
+        if (_syncing || !IsLoaded) return;
         UpdateGainPanel();
     }
 
     private void GainSlider_ValueChanged(object sender,
         RoutedPropertyChangedEventArgs<double> e)
     {
-        if (_syncing) return;
+        // O ValueChanged também pode ocorrer enquanto o XAML ainda está criando os controles.
+        if (_syncing || !IsLoaded) return;
 
         if (_peakAnalysis is not null)
         {
@@ -608,6 +612,8 @@ public partial class MainWindow : Window
 
     private void AutoLevelCheckbox_Changed(object sender, RoutedEventArgs e)
     {
+        if (!IsLoaded) return;
+
         _preview.AutoLevelEnabled = AutoLevelCheckbox.IsChecked == true;
         _preview.AutoLevelTargetDbfs = -16.0;
         _preview.AutoLevelStrength = 0.85;
@@ -665,6 +671,11 @@ public partial class MainWindow : Window
 
     private void UpdateGainPanel()
     {
+        // Defesa extra contra eventos disparados pelo parser XAML durante InitializeComponent.
+        if (GainSlider is null || GainValueText is null ||
+            PeakCurrentText is null || PredictedPeakText is null)
+            return;
+
         var gainDb = GainSlider.Value;
         GainValueText.Text = gainDb.ToString("+0.00;-0.00;0.00", CultureInfo.InvariantCulture) + " dB";
 
