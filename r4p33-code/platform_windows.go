@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -46,6 +47,34 @@ func openWindow(address, dir string) error {
 		}
 	}
 	return fmt.Errorf("Microsoft Edge ou Google Chrome não encontrado")
+}
+func scheduleSelfRestart() error {
+	exe, e := os.Executable()
+	if e != nil {
+		return fmt.Errorf("não foi possível localizar o executável para reiniciar: %w", e)
+	}
+	argsJSON, e := json.Marshal(os.Args[1:])
+	if e != nil {
+		return fmt.Errorf("não foi possível preservar os argumentos de inicialização: %w", e)
+	}
+	// A helper PowerShell survives the current process, waits for the HTTP
+	// listener and audio devices to be released, then starts the same EXE.
+	script := `$ErrorActionPreference='Stop'; Start-Sleep -Milliseconds 1100; $json=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:CATARINA_RESTART_ARGS)); $restartArgs=@(); if($json){$parsed=ConvertFrom-Json $json; if($null -ne $parsed){if($parsed -is [System.Array]){$restartArgs=@($parsed)}else{$restartArgs=@([string]$parsed)}}}; if($restartArgs.Count -gt 0){$safe=@($restartArgs | ForEach-Object {'"' + ([string]$_).Replace('"','\"') + '"'}); Start-Process -FilePath $env:CATARINA_RESTART_EXE -ArgumentList $safe}else{Start-Process -FilePath $env:CATARINA_RESTART_EXE}`
+	codes := utf16.Encode([]rune(script))
+	raw := make([]byte, len(codes)*2)
+	for i, code := range codes {
+		binary.LittleEndian.PutUint16(raw[i*2:], code)
+	}
+	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand", base64.StdEncoding.EncodeToString(raw))
+	cmd.Env = append(os.Environ(),
+		"CATARINA_RESTART_EXE="+exe,
+		"CATARINA_RESTART_ARGS="+base64.StdEncoding.EncodeToString(argsJSON),
+	)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	if e = cmd.Start(); e != nil {
+		return fmt.Errorf("não foi possível preparar o reinício do Catarina Automação: %w", e)
+	}
+	return cmd.Process.Release()
 }
 func runPS(ctx context.Context, script string, env []string) ([]byte, error) {
 	codes := utf16.Encode([]rune(script))
