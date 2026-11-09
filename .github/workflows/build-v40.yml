@@ -197,6 +197,13 @@ jobs:
             Set-Content -LiteralPath $engine -Value $text -Encoding UTF8
           }
 
+      - name: Snapshot V39 antes do patch V40
+        uses: actions/upload-artifact@v4
+        with:
+          name: Catarina_Nativo_V39_PreV40_Source
+          path: base-src/catarina-native
+          retention-days: 1
+
       - name: Aplicar V40
         shell: pwsh
         run: |
