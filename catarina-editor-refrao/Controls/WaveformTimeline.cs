@@ -366,7 +366,7 @@ public sealed class WaveformTimeline : FrameworkElement
         long position = 0;
         int read;
 
-        while ((read = reader.Read(buffer, 0, buffer.Length)) > 0)
+        while ((read = reader.Read(buffer.AsSpan())) > 0)
         {
             for (var i = 0; i < read; i++)
             {
