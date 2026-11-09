@@ -901,4 +901,364 @@ projection = projection.replace(
     1)
 projection_file.write_text(projection, encoding="utf-8")
 
+
+# CÓDIGOS DO ACERVO: cadastro direto no próprio item/pasta, sem escolher
+# caminhos manualmente em Ajustes.
+code_store = root / "Services" / "AcervoCodeStore.cs"
+code_store.write_text(r'''using System.IO;
+using System.Text.Json;
+
+namespace Catarina.Native.Services;
+
+public sealed record AcervoCodeAssignment
+{
+    public string Path { get; init; } = "";
+    public string Code { get; init; } = "";
+    public bool IsFolder { get; init; }
+}
+
+public static class AcervoCodeStore
+{
+    private static readonly object Sync = new();
+
+    private static string StorePath => System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Catarina.Automacao.Nativo", "acervo-codes.json");
+
+    public static IReadOnlyList<AcervoCodeAssignment> Load()
+    {
+        lock (Sync) return LoadUnlocked();
+    }
+
+    public static string ResolveDirect(string path)
+    {
+        var full = Normalize(path);
+        return Load().FirstOrDefault(item =>
+            string.Equals(Normalize(item.Path), full,
+                StringComparison.OrdinalIgnoreCase))?.Code ?? "";
+    }
+
+    public static string ResolveForPath(string path)
+    {
+        var full = Normalize(path);
+        if (string.IsNullOrWhiteSpace(full)) return "";
+
+        var list = Load();
+        var exact = list.FirstOrDefault(item => !item.IsFolder &&
+            string.Equals(Normalize(item.Path), full,
+                StringComparison.OrdinalIgnoreCase));
+        if (exact is not null) return exact.Code;
+
+        return list.Where(item => item.IsFolder &&
+                     IsInsideOrSame(full, Normalize(item.Path)))
+            .OrderByDescending(item => Normalize(item.Path).Length)
+            .Select(item => item.Code)
+            .FirstOrDefault() ?? "";
+    }
+
+    public static void Set(string path, string code, bool isFolder)
+    {
+        var full = Normalize(path);
+        if (string.IsNullOrWhiteSpace(full)) return;
+        var normalizedCode = (code ?? "").Trim().ToUpperInvariant();
+
+        lock (Sync)
+        {
+            var list = LoadUnlocked();
+            list.RemoveAll(item => string.Equals(Normalize(item.Path), full,
+                StringComparison.OrdinalIgnoreCase));
+            if (!string.IsNullOrWhiteSpace(normalizedCode))
+                list.Add(new AcervoCodeAssignment
+                {
+                    Path = full,
+                    Code = normalizedCode,
+                    IsFolder = isFolder
+                });
+            SaveUnlocked(list);
+        }
+    }
+
+    public static void Remove(string path)
+    {
+        var full = Normalize(path);
+        lock (Sync)
+        {
+            var list = LoadUnlocked();
+            list.RemoveAll(item => string.Equals(Normalize(item.Path), full,
+                StringComparison.OrdinalIgnoreCase));
+            SaveUnlocked(list);
+        }
+    }
+
+    private static List<AcervoCodeAssignment> LoadUnlocked()
+    {
+        try
+        {
+            if (!File.Exists(StorePath)) return [];
+            return JsonSerializer.Deserialize<List<AcervoCodeAssignment>>(
+                File.ReadAllText(StorePath)) ?? [];
+        }
+        catch { return []; }
+    }
+
+    private static void SaveUnlocked(IEnumerable<AcervoCodeAssignment> items)
+    {
+        Directory.CreateDirectory(System.IO.Path.GetDirectoryName(StorePath)!);
+        var temp = StorePath + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(
+            items.OrderBy(item => item.Code, StringComparer.OrdinalIgnoreCase)
+                 .ThenBy(item => item.Path, StringComparer.OrdinalIgnoreCase),
+            new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(temp, StorePath, true);
+    }
+
+    private static string Normalize(string path)
+    {
+        try { return System.IO.Path.GetFullPath(path ?? ""); }
+        catch { return path ?? ""; }
+    }
+
+    private static bool IsInsideOrSame(string path, string folder)
+    {
+        if (string.Equals(path, folder, StringComparison.OrdinalIgnoreCase))
+            return true;
+        var prefix = folder.TrimEnd(System.IO.Path.DirectorySeparatorChar,
+            System.IO.Path.AltDirectorySeparatorChar) +
+            System.IO.Path.DirectorySeparatorChar;
+        return path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+    }
+}
+''', encoding="utf-8")
+
+# MainWindow: mostrar código no Acervo, edição direta e seleção múltipla.
+main_file = root / "MainWindow.xaml.cs"
+main = main_file.read_text(encoding="utf-8")
+
+record_old = '''    private sealed record LegacyFolderShortcut(string Name, string Path, string Glyph);'''
+record_new = '''    private sealed record LegacyFolderShortcut(string Name, string Path, string Glyph, string Code = "");'''
+if record_old not in main:
+    raise SystemExit("LegacyFolderShortcut não encontrado")
+main = main.replace(record_old, record_new, 1)
+
+top_old = '''                .Select(path => new LegacyFolderShortcut(Path.GetFileName(path), path,
+                    LegacyFolderGlyph(Path.GetFileName(path))))
+                .ToArray();
+            LegacyQuickFolderList.ItemsSource =
+                new[] { new LegacyFolderShortcut("INÍCIO", _legacyAcervoRoot, "⌂") }
+                    .Concat(top).ToArray();
+            LegacySubfolderList.ItemsSource = Directory.EnumerateDirectories(_legacyAcervoCurrent)
+                .OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase)
+                .Select(path => new LegacyFolderShortcut(Path.GetFileName(path), path,
+                    LegacyFolderGlyph(Path.GetFileName(path))))
+                .ToArray();'''
+top_new = '''                .Select(path => new LegacyFolderShortcut(Path.GetFileName(path), path,
+                    LegacyFolderGlyph(Path.GetFileName(path)), AcervoCodeStore.ResolveDirect(path)))
+                .ToArray();
+            LegacyQuickFolderList.ItemsSource =
+                new[] { new LegacyFolderShortcut("INÍCIO", _legacyAcervoRoot, "⌂",
+                    AcervoCodeStore.ResolveDirect(_legacyAcervoRoot)) }
+                    .Concat(top).ToArray();
+            LegacySubfolderList.ItemsSource = Directory.EnumerateDirectories(_legacyAcervoCurrent)
+                .OrderBy(path => Path.GetFileName(path), StringComparer.CurrentCultureIgnoreCase)
+                .Select(path => new LegacyFolderShortcut(Path.GetFileName(path), path,
+                    LegacyFolderGlyph(Path.GetFileName(path)), AcervoCodeStore.ResolveDirect(path)))
+                .ToArray();'''
+if top_old not in main:
+    raise SystemExit("Criação de atalhos do Acervo não encontrada")
+main = main.replace(top_old, top_new, 1)
+
+load_old = '''                .OrderBy(Path.GetFileName)
+                .Take(5000)
+                .Select(QueueEntry.FromFile)
+                .ToArray());'''
+load_new = '''                .OrderBy(Path.GetFileName)
+                .Take(5000)
+                .Select(path =>
+                {
+                    var item = QueueEntry.FromFile(path);
+                    item.Code = AcervoCodeStore.ResolveForPath(path);
+                    return item;
+                })
+                .ToArray());'''
+if load_old not in main:
+    raise SystemExit("Carga de itens do Acervo não encontrada")
+main = main.replace(load_old, load_new, 1)
+
+add_old = '''        _engine.Insert(QueueEntry.FromFile(audio.Path), afterId);
+        SetStatus("Áudio incluído na grade: " + audio.Title);'''
+add_new = '''        var inserted = QueueEntry.FromFile(audio.Path);
+        inserted.Code = AcervoCodeStore.ResolveForPath(audio.Path);
+        _engine.Insert(inserted, afterId);
+        SetStatus("Áudio incluído na grade: " + audio.Title);'''
+if add_old in main:
+    main = main.replace(add_old, add_new, 1)
+
+methods = r'''
+    private void LegacyAcervoSetCode_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = LibraryGrid?.SelectedItems?.OfType<QueueEntry>().ToArray() ?? [];
+        if (selected.Length == 0 && LibraryGrid?.SelectedItem is QueueEntry single)
+            selected = [single];
+        if (selected.Length == 0)
+        {
+            SetStatus("Selecione um ou mais itens do Acervo.", true);
+            return;
+        }
+
+        var current = selected.Length == 1
+            ? AcervoCodeStore.ResolveDirect(selected[0].Path) : "";
+        var code = AskQuickPadText(
+            selected.Length == 1 ? "Código do item" : $"Código para {selected.Length} itens",
+            current);
+        if (string.IsNullOrWhiteSpace(code)) return;
+
+        foreach (var item in selected)
+        {
+            AcervoCodeStore.Set(item.Path, code, false);
+            item.Code = code.Trim().ToUpperInvariant();
+        }
+        LibraryGrid?.Items.Refresh();
+        SetStatus(selected.Length == 1
+            ? $"Código {code.Trim().ToUpperInvariant()} salvo para {selected[0].Title}."
+            : $"Código {code.Trim().ToUpperInvariant()} aplicado a {selected.Length} itens.");
+    }
+
+    private void LegacyAcervoRemoveCode_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = LibraryGrid?.SelectedItems?.OfType<QueueEntry>().ToArray() ?? [];
+        if (selected.Length == 0 && LibraryGrid?.SelectedItem is QueueEntry single)
+            selected = [single];
+        foreach (var item in selected)
+        {
+            AcervoCodeStore.Remove(item.Path);
+            item.Code = AcervoCodeStore.ResolveForPath(item.Path);
+        }
+        LibraryGrid?.Items.Refresh();
+        SetStatus("Código específico removido. Se houver código na pasta, ele volta a ser herdado.");
+    }
+
+    private void LegacyFolderCode_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Tag: LegacyFolderShortcut folder }) return;
+        var current = AcervoCodeStore.ResolveDirect(folder.Path);
+        var code = AskQuickPadText("Código da pasta " + folder.Name, current);
+        if (string.IsNullOrWhiteSpace(code)) return;
+
+        AcervoCodeStore.Set(folder.Path, code, true);
+        RefreshLegacyAcervo();
+        SetStatus($"Código {code.Trim().ToUpperInvariant()} salvo na pasta {folder.Name}. " +
+                  "Os itens internos herdam esse código.");
+    }
+
+    private void LegacyFolderRemoveCode_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem { Tag: LegacyFolderShortcut folder }) return;
+        AcervoCodeStore.Remove(folder.Path);
+        RefreshLegacyAcervo();
+        SetStatus("Código removido da pasta " + folder.Name + ".");
+    }
+
+'''
+if "private void LegacyAcervoSetCode_Click" not in main:
+    anchor = "    private void LegacyFolderShortcutButton_Click"
+    pos = main.find(anchor)
+    if pos < 0:
+        raise SystemExit("Ponto de inserção dos códigos do Acervo não encontrado")
+    main = main[:pos] + methods + main[pos:]
+
+main_file.write_text(main, encoding="utf-8")
+
+# XAML: seleção múltipla e menus de contexto no próprio Acervo.
+xaml_file = root / "MainWindow.xaml"
+xaml = xaml_file.read_text(encoding="utf-8")
+
+quick_button_old = '''                          <Button Tag="{Binding Path}" Click="LegacyFolderShortcutButton_Click"
+                                  HorizontalContentAlignment="Stretch" Padding="4,7" Margin="3,1"
+                                  Background="#1B4053" ToolTip="{Binding Path}">'''
+quick_button_new = '''                          <Button Tag="{Binding Path}" Click="LegacyFolderShortcutButton_Click"
+                                  HorizontalContentAlignment="Stretch" Padding="4,7" Margin="3,1"
+                                  Background="#1B4053" ToolTip="{Binding Path}">
+                            <Button.ContextMenu>
+                              <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                <MenuItem Header="Código..." Tag="{Binding}" Click="LegacyFolderCode_Click" />
+                                <MenuItem Header="Remover código específico" Tag="{Binding}" Click="LegacyFolderRemoveCode_Click" />
+                              </ContextMenu>
+                            </Button.ContextMenu>'''
+if quick_button_old not in xaml:
+    raise SystemExit("Botão de pasta rápida não encontrado")
+xaml = xaml.replace(quick_button_old, quick_button_new, 1)
+
+sub_button_old = '''                        <Button Tag="{Binding Path}" Click="LegacyFolderShortcutButton_Click"
+                                ToolTip="{Binding Path}" Padding="8,8" Margin="3"
+                                Width="125" MinHeight="77" Background="#274A65"
+                                BorderBrush="#426B85">'''
+sub_button_new = '''                        <Button Tag="{Binding Path}" Click="LegacyFolderShortcutButton_Click"
+                                ToolTip="{Binding Path}" Padding="8,8" Margin="3"
+                                Width="125" MinHeight="77" Background="#274A65"
+                                BorderBrush="#426B85">
+                          <Button.ContextMenu>
+                            <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                              <MenuItem Header="Código..." Tag="{Binding}" Click="LegacyFolderCode_Click" />
+                              <MenuItem Header="Remover código específico" Tag="{Binding}" Click="LegacyFolderRemoveCode_Click" />
+                            </ContextMenu>
+                          </Button.ContextMenu>'''
+if sub_button_old not in xaml:
+    raise SystemExit("Botão de subpasta não encontrado")
+xaml = xaml.replace(sub_button_old, sub_button_new, 1)
+
+# Mostrar código nas pastas.
+folder_name_old = '''                            <TextBlock Text="{Binding Name}" FontSize="10" MaxWidth="112"
+                                       HorizontalAlignment="Center" FontWeight="Bold"
+                                       TextTrimming="CharacterEllipsis" />'''
+folder_name_new = '''                            <TextBlock Text="{Binding Name}" FontSize="10" MaxWidth="112"
+                                       HorizontalAlignment="Center" FontWeight="Bold"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding Code, StringFormat=[{0}]}" FontSize="9"
+                                       HorizontalAlignment="Center" Foreground="#90E6CB" />'''
+if folder_name_old in xaml:
+    xaml = xaml.replace(folder_name_old, folder_name_new, 1)
+
+# DataGrid do acervo principal: seleção múltipla + menu de contexto.
+grid_old = '''              <DataGrid x:Name="LibraryGrid" AlternationCount="2"
+                        HeadersVisibility="None" RowHeaderWidth="0"
+                        HorizontalScrollBarVisibility="Disabled"
+                        MouseDoubleClick="LibraryGrid_MouseDoubleClick"
+                        PreviewMouseLeftButtonDown="LibraryGrid_PreviewMouseLeftButtonDown"
+                        PreviewMouseMove="LibraryGrid_PreviewMouseMove">'''
+grid_new = '''              <DataGrid x:Name="LibraryGrid" AlternationCount="2"
+                        HeadersVisibility="None" RowHeaderWidth="0"
+                        SelectionMode="Extended" SelectionUnit="FullRow"
+                        HorizontalScrollBarVisibility="Disabled"
+                        MouseDoubleClick="LibraryGrid_MouseDoubleClick"
+                        PreviewMouseLeftButtonDown="LibraryGrid_PreviewMouseLeftButtonDown"
+                        PreviewMouseMove="LibraryGrid_PreviewMouseMove">
+                <DataGrid.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="Código..." Click="LegacyAcervoSetCode_Click" />
+                    <MenuItem Header="Remover código específico" Click="LegacyAcervoRemoveCode_Click" />
+                  </ContextMenu>
+                </DataGrid.ContextMenu>'''
+if grid_old not in xaml:
+    raise SystemExit("LibraryGrid não encontrado")
+xaml = xaml.replace(grid_old, grid_new, 1)
+
+# Coluna visual de código no LibraryGrid.
+cols_anchor = '''                <DataGrid.Columns>'''
+cols_new = '''                <DataGrid.Columns>
+                  <DataGridTextColumn Binding="{Binding Code}" Width="62" IsReadOnly="True">
+                    <DataGridTextColumn.ElementStyle>
+                      <Style TargetType="TextBlock">
+                        <Setter Property="Foreground" Value="#90E6CB" />
+                        <Setter Property="FontWeight" Value="Bold" />
+                        <Setter Property="VerticalAlignment" Value="Center" />
+                        <Setter Property="Margin" Value="4,0,4,0" />
+                      </Style>
+                    </DataGridTextColumn.ElementStyle>
+                  </DataGridTextColumn>'''
+if cols_anchor not in xaml:
+    raise SystemExit("Colunas do LibraryGrid não encontradas")
+xaml = xaml.replace(cols_anchor, cols_new, 1)
+
+xaml_file.write_text(xaml, encoding="utf-8")
+
 print("V40: editor e pre-escuta restaurados da V39; Acesso Rapido preservado.")
