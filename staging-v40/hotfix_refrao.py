@@ -2228,3 +2228,17 @@ _extra_patch = pathlib.Path(__file__).with_name("hotfix_operacional_r3.py")
 if not _extra_patch.exists():
     raise SystemExit("hotfix_operacional_r3.py não encontrado")
 exec(compile(_extra_patch.read_text(encoding="utf-8"), str(_extra_patch), "exec"), globals())
+
+
+# INTEGRACAO CATARINA MARCADORES
+_markers_patch = pathlib.Path(__file__).with_name("hotfix_marcadores_integracao.py")
+if not _markers_patch.exists():
+    raise SystemExit("hotfix_marcadores_integracao.py não encontrado")
+exec(compile(_markers_patch.read_text(encoding="utf-8"), str(_markers_patch), "exec"), globals())
+
+
+# LAYOUT COMPACTO E RESPONSIVO
+_layout_patch = pathlib.Path(__file__).with_name("hotfix_layout_compacto.py")
+if not _layout_patch.exists():
+    raise SystemExit("hotfix_layout_compacto.py não encontrado")
+exec(compile(_layout_patch.read_text(encoding="utf-8"), str(_layout_patch), "exec"), globals())
