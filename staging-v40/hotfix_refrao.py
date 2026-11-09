@@ -731,6 +731,152 @@ if center_old not in main:
     raise SystemExit("Centralizar operacional não encontrado")
 main = main.replace(center_old, center_new, 1)
 
+
+# Acesso Rápido arrastável: soltar uma pasta na grade sorteia 1 áudio e fixa o resultado.
+quick_drag_fields_old = '''    private IReadOnlyList<OperationalScheduleRow>? _operationalBrowseRows;
+    private IReadOnlyList<PlannedAudioRow> _operationalBrowsePlanRows = [];'''
+quick_drag_fields_new = '''    private IReadOnlyList<OperationalScheduleRow>? _operationalBrowseRows;
+    private IReadOnlyList<PlannedAudioRow> _operationalBrowsePlanRows = [];
+    private Point _quickFolderDragStart;
+    private string? _quickFolderDragPath;
+    private bool _quickFolderDragPerformed;'''
+if quick_drag_fields_old not in main:
+    raise SystemExit("Campos de navegação operacional para drag do Acesso Rápido não encontrados")
+main = main.replace(quick_drag_fields_old, quick_drag_fields_new, 1)
+
+quick_click_old = '''    private void LegacyFolderShortcutButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string folder })
+            _ = NavigateLegacyAcervoAsync(folder);
+    }'''
+quick_click_new = '''    private void LegacyFolderShortcutButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_quickFolderDragPerformed)
+        {
+            _quickFolderDragPerformed = false;
+            e.Handled = true;
+            return;
+        }
+
+        if (sender is FrameworkElement { Tag: string folder })
+            _ = NavigateLegacyAcervoAsync(folder);
+    }
+
+    private void LegacyFolderShortcutButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string folder } || !Directory.Exists(folder))
+            return;
+
+        _quickFolderDragPath = folder;
+        _quickFolderDragStart = e.GetPosition(sender as IInputElement);
+        _quickFolderDragPerformed = false;
+    }
+
+    private void LegacyFolderShortcutButton_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed ||
+            sender is not FrameworkElement element ||
+            string.IsNullOrWhiteSpace(_quickFolderDragPath) ||
+            !Directory.Exists(_quickFolderDragPath))
+            return;
+
+        var position = e.GetPosition(element);
+        if (Math.Abs(position.X - _quickFolderDragStart.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(position.Y - _quickFolderDragStart.Y) < SystemParameters.MinimumVerticalDragDistance)
+            return;
+
+        var folder = _quickFolderDragPath;
+        _quickFolderDragPath = null;
+        _quickFolderDragPerformed = true;
+
+        var data = new DataObject();
+        data.SetData("Catarina.QuickFolderPath", folder);
+        DragDrop.DoDragDrop(element, data, DragDropEffects.Copy);
+    }'''
+if quick_click_old not in main:
+    raise SystemExit("Clique da pasta do Acesso Rápido não encontrado")
+main = main.replace(quick_click_old, quick_click_new, 1)
+
+drag_over_old = '''            else if (e.Data.GetDataPresent(typeof(PauseMarkerDrag))) e.Effects = DragDropEffects.Copy;
+            else if (e.Data.GetData(typeof(ReadingItem)) is ReadingItem) e.Effects = DragDropEffects.Copy;'''
+drag_over_new = '''            else if (e.Data.GetDataPresent(typeof(PauseMarkerDrag))) e.Effects = DragDropEffects.Copy;
+            else if (e.Data.GetData("Catarina.QuickFolderPath") is string quickFolder &&
+                     Directory.Exists(quickFolder))
+                e.Effects = (target is null || target.CanEditQueue)
+                    ? DragDropEffects.Copy : DragDropEffects.None;
+            else if (e.Data.GetData(typeof(ReadingItem)) is ReadingItem) e.Effects = DragDropEffects.Copy;'''
+if drag_over_old not in main:
+    raise SystemExit("DragOver da grade não encontrado para pasta do Acesso Rápido")
+main = main.replace(drag_over_old, drag_over_new, 1)
+
+drop_sig_old = '''    private void OperationalScheduleGrid_Drop(object sender, DragEventArgs e)'''
+drop_sig_new = '''    private async void OperationalScheduleGrid_Drop(object sender, DragEventArgs e)'''
+if drop_sig_old not in main:
+    raise SystemExit("Drop da grade não encontrado")
+main = main.replace(drop_sig_old, drop_sig_new, 1)
+
+drop_audio_old = '''        else if (e.Data.GetData(typeof(QueueEntry)) is QueueEntry audio)
+        {
+            if (CanDropAcrossOperationalCategories(null, target, audio)) AddLibraryAudio(audio, ResolveInsertionAfterId(target));
+            else SetStatus("Inserção bloqueada pelas permissões de categoria em Ajustes > Programação.", true);
+        }'''
+drop_audio_new = '''        else if (e.Data.GetData("Catarina.QuickFolderPath") is string quickFolder &&
+                 Directory.Exists(quickFolder))
+        {
+            SetStatus("Sorteando áudio da pasta " + Path.GetFileName(quickFolder) + "…");
+            try
+            {
+                var picked = await Task.Run(() =>
+                {
+                    try
+                    {
+                        var candidates = Directory.EnumerateFiles(quickFolder, "*.*",
+                                SearchOption.AllDirectories)
+                            .Where(file => AudioExtensions.Contains(Path.GetExtension(file)))
+                            .ToArray();
+                        if (candidates.Length == 0) return null;
+                        return candidates[Random.Shared.Next(candidates.Length)];
+                    }
+                    catch
+                    {
+                        return null;
+                    }
+                });
+
+                if (string.IsNullOrWhiteSpace(picked) || !File.Exists(picked))
+                {
+                    SetStatus("Nenhum MP3/WAV encontrado na pasta " +
+                        Path.GetFileName(quickFolder) + ".", true);
+                }
+                else
+                {
+                    var randomAudio = QueueEntry.FromFile(picked);
+                    if (CanDropAcrossOperationalCategories(null, target, randomAudio))
+                    {
+                        AddLibraryAudio(randomAudio, ResolveInsertionAfterId(target));
+                        SetStatus("🎲 " + Path.GetFileName(quickFolder) + ": " +
+                            randomAudio.Title + " · sorteado e fixado na grade.");
+                    }
+                    else
+                    {
+                        SetStatus("Inserção bloqueada pelas permissões de categoria em Ajustes > Programação.", true);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                SetStatus("Não foi possível sortear a pasta: " + ex.Message, true);
+            }
+        }
+        else if (e.Data.GetData(typeof(QueueEntry)) is QueueEntry audio)
+        {
+            if (CanDropAcrossOperationalCategories(null, target, audio)) AddLibraryAudio(audio, ResolveInsertionAfterId(target));
+            else SetStatus("Inserção bloqueada pelas permissões de categoria em Ajustes > Programação.", true);
+        }'''
+if drop_audio_old not in main:
+    raise SystemExit("Trecho de inserção de áudio no Drop não encontrado")
+main = main.replace(drop_audio_old, drop_audio_new, 1)
+
 main_file.write_text(main, encoding="utf-8")
 
 # 3) Manter somente a correção já aprovada do Acesso Rápido.
@@ -810,6 +956,21 @@ card_cols_new = '''                                      <ColumnDefinition Width
                                       <ColumnDefinition Width="1" />'''
 if card_cols_old in xaml:
     xaml = xaml.replace(card_cols_old, card_cols_new, 1)
+
+
+# Pastas do Acesso Rápido podem ser arrastadas para a playlist.
+quick_drag_xaml_old = '''                          <Button Tag="{Binding Path}" Click="LegacyFolderShortcutButton_Click"
+                                  HorizontalContentAlignment="Stretch" Padding="4,7" Margin="3,1"
+                                  Background="#1B4053" ToolTip="{Binding Path}">'''
+quick_drag_xaml_new = '''                          <Button Tag="{Binding Path}" Click="LegacyFolderShortcutButton_Click"
+                                  PreviewMouseLeftButtonDown="LegacyFolderShortcutButton_PreviewMouseLeftButtonDown"
+                                  PreviewMouseMove="LegacyFolderShortcutButton_PreviewMouseMove"
+                                  HorizontalContentAlignment="Stretch" Padding="4,7" Margin="3,1"
+                                  Background="#1B4053"
+                                  ToolTip="Clique para abrir · arraste para a grade para sortear 1 áudio">'''
+if quick_drag_xaml_old not in xaml:
+    raise SystemExit("Botão do Acesso Rápido não encontrado para habilitar arrastar")
+xaml = xaml.replace(quick_drag_xaml_old, quick_drag_xaml_new, 1)
 
 xaml_file.write_text(xaml, encoding="utf-8")
 
