@@ -201,8 +201,8 @@ jobs:
         shell: pwsh
         run: |
           $parts = @(Get-ChildItem -LiteralPath 'staging-v40' -Filter 'v40.part.*' -File | Sort-Object Name)
-          if ($parts.Count -ne 7) {
-            throw "Esperados 7 blocos da V40; encontrados $($parts.Count)"
+          if ($parts.Count -ne 8) {
+            throw "Esperados 8 blocos da V40; encontrados $($parts.Count)"
           }
 
           $encoded = ($parts | ForEach-Object { (Get-Content -LiteralPath $_.FullName -Raw).Trim() }) -join ''
