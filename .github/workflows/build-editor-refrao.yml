@@ -1,6 +1,11 @@
 name: Gerar Catarina Editor de Refrão
 
 on:
+  push:
+    branches:
+      - catarina-editor-refrao-standalone
+    paths:
+      - '.github/workflows/build-editor-refrao.yml'
   workflow_dispatch:
 
 jobs:
@@ -46,7 +51,7 @@ jobs:
       - name: Upload do Catarina Editor de Refrão
         uses: actions/upload-artifact@v4
         with:
-          name: Catarina_Editor_de_Refrao_Windows_x64
+          name: Catarina_Editor_de_Refrao_IA_MIX_Windows_x64
           path: publish/editor-refrao/Catarina.Editor.Refrao.exe
           if-no-files-found: error
           retention-days: 30
