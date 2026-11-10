@@ -85,9 +85,14 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $src = 'rev6-fonte'
+          New-Item -ItemType Directory -Force -Path 'fonte-limpa' | Out-Null
+          Copy-Item -Path 'rev6-fonte/main','rev6-fonte/editor' -Destination 'fonte-limpa' -Recurse -Force
+          Get-ChildItem -Path 'fonte-limpa' -Recurse -Directory |
+            Where-Object { $_.Name -in @('bin','obj') } |
+            Sort-Object { $_.FullName.Length } -Descending |
+            ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force }
           $target = 'entrega/CODIGO_FONTE_Catarina_V40_Rev6.zip'
-          Compress-Archive -Path "$src/main", "$src/editor" -DestinationPath $target -CompressionLevel Optimal -Force
+          Compress-Archive -Path 'fonte-limpa/main','fonte-limpa/editor' -DestinationPath $target -CompressionLevel Optimal -Force
           @'
           CATARINA AUTOMACAO FM V40 — REVISAO 6
           Os EXEs foram compilados pelo GitHub Actions em Windows x64 com .NET SDK 10.
