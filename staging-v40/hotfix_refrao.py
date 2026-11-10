@@ -2242,3 +2242,10 @@ _layout_patch = pathlib.Path(__file__).with_name("hotfix_layout_compacto.py")
 if not _layout_patch.exists():
     raise SystemExit("hotfix_layout_compacto.py não encontrado")
 exec(compile(_layout_patch.read_text(encoding="utf-8"), str(_layout_patch), "exec"), globals())
+
+
+# TRANSICAO GOVERNADA PELO CATARINA MARCADORES
+_transition_patch = pathlib.Path(__file__).with_name("hotfix_transicao_marcadores.py")
+if not _transition_patch.exists():
+    raise SystemExit("hotfix_transicao_marcadores.py não encontrado")
+exec(compile(_transition_patch.read_text(encoding="utf-8"), str(_transition_patch), "exec"), globals())
