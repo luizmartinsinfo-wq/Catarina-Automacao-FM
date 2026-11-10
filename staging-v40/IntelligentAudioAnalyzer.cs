@@ -92,6 +92,8 @@ public static class IntelligentAudioAnalyzer
         var useful = DetectUsefulBounds(envelope);
         var bpm = DetectBpm(envelope);
         var chorus = DetectChorus(envelope, useful.Start, useful.End);
+        var intro = DetectIntro(envelope, useful.Start, useful.End);
+        var outro = DetectOutro(envelope, useful.Start, useful.End);
         var transition = DetectTransition(envelope, useful.Start, useful.End);
 
         var averageEnergy = envelope.Energy.Length == 0 ? 0 : envelope.Energy.Average();
@@ -109,12 +111,16 @@ public static class IntelligentAudioAnalyzer
             UsefulEndSeconds = useful.End,
             ChorusStartSeconds = chorus.Start,
             ChorusEndSeconds = chorus.End,
+            IntroEndSeconds = intro.Confidence >= 0.55 ? intro.Start : 0,
+            OutroStartSeconds = outro.Confidence >= 0.55 ? outro.Start : 0,
             TransitionStartSeconds = transition.Start,
             Bpm = bpm.Bpm,
             Energy = Math.Round(energyScore * 100, 1),
             PeakDbfs = ToDbfs(envelope.Peak),
             RmsDbfs = ToDbfs(envelope.Rms),
             ChorusConfidence = Math.Round(chorus.Confidence * 100, 1),
+            IntroConfidence = Math.Round(intro.Confidence * 100, 1),
+            OutroConfidence = Math.Round(outro.Confidence * 100, 1),
             TransitionConfidence = Math.Round(transition.Confidence * 100, 1),
             TransitionHint = transition.Hint
         };
@@ -304,6 +310,86 @@ public static class IntelligentAudioAnalyzer
             0.55 * bestSimilarity +
             0.45 * Math.Clamp((bestScore - 0.45) / 0.55, 0, 1), 0, 1);
         return (startSec, endSec, confidence);
+    }
+
+    private static (double Start, double Confidence) DetectIntro(
+        Envelope env, double usefulStart, double usefulEnd)
+    {
+        var startSec = Math.Min(usefulEnd, usefulStart + 2.0);
+        var endSec = Math.Min(usefulEnd - 6.0, usefulStart + 35.0);
+        if (endSec <= startSec + 2) return (0, 0);
+
+        var start = Math.Clamp((int)Math.Round(startSec / env.FrameSeconds), 1, env.Energy.Length - 2);
+        var end = Math.Clamp((int)Math.Round(endSec / env.FrameSeconds), start, env.Energy.Length - 2);
+        var window = Math.Max(2, (int)Math.Round(1.5 / env.FrameSeconds));
+        var flux95 = Math.Max(1e-9, Percentile(env.Flux, 0.95));
+        var energyMedian = Math.Max(1e-9, Percentile(env.Energy, 0.50));
+
+        double bestScore = 0;
+        var best = start;
+        for (var i = start; i <= end; i++)
+        {
+            var prevStart = Math.Max(0, i - window);
+            var prevLen = Math.Max(1, i - prevStart);
+            var nextLen = Math.Max(1, Math.Min(window, env.Energy.Length - i));
+            var prev = Mean(env.Energy, prevStart, prevLen);
+            var next = Mean(env.Energy, i, nextLen);
+            var rise = Math.Clamp((next - prev) / energyMedian, 0, 1);
+            var onset = Math.Clamp(env.Flux[i] / flux95, 0, 1);
+            var score = onset * 0.58 + rise * 0.42;
+
+            // Evita marcar um ataque isolado muito cedo como fim de intro.
+            var secondsFromStart = i * env.FrameSeconds - usefulStart;
+            if (secondsFromStart < 4) score *= 0.75;
+
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = i;
+            }
+        }
+
+        var confidence = Math.Clamp((bestScore - 0.28) / 0.62, 0, 0.92);
+        return (Math.Clamp(best * env.FrameSeconds, usefulStart, usefulEnd), confidence);
+    }
+
+    private static (double Start, double Confidence) DetectOutro(
+        Envelope env, double usefulStart, double usefulEnd)
+    {
+        var tailWindowSeconds = Math.Clamp((usefulEnd - usefulStart) * 0.22, 12, 36);
+        var startSec = Math.Max(usefulStart + 8, usefulEnd - tailWindowSeconds);
+        var endSec = Math.Max(startSec, usefulEnd - 2.5);
+        if (endSec <= startSec + 1) return (0, 0);
+
+        var start = Math.Clamp((int)Math.Round(startSec / env.FrameSeconds), 1, env.Energy.Length - 2);
+        var end = Math.Clamp((int)Math.Round(endSec / env.FrameSeconds), start, env.Energy.Length - 2);
+        var window = Math.Max(2, (int)Math.Round(1.5 / env.FrameSeconds));
+        var globalMedian = Math.Max(1e-9, Percentile(env.Energy, 0.50));
+
+        double bestScore = 0;
+        var best = start;
+        for (var i = start; i <= end; i++)
+        {
+            var prevStart = Math.Max(0, i - window);
+            var prevLen = Math.Max(1, i - prevStart);
+            var nextLen = Math.Max(1, Math.Min(window, env.Energy.Length - i));
+            var prev = Mean(env.Energy, prevStart, prevLen);
+            var next = Mean(env.Energy, i, nextLen);
+            var decline = Math.Clamp((prev - next) / Math.Max(1e-9, prev), 0, 1);
+            var quietAfter = Math.Clamp(1.0 - next / globalMedian, 0, 1);
+            var lateWeight = Math.Clamp((i * env.FrameSeconds - startSec) /
+                Math.Max(1, endSec - startSec), 0.35, 1.0);
+            var score = (decline * 0.70 + quietAfter * 0.30) * lateWeight;
+
+            if (score > bestScore)
+            {
+                bestScore = score;
+                best = i;
+            }
+        }
+
+        var confidence = Math.Clamp((bestScore - 0.22) / 0.58, 0, 0.90);
+        return (Math.Clamp(best * env.FrameSeconds, usefulStart, usefulEnd), confidence);
     }
 
     private static (double Start, double Confidence, string Hint) DetectTransition(
