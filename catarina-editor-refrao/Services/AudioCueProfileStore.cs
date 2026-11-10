@@ -18,6 +18,10 @@ public sealed record AudioCueProfile
     public double AutoLevelStrength { get; init; } = 0.85;
     public string MixMode { get; init; } = "AUTO";
     public double OverlapSeconds { get; init; } = 2.0;
+    public double IntroEndSeconds { get; init; }
+    public double OutroStartSeconds { get; init; }
+    public double FadeOutStartSeconds { get; init; }
+    public double FadeEndSeconds { get; init; }
 
     public AudioCueProfile Validated(double totalSeconds)
     {
@@ -54,6 +58,8 @@ public sealed record AudioCueProfile
         var mixMode = string.Equals(MixMode, "MANUAL", StringComparison.OrdinalIgnoreCase)
             ? "MANUAL" : "AUTO";
         var overlap = Math.Clamp(double.IsFinite(OverlapSeconds) ? OverlapSeconds : 2.0, 0.1, 8.0);
+        double OptionalMarker(double value, double min, double max) =>
+            double.IsFinite(value) && value > 0 ? Math.Clamp(value, min, max) : 0;
 
         return this with
         {
@@ -68,7 +74,11 @@ public sealed record AudioCueProfile
             AutoLevelTargetDbfs = levelTarget,
             AutoLevelStrength = levelStrength,
             MixMode = mixMode,
-            OverlapSeconds = overlap
+            OverlapSeconds = overlap,
+            IntroEndSeconds = OptionalMarker(IntroEndSeconds, playStart, endAt),
+            OutroStartSeconds = OptionalMarker(OutroStartSeconds, playStart, endAt),
+            FadeOutStartSeconds = OptionalMarker(FadeOutStartSeconds, playStart, endAt),
+            FadeEndSeconds = OptionalMarker(FadeEndSeconds, playStart, endAt)
         };
     }
 }
