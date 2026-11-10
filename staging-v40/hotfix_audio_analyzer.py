@@ -275,6 +275,16 @@ Check(autoProfile.MarkerOrigin == "AUTO" &&
     "Analyzer cria perfil musical AUTO com inicio, entrada MIX e transicao");
 Check(!AudioAnalysisProfilePolicy.IsManualProtected(autoProfile),
     "perfil AUTO pode ser atualizado por nova analise");
+var uncertainAnalysis = autoAnalysis with { TransitionConfidence = 48, ChorusConfidence = 30 };
+var uncertainProfile = AudioAnalysisProfilePolicy.BuildAutoProfile(
+    uncertainAnalysis, "Música", new AudioCueProfile());
+Check(uncertainProfile.TransitionStartSeconds == 0 &&
+      uncertainProfile.ChorusStartSeconds == 0,
+    "baixa confianca nao inventa marcador de transicao ou refrao");
+var uncertainFallback = CueTransitionPolicy.Evaluate(
+    uncertainProfile, 180, 198.5, 1.5, 2);
+Check(!uncertainFallback.UsesMarker && uncertainFallback.Ready,
+    "sem marcador confiavel, transicao usa politica automatica existente");
 var manualProfile = autoProfile with { MarkerOrigin = "MANUAL", TransitionStartSeconds = 190 };
 Check(AudioAnalysisProfilePolicy.IsManualProtected(manualProfile),
     "ajuste MANUAL do Marcadores fica protegido do Analyzer");
