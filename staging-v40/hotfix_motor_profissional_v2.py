@@ -335,3 +335,40 @@ if needle not in main:
     raise SystemExit("ponto UpdateLegacyTransport para INTRO não encontrado")
 main = main.replace(needle, replacement, 1)
 main_file.write_text(main, encoding="utf-8")
+
+
+# 5) Testes de regressão do motor profissional.
+tests_file = root / "tests" / "Program.cs"
+tests = tests_file.read_text(encoding="utf-8")
+needle = '''    File.WriteAllText(v28JournalPath, "{ arquivo quebrado");
+    var v28Corrupt = new OperatorPlanJournal(v28JournalPath);'''
+replacement = '''    var markerCue = new AudioCueProfile
+    {
+        PlayStartSeconds = 0,
+        TransitionStartSeconds = 8,
+        EndAtSeconds = 10,
+        TransitionInStartSeconds = 1.25,
+        GainDb = 2.5
+    };
+    var beforeMarker = CueTransitionPolicy.Evaluate(markerCue, 7.98, 10, 2.02, 2);
+    var onMarker = CueTransitionPolicy.Evaluate(markerCue, 8.00, 10, 2.00, 2);
+    Check(!beforeMarker.Ready && onMarker.Ready && onMarker.UsesMarker &&
+        Math.Abs(onMarker.WindowSeconds - 2) < 0.001,
+        "marcador TRANSICAO governa o disparo exato, sem antecipacao por silencio");
+
+    var validatedProfessional = markerCue.Validated(12);
+    Check(Math.Abs(validatedProfessional.TransitionInStartSeconds - 1.25) < 0.001 &&
+        Math.Abs(validatedProfessional.GainDb - 2.5) < 0.001,
+        "ENTRADA MIX e ganho por arquivo sobrevivem a validacao compartilhada");
+
+    var fallbackTransition = CueTransitionPolicy.Evaluate(
+        new AudioCueProfile(), 5, 10, 1.5, 2);
+    Check(fallbackTransition.Ready && !fallbackTransition.UsesMarker,
+        "sem marcador explicito, motor conserva fallback automatico");
+
+    File.WriteAllText(v28JournalPath, "{ arquivo quebrado");
+    var v28Corrupt = new OperatorPlanJournal(v28JournalPath);'''
+if needle not in tests:
+    raise SystemExit("ponto de testes profissionais não encontrado")
+tests = tests.replace(needle, replacement, 1)
+tests_file.write_text(tests, encoding="utf-8")
