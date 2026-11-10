@@ -2249,3 +2249,10 @@ _transition_patch = pathlib.Path(__file__).with_name("hotfix_transicao_marcadore
 if not _transition_patch.exists():
     raise SystemExit("hotfix_transicao_marcadores.py não encontrado")
 exec(compile(_transition_patch.read_text(encoding="utf-8"), str(_transition_patch), "exec"), globals())
+
+
+# MOTOR PROFISSIONAL V2
+_prof_patch = pathlib.Path(__file__).with_name("hotfix_motor_profissional_v2.py")
+if not _prof_patch.exists():
+    raise SystemExit("hotfix_motor_profissional_v2.py não encontrado")
+exec(compile(_prof_patch.read_text(encoding="utf-8"), str(_prof_patch), "exec"), globals())
