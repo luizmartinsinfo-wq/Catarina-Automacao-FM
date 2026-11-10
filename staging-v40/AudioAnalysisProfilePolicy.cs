@@ -52,9 +52,9 @@ public static class AudioAnalysisProfilePolicy
             PlayStartSeconds = analysis.UsefulStartSeconds,
             EndAtSeconds = analysis.UsefulEndSeconds,
             TransitionInStartSeconds = music ? analysis.UsefulStartSeconds : 0,
-            TransitionStartSeconds = music ? analysis.TransitionStartSeconds : 0,
-            ChorusStartSeconds = music ? analysis.ChorusStartSeconds : 0,
-            ChorusEndSeconds = music ? analysis.ChorusEndSeconds : 0,
+            TransitionStartSeconds = music && analysis.TransitionConfidence >= 65\n                ? analysis.TransitionStartSeconds : 0,
+            ChorusStartSeconds = music && analysis.ChorusConfidence >= 60\n                ? analysis.ChorusStartSeconds : 0,
+            ChorusEndSeconds = music && analysis.ChorusConfidence >= 60\n                ? analysis.ChorusEndSeconds : 0,
             IntroEndSeconds = music && analysis.IntroConfidence >= 55
                 ? analysis.IntroEndSeconds : 0,
             OutroStartSeconds = music && analysis.OutroConfidence >= 55
