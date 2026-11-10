@@ -39,7 +39,7 @@ public static class AudioAnalysisProfilePolicy
             ? Math.Clamp(analysis.UsefulEndSeconds - analysis.TransitionStartSeconds, 0.1, 8.0)
             : existing.OverlapSeconds;
 
-        return existing with
+        return (existing with
         {
             PlayStartSeconds = analysis.UsefulStartSeconds,
             EndAtSeconds = analysis.UsefulEndSeconds,
@@ -57,6 +57,6 @@ public static class AudioAnalysisProfilePolicy
             AnalysisConfidence = confidence,
             AnalyzerVersion = analysis.AnalyzerVersion,
             AnalyzedAtUtc = analysis.AnalyzedAtUtc
-        }.Validated(analysis.DurationSeconds);
+        }).Validated(analysis.DurationSeconds);
     }
 }
