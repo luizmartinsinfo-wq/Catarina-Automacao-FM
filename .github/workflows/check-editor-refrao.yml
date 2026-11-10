@@ -27,27 +27,14 @@ jobs:
       - name: Compilar sem gerar EXE
         run: dotnet build catarina-editor-refrao/Catarina.Editor.Refrao.csproj -c Release -r win-x64 --no-restore -p:UseAppHost=false
 
-
-      - name: Publicar EXE Windows x64
-        shell: pwsh
-        run: |
-          $publish = Join-Path $PWD 'catarina-editor-refrao\publish'
-          dotnet publish catarina-editor-refrao/Catarina.Editor.Refrao.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false --no-restore -o "$publish"
-          if ($LASTEXITCODE -ne 0) { throw 'Publicacao Catarina Marcadores 2 falhou' }
-
-          $exe = Get-ChildItem -LiteralPath $publish -Filter '*.exe' -File | Select-Object -First 1
-          if (-not $exe) { throw 'EXE do Catarina Marcadores 2 nao encontrado' }
-
-          New-Item -ItemType Directory -Path 'catarina-editor-refrao-output' -Force | Out-Null
-          $dest = 'catarina-editor-refrao-output/Catarina.Marcadores.exe'
-          Copy-Item -LiteralPath $exe.FullName -Destination $dest -Force
-          Get-Item -LiteralPath $dest | Format-List FullName,Length
-          Get-FileHash -Algorithm SHA256 $dest
-
-      - name: Disponibilizar Catarina Marcadores 2
+      - name: Empacotar fonte do Catarina Marcadores 2
         uses: actions/upload-artifact@v4
         with:
-          name: Catarina_Marcadores_2_Windows11
-          path: catarina-editor-refrao-output/Catarina.Marcadores.exe
+          name: Catarina_Marcadores_2_Fonte
+          path: |
+            catarina-editor-refrao/**
+            !catarina-editor-refrao/bin/**
+            !catarina-editor-refrao/obj/**
+            !catarina-editor-refrao/publish/**
           if-no-files-found: error
           retention-days: 30
