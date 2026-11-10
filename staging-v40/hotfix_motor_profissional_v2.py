@@ -55,8 +55,8 @@ new_record = r'''public sealed record AudioCueProfile
             0, endAt);
         var transitionStart = Math.Clamp(
             double.IsFinite(TransitionStartSeconds) && TransitionStartSeconds > 0
-                ? TransitionStartSeconds : endAt,
-            playStart, endAt);
+                ? TransitionStartSeconds : 0,
+            0, endAt);
         var gainDb = Math.Clamp(double.IsFinite(GainDb) ? GainDb : 0, -24, 24);
         var normalizeTarget = NormalizeTargetPeakPercent <= 0
             ? 99.9 : Math.Clamp(NormalizeTargetPeakPercent, 1, 100);
