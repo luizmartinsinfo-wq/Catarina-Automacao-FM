@@ -29,8 +29,9 @@ public static class AudioAnalysisProfilePolicy
     public static AudioCueProfile BuildAutoProfile(
         IntelligentAudioAnalysis analysis, string? purpose, AudioCueProfile existing)
     {
-        purpose = AcervoCodeStore.NormalizePurpose(purpose);
-        var music = purpose.Equals("Música", StringComparison.OrdinalIgnoreCase);
+        var normalizedPurpose = (purpose ?? "").Trim();
+        var music = normalizedPurpose.Equals("Música", StringComparison.OrdinalIgnoreCase) ||
+                    normalizedPurpose.Equals("Music", StringComparison.OrdinalIgnoreCase);
         var confidence = music
             ? Math.Clamp((analysis.ChorusConfidence + analysis.TransitionConfidence) / 2d, 0, 100)
             : Math.Clamp(analysis.TransitionConfidence, 0, 100);
@@ -39,7 +40,7 @@ public static class AudioAnalysisProfilePolicy
             ? Math.Clamp(analysis.UsefulEndSeconds - analysis.TransitionStartSeconds, 0.1, 8.0)
             : existing.OverlapSeconds;
 
-        return (existing with
+        var validated = (existing with
         {
             PlayStartSeconds = analysis.UsefulStartSeconds,
             EndAtSeconds = analysis.UsefulEndSeconds,
@@ -58,5 +59,16 @@ public static class AudioAnalysisProfilePolicy
             AnalyzerVersion = analysis.AnalyzerVersion,
             AnalyzedAtUtc = analysis.AnalyzedAtUtc
         }).Validated(analysis.DurationSeconds);
+
+        // Para conteúdos não musicais, zero significa "sem marcador explícito".
+        // Assim a política por finalidade (vinheta seca, comercial, locução etc.)
+        // continua governando a transição.
+        return music ? validated : validated with
+        {
+            TransitionInStartSeconds = 0,
+            TransitionStartSeconds = 0,
+            ChorusStartSeconds = 0,
+            ChorusEndSeconds = 0
+        };
     }
 }
