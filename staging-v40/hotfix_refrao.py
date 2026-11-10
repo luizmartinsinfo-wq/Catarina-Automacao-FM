@@ -2256,3 +2256,10 @@ _prof_patch = pathlib.Path(__file__).with_name("hotfix_motor_profissional_v2.py"
 if not _prof_patch.exists():
     raise SystemExit("hotfix_motor_profissional_v2.py não encontrado")
 exec(compile(_prof_patch.read_text(encoding="utf-8"), str(_prof_patch), "exec"), globals())
+
+
+# CATARINA AUDIO ANALYZER AUTOMATICO
+_analyzer_patch = pathlib.Path(__file__).with_name("hotfix_audio_analyzer.py")
+if not _analyzer_patch.exists():
+    raise SystemExit("hotfix_audio_analyzer.py não encontrado")
+exec(compile(_analyzer_patch.read_text(encoding="utf-8"), str(_analyzer_patch), "exec"), globals())
