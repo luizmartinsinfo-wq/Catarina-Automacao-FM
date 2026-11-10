@@ -267,3 +267,71 @@ xaml = must_prof(xaml,
 xaml_file.write_text(xaml, encoding="utf-8")
 
 print("Motor Profissional V2 aplicado.")
+
+
+# 4) Contagem de INTRO / indicação de OUTRO no card NO AR.
+engine_file = root / "Services" / "StudioPlaybackEngine.cs"
+engine = engine_file.read_text(encoding="utf-8")
+anchor = '''    public (TimeSpan Position, TimeSpan Duration, bool Active) AirProgress
+    {'''
+if anchor not in engine:
+    raise SystemExit("AirProgress não encontrado")
+intro_prop = '''    public double AirSourcePositionSeconds
+    {
+        get
+        {
+            lock (_sync)
+                return _currentDeck.SourcePositionSeconds;
+        }
+    }
+
+'''
+engine = engine.replace(anchor, intro_prop + anchor, 1)
+engine_file.write_text(engine, encoding="utf-8")
+
+xaml_file = root / "MainWindow.xaml"
+xaml = xaml_file.read_text(encoding="utf-8")
+xaml = must_prof(xaml,
+'''                <TextBlock Text="Reprodução automática no ar" Foreground="#DAB98B" FontSize="9" />''',
+'''                <TextBlock x:Name="LegacyOnAirCueText" Text="Reprodução automática no ar"
+                           Foreground="#DAB98B" FontSize="9" />''',
+"texto de INTRO no card NO AR")
+xaml_file.write_text(xaml, encoding="utf-8")
+
+main_file = root / "MainWindow.xaml.cs"
+main = main_file.read_text(encoding="utf-8")
+needle = '''        if (LegacyLastAudioText is not null)
+            LegacyLastAudioText.Text = LastMusicTitle();
+
+        var paused = _engine.IsPaused || _engine.IsWaitingOnPauseCommand;'''
+replacement = '''        if (LegacyLastAudioText is not null)
+            LegacyLastAudioText.Text = LastMusicTitle();
+
+        if (LegacyOnAirCueText is not null)
+        {
+            var cueText = "Reprodução automática no ar";
+            if (onAir is not null && !string.IsNullOrWhiteSpace(onAir.Path))
+            {
+                var profile = AudioCueProfileStore.Get(onAir.Path);
+                var sourcePosition = _engine.AirSourcePositionSeconds;
+                if (double.IsFinite(sourcePosition))
+                {
+                    if (profile.IntroEndSeconds > sourcePosition + 0.05)
+                    {
+                        var introRemaining = TimeSpan.FromSeconds(
+                            Math.Max(0, profile.IntroEndSeconds - sourcePosition));
+                        cueText = "INTRO  " + CountdownLabel(introRemaining);
+                    }
+                    else if (profile.OutroStartSeconds > 0 &&
+                             sourcePosition >= profile.OutroStartSeconds)
+                        cueText = "OUTRO · janela de saída";
+                }
+            }
+            LegacyOnAirCueText.Text = cueText;
+        }
+
+        var paused = _engine.IsPaused || _engine.IsWaitingOnPauseCommand;'''
+if needle not in main:
+    raise SystemExit("ponto UpdateLegacyTransport para INTRO não encontrado")
+main = main.replace(needle, replacement, 1)
+main_file.write_text(main, encoding="utf-8")
