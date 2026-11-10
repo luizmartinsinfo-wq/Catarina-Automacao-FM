@@ -16,6 +16,7 @@ public partial class MainWindow : Window
     private readonly TransitionPreviewPlayer _transitionPreview = new();
     private readonly DispatcherTimer _progressTimer;
     private readonly string? _initialPath;
+    private readonly string? _initialNextPath;
     private string? _audioPath;
     private double _duration;
     private bool _syncing;
@@ -23,9 +24,10 @@ public partial class MainWindow : Window
     private PeakGainAnalysis? _peakAnalysis;
     private string? _nextAudioPath;
 
-    public MainWindow(string? initialPath = null)
+    public MainWindow(string? initialPath = null, string? initialNextPath = null)
     {
         _initialPath = initialPath;
+        _initialNextPath = initialNextPath;
         InitializeComponent();
 
         Timeline.MarkerChanged += Timeline_MarkerChanged;
@@ -63,6 +65,13 @@ public partial class MainWindow : Window
 
         if (!string.IsNullOrWhiteSpace(_initialPath) && File.Exists(_initialPath))
             await OpenAudioAsync(_initialPath);
+
+        if (!string.IsNullOrWhiteSpace(_initialNextPath) && File.Exists(_initialNextPath))
+        {
+            _nextAudioPath = Path.GetFullPath(_initialNextPath);
+            NextAudioText.Text = Path.GetFileName(_nextAudioPath);
+            StatusText.Text = "MIX A → B carregado pela grade. Use OUVIR MIX A → B para conferir a passagem.";
+        }
     }
 
     private void LoadDevices()
