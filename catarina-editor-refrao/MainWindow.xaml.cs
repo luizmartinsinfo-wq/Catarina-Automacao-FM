@@ -181,9 +181,11 @@ public partial class MainWindow : Window
             }
 
             PlayStartSlider.Value = profile.PlayStartSeconds;
+            IntroEndSlider.Value = profile.IntroEndSeconds;
             TransitionInSlider.Value = profile.TransitionInStartSeconds;
             ChorusStartSlider.Value = profile.ChorusStartSeconds;
             ChorusEndSlider.Value = profile.ChorusEndSeconds;
+            OutroStartSlider.Value = profile.OutroStartSeconds;
             TransitionStartSlider.Value = profile.TransitionStartSeconds;
             EndAtSlider.Value = profile.EndAtSeconds <= 0 ? _duration : profile.EndAtSeconds;
             GainSlider.Value = profile.GainDb;
@@ -193,9 +195,11 @@ public partial class MainWindow : Window
 
             Timeline.SetMarkers(
                 PlayStartSlider.Value,
+                IntroEndSlider.Value,
                 TransitionInSlider.Value,
                 ChorusStartSlider.Value,
                 ChorusEndSlider.Value,
+                OutroStartSlider.Value,
                 TransitionStartSlider.Value,
                 EndAtSlider.Value);
 
@@ -210,9 +214,11 @@ public partial class MainWindow : Window
     private IEnumerable<Slider> MarkerSliders()
     {
         yield return PlayStartSlider;
+        yield return IntroEndSlider;
         yield return TransitionInSlider;
         yield return ChorusStartSlider;
         yield return ChorusEndSlider;
+        yield return OutroStartSlider;
         yield return TransitionStartSlider;
         yield return EndAtSlider;
     }
@@ -242,16 +248,20 @@ public partial class MainWindow : Window
         try
         {
             PlayStartSlider.Value = Timeline.GetMarker(CueMarker.PlayStart);
+            IntroEndSlider.Value = Timeline.GetMarker(CueMarker.IntroEnd);
             TransitionInSlider.Value = Timeline.GetMarker(CueMarker.TransitionIn);
             ChorusStartSlider.Value = Timeline.GetMarker(CueMarker.ChorusStart);
             ChorusEndSlider.Value = Timeline.GetMarker(CueMarker.ChorusEnd);
+            OutroStartSlider.Value = Timeline.GetMarker(CueMarker.OutroStart);
             TransitionStartSlider.Value = Timeline.GetMarker(CueMarker.TransitionStart);
             EndAtSlider.Value = Timeline.GetMarker(CueMarker.EndAt);
 
             PlayStartValue.Text = FormatTime(PlayStartSlider.Value);
+            IntroEndValue.Text = FormatTime(IntroEndSlider.Value);
             TransitionInValue.Text = FormatTime(TransitionInSlider.Value);
             ChorusStartValue.Text = FormatTime(ChorusStartSlider.Value);
             ChorusEndValue.Text = FormatTime(ChorusEndSlider.Value);
+            OutroStartValue.Text = FormatTime(OutroStartSlider.Value);
             TransitionStartValue.Text = FormatTime(TransitionStartSlider.Value);
             EndAtValue.Text = FormatTime(EndAtSlider.Value);
         }
@@ -265,9 +275,11 @@ public partial class MainWindow : Window
         new AudioCueProfile
         {
             PlayStartSeconds = Timeline.GetMarker(CueMarker.PlayStart),
+            IntroEndSeconds = Timeline.GetMarker(CueMarker.IntroEnd),
             TransitionInStartSeconds = Timeline.GetMarker(CueMarker.TransitionIn),
             ChorusStartSeconds = Timeline.GetMarker(CueMarker.ChorusStart),
             ChorusEndSeconds = Timeline.GetMarker(CueMarker.ChorusEnd),
+            OutroStartSeconds = Timeline.GetMarker(CueMarker.OutroStart),
             TransitionStartSeconds = Timeline.GetMarker(CueMarker.TransitionStart),
             EndAtSeconds = Timeline.GetMarker(CueMarker.EndAt),
             GainDb = GainSlider.Value,
@@ -290,9 +302,11 @@ public partial class MainWindow : Window
         return new AudioCueProfile
         {
             PlayStartSeconds = 0,
+            IntroEndSeconds = 0,
             TransitionInStartSeconds = 0,
             ChorusStartSeconds = chorusStart,
             ChorusEndSeconds = chorusEnd,
+            OutroStartSeconds = 0,
             TransitionStartSeconds = transition,
             EndAtSeconds = endAt,
             MixMode = "AUTO",
@@ -302,9 +316,11 @@ public partial class MainWindow : Window
 
     private static bool IsEmpty(AudioCueProfile profile) =>
         profile.PlayStartSeconds == 0 &&
+        profile.IntroEndSeconds == 0 &&
         profile.TransitionInStartSeconds == 0 &&
         profile.ChorusStartSeconds == 0 &&
         profile.ChorusEndSeconds == 0 &&
+        profile.OutroStartSeconds == 0 &&
         profile.TransitionStartSeconds == 0 &&
         profile.EndAtSeconds == 0 &&
         Math.Abs(profile.GainDb) < 0.0001;
