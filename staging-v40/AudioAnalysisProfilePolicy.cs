@@ -32,8 +32,15 @@ public static class AudioAnalysisProfilePolicy
         var normalizedPurpose = (purpose ?? "").Trim();
         var music = normalizedPurpose.Equals("Música", StringComparison.OrdinalIgnoreCase) ||
                     normalizedPurpose.Equals("Music", StringComparison.OrdinalIgnoreCase);
-        var confidence = music
-            ? Math.Clamp((analysis.ChorusConfidence + analysis.TransitionConfidence) / 2d, 0, 100)
+        var structureScores = new[]
+        {
+            analysis.ChorusConfidence,
+            analysis.TransitionConfidence,
+            analysis.IntroConfidence,
+            analysis.OutroConfidence
+        }.Where(x => x > 0).ToArray();
+        var confidence = music && structureScores.Length > 0
+            ? Math.Clamp(structureScores.Average(), 0, 100)
             : Math.Clamp(analysis.TransitionConfidence, 0, 100);
 
         var overlap = music
@@ -48,8 +55,10 @@ public static class AudioAnalysisProfilePolicy
             TransitionStartSeconds = music ? analysis.TransitionStartSeconds : 0,
             ChorusStartSeconds = music ? analysis.ChorusStartSeconds : 0,
             ChorusEndSeconds = music ? analysis.ChorusEndSeconds : 0,
-            IntroEndSeconds = 0,
-            OutroStartSeconds = 0,
+            IntroEndSeconds = music && analysis.IntroConfidence >= 55
+                ? analysis.IntroEndSeconds : 0,
+            OutroStartSeconds = music && analysis.OutroConfidence >= 55
+                ? analysis.OutroStartSeconds : 0,
             FadeOutStartSeconds = 0,
             FadeEndSeconds = 0,
             MixMode = "AUTO",
