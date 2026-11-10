@@ -1,0 +1,108 @@
+name: Catarina V40 Rev6 - Windows x64
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Catarina_V40_Rev6_Codigo_Fonte_e_Compilacao_Windows.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compilar:
+    name: Compilar Automacao e Marcadores
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Baixar o repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar .NET SDK 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Extrair fontes exatas da revisao 6
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'Catarina_V40_Rev6_Codigo_Fonte_e_Compilacao_Windows.zip'
+          if (-not (Test-Path -LiteralPath $zip)) {
+            throw "Falta o arquivo $zip na raiz do repositorio. Envie primeiro o ZIP completo da Revisao 6."
+          }
+          New-Item -ItemType Directory -Force -Path 'rev6-fonte' | Out-Null
+          Expand-Archive -LiteralPath $zip -DestinationPath 'rev6-fonte' -Force
+          foreach ($name in @('main/Catarina.Native.csproj','editor/Catarina.Editor.Refrao.csproj')) {
+            if (-not (Test-Path -LiteralPath (Join-Path 'rev6-fonte' $name))) {
+              throw "Projeto C# ausente no ZIP: $name"
+            }
+          }
+          Get-FileHash -Algorithm SHA256 -LiteralPath $zip
+
+      - name: Executar testes de logica
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tests = @(
+            'rev6-fonte/main/tests/TimelineSmoke.csproj',
+            'rev6-fonte/main/tests/AcervoGlobalSearchSmoke/AcervoGlobalSearchSmoke.csproj'
+          )
+          foreach ($p in $tests) {
+            if (Test-Path -LiteralPath $p) {
+              dotnet run --project $p -c Release
+              if ($LASTEXITCODE -ne 0) { throw "Teste falhou: $p" }
+            }
+          }
+
+      - name: Compilar e publicar EXEs Windows x64
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path 'entrega','publish-main','publish-editor' | Out-Null
+          $opts = @('-c','Release','-r','win-x64','--self-contained','true',
+            '-p:PublishSingleFile=true',
+            '-p:IncludeNativeLibrariesForSelfExtract=true',
+            '-p:EnableCompressionInSingleFile=true',
+            '-p:PublishTrimmed=false',
+            '-p:DebugType=None',
+            '-p:DebugSymbols=false')
+          dotnet publish 'rev6-fonte/main/Catarina.Native.csproj' @opts -o 'publish-main'
+          if ($LASTEXITCODE -ne 0) { throw 'Compilacao do Catarina Automacao falhou' }
+          dotnet publish 'rev6-fonte/editor/Catarina.Editor.Refrao.csproj' @opts -o 'publish-editor'
+          if ($LASTEXITCODE -ne 0) { throw 'Compilacao do Catarina Marcadores falhou' }
+
+          Copy-Item 'publish-main/Catarina.Native.exe' 'entrega/Catarina_Automacao_FM_V40_Rev6.exe'
+          Copy-Item 'publish-editor/Catarina.Marcadores.exe' 'entrega/Catarina.Marcadores.exe'
+          foreach ($exe in @('entrega/Catarina_Automacao_FM_V40_Rev6.exe','entrega/Catarina.Marcadores.exe')) {
+            if ((Get-Item -LiteralPath $exe).Length -lt 100000) {
+              throw "Executavel inesperadamente pequeno: $exe"
+            }
+          }
+
+      - name: Empacotar fontes e EXEs da mesma revisao
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $src = 'rev6-fonte'
+          $target = 'entrega/CODIGO_FONTE_Catarina_V40_Rev6.zip'
+          Compress-Archive -Path "$src/main", "$src/editor" -DestinationPath $target -CompressionLevel Optimal -Force
+          @'
+          CATARINA AUTOMACAO FM V40 — REVISAO 6
+          Os EXEs foram compilados pelo GitHub Actions em Windows x64 com .NET SDK 10.
+          A pasta CODIGO_FONTE corresponde aos arquivos da mesma compilacao.
+          Realizar testes de audio e comportamento fora do AR oficial antes de utilizar.
+          '@ | Set-Content 'entrega/LEIA-ME.txt' -Encoding UTF8
+          Get-ChildItem -Path 'entrega' -File |
+            ForEach-Object { $hash=Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256; "$($hash.Hash)  $($_.Name)" } |
+            Set-Content -Path 'entrega/SHA256.txt' -Encoding ASCII
+          Compress-Archive -Path 'entrega/*' -DestinationPath 'Catarina_V40_Rev6_2EXEs_E_FONTE.zip' -CompressionLevel Optimal -Force
+
+      - name: Disponibilizar o pacote compilado
+        uses: actions/upload-artifact@v4
+        with:
+          name: Catarina_V40_Rev6_2EXEs_E_FONTE
+          path: Catarina_V40_Rev6_2EXEs_E_FONTE.zip
+          if-no-files-found: error
+          retention-days: 30
