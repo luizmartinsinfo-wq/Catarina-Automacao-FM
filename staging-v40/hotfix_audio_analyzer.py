@@ -84,8 +84,7 @@ settings = must_analyzer(settings,
         };
         actions.Children.Add(create); actions.Children.Add(existing);
         actions.Children.Add(edit); actions.Children.Add(visibility);
-        actions.Children.Add(remove); actions.Children.Add(refresh);
-        actions.Children.Add(analyze);''',
+        actions.Children.Add(remove); actions.Children.Add(refresh);''',
 "botão ANALISAR ACERVO")
 
 settings = must_analyzer(settings,
@@ -93,14 +92,25 @@ settings = must_analyzer(settings,
 
         var grid = new DataGrid''',
 '''        panel.Children.Add(toolbar);
-        panel.Children.Add(new TextBlock
+
+        var analyzerBar = new DockPanel
+        {
+            Margin = new Thickness(7, 0, 7, 8),
+            LastChildFill = true
+        };
+        analyze.HorizontalAlignment = HorizontalAlignment.Left;
+        analyze.Margin = new Thickness(0, 0, 10, 0);
+        DockPanel.SetDock(analyze, Dock.Left);
+        analyzerBar.Children.Add(analyze);
+        analyzerBar.Children.Add(new TextBlock
         {
             Text = "CATARINA AUDIO ANALYZER · novos MP3/WAV são analisados automaticamente em segundo plano. " +
-                   "Use ANALISAR ACERVO uma vez para preparar os arquivos já existentes. Perfis MANUAIS ficam protegidos.",
+                   "Use este botão uma vez para preparar os arquivos já existentes. Perfis MANUAIS ficam protegidos.",
             Foreground = new SolidColorBrush(Color.FromRgb(144, 230, 203)),
             TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(7, 0, 7, 8)
+            VerticalAlignment = VerticalAlignment.Center
         });
+        panel.Children.Add(analyzerBar);
 
         var grid = new DataGrid''',
 "explicação Analyzer")
