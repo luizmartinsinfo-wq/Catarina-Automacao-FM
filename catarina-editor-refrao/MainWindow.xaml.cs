@@ -288,7 +288,9 @@ public partial class MainWindow : Window
             AutoLevelTargetDbfs = -16.0,
             AutoLevelStrength = 0.85,
             MixMode = SelectedMixMode(),
-            OverlapSeconds = EffectiveOverlapSeconds()
+            OverlapSeconds = EffectiveOverlapSeconds(),
+            MarkerOrigin = "MANUAL",
+            AnalyzedAtUtc = DateTime.UtcNow
         }.Validated(_duration);
 
     private static AudioCueProfile SuggestedProfile(double duration)
