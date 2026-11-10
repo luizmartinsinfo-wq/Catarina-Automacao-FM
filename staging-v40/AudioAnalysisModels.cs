@@ -12,12 +12,16 @@ public sealed record IntelligentAudioAnalysis
     public double UsefulEndSeconds { get; init; }
     public double ChorusStartSeconds { get; init; }
     public double ChorusEndSeconds { get; init; }
+    public double IntroEndSeconds { get; init; }
+    public double OutroStartSeconds { get; init; }
     public double TransitionStartSeconds { get; init; }
     public double Bpm { get; init; }
     public double Energy { get; init; }
     public double PeakDbfs { get; init; }
     public double RmsDbfs { get; init; }
     public double ChorusConfidence { get; init; }
+    public double IntroConfidence { get; init; }
+    public double OutroConfidence { get; init; }
     public double TransitionConfidence { get; init; }
     public string TransitionHint { get; init; } = "";
 }
