@@ -18,8 +18,10 @@ public partial class App : Application
     {
         try
         {
-            var initial = e.Args.FirstOrDefault(File.Exists);
-            var window = new MainWindow(initial);
+            var audioArgs = e.Args.Where(File.Exists).Take(2).ToArray();
+            var initial = audioArgs.FirstOrDefault();
+            var next = audioArgs.Skip(1).FirstOrDefault();
+            var window = new MainWindow(initial, next);
             MainWindow = window;
             window.Show();
         }
