@@ -272,7 +272,7 @@ print("Motor Profissional V2 aplicado.")
 # 4) Contagem de INTRO / indicação de OUTRO no card NO AR.
 engine_file = root / "Services" / "StudioPlaybackEngine.cs"
 engine = engine_file.read_text(encoding="utf-8")
-anchor = '''    public (TimeSpan Position, TimeSpan Duration, bool Active) AirProgress
+anchor = '''    public (TimeSpan Position, TimeSpan Duration, bool Active, bool CanSeek) AirProgress
     {'''
 if anchor not in engine:
     raise SystemExit("AirProgress não encontrado")
