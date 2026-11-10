@@ -18,6 +18,10 @@ public sealed record AudioCueProfile
     public double AutoLevelStrength { get; init; } = 0.85;
     public string MixMode { get; init; } = "AUTO";
     public double OverlapSeconds { get; init; } = 2.0;
+    public string MarkerOrigin { get; init; } = "";
+    public double AnalysisConfidence { get; init; }
+    public int AnalyzerVersion { get; init; }
+    public DateTime AnalyzedAtUtc { get; init; }
     public double IntroEndSeconds { get; init; }
     public double OutroStartSeconds { get; init; }
     public double FadeOutStartSeconds { get; init; }
