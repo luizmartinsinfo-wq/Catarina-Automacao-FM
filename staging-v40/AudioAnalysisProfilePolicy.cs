@@ -1,0 +1,62 @@
+namespace Catarina.Native.Services;
+
+public static class AudioAnalysisProfilePolicy
+{
+    public static bool IsManualProtected(AudioCueProfile profile)
+    {
+        if (profile is null) return false;
+        if (profile.MarkerOrigin.Equals("MANUAL", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (profile.MarkerOrigin.Equals("AUTO", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        // Perfis antigos não tinham MarkerOrigin. Se já contêm decisões reais,
+        // trate-os como manuais para nunca apagar trabalho do operador.
+        return profile.PlayStartSeconds > 0.01 ||
+               profile.TransitionInStartSeconds > 0.01 ||
+               profile.TransitionStartSeconds > 0.01 ||
+               profile.EndAtSeconds > 0.01 ||
+               profile.ChorusStartSeconds > 0.01 ||
+               profile.ChorusEndSeconds > 0.01 ||
+               profile.IntroEndSeconds > 0.01 ||
+               profile.OutroStartSeconds > 0.01 ||
+               profile.FadeOutStartSeconds > 0.01 ||
+               profile.FadeEndSeconds > 0.01 ||
+               Math.Abs(profile.GainDb) > 0.01 ||
+               profile.MixMode.Equals("MANUAL", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static AudioCueProfile BuildAutoProfile(
+        IntelligentAudioAnalysis analysis, string? purpose, AudioCueProfile existing)
+    {
+        purpose = AcervoCodeStore.NormalizePurpose(purpose);
+        var music = purpose.Equals("Música", StringComparison.OrdinalIgnoreCase);
+        var confidence = music
+            ? Math.Clamp((analysis.ChorusConfidence + analysis.TransitionConfidence) / 2d, 0, 100)
+            : Math.Clamp(analysis.TransitionConfidence, 0, 100);
+
+        var overlap = music
+            ? Math.Clamp(analysis.UsefulEndSeconds - analysis.TransitionStartSeconds, 0.1, 8.0)
+            : existing.OverlapSeconds;
+
+        return existing with
+        {
+            PlayStartSeconds = analysis.UsefulStartSeconds,
+            EndAtSeconds = analysis.UsefulEndSeconds,
+            TransitionInStartSeconds = music ? analysis.UsefulStartSeconds : 0,
+            TransitionStartSeconds = music ? analysis.TransitionStartSeconds : 0,
+            ChorusStartSeconds = music ? analysis.ChorusStartSeconds : 0,
+            ChorusEndSeconds = music ? analysis.ChorusEndSeconds : 0,
+            IntroEndSeconds = 0,
+            OutroStartSeconds = 0,
+            FadeOutStartSeconds = 0,
+            FadeEndSeconds = 0,
+            MixMode = "AUTO",
+            OverlapSeconds = overlap,
+            MarkerOrigin = "AUTO",
+            AnalysisConfidence = confidence,
+            AnalyzerVersion = analysis.AnalyzerVersion,
+            AnalyzedAtUtc = analysis.AnalyzedAtUtc
+        }.Validated(analysis.DurationSeconds);
+    }
+}
