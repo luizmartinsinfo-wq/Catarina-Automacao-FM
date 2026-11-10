@@ -118,13 +118,13 @@ settings = must_analyzer(settings,
 settings = must_analyzer(settings,
 '''            SaveNativeSurface();
             Refresh();
-        };
+        }
 
         create.Click += (_, _) =>''',
 '''            SaveNativeSurface();
             ConfigureAudioAnalyzer();
             Refresh();
-        };
+        }
 
         create.Click += (_, _) =>''',
 "reconfigurar após editar cadastro")
