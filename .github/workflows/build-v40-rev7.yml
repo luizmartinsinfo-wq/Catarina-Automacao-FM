@@ -1,0 +1,128 @@
+name: Catarina V40 Rev7 - Windows x64
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Catarina_V40_Rev7_Fonte_Continuo.zip'
+      - '.github/workflows/build-v40-rev7.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compilar:
+    name: Compilar Automacao e Marcadores
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Baixar o repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar .NET SDK 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Extrair fontes exatas da revisao 7
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'Catarina_V40_Rev7_Fonte_Continuo.zip'
+          if (-not (Test-Path -LiteralPath $zip)) {
+            throw "Falta o arquivo $zip na raiz do repositorio. Envie primeiro o ZIP completo da Revisao 6."
+          }
+          New-Item -ItemType Directory -Force -Path 'rev7-fonte' | Out-Null
+          Expand-Archive -LiteralPath $zip -DestinationPath 'rev7-fonte' -Force
+          foreach ($name in @('main/Catarina.Native.csproj','editor/Catarina.Editor.Refrao.csproj')) {
+            if (-not (Test-Path -LiteralPath (Join-Path 'rev7-fonte' $name))) {
+              throw "Projeto C# ausente no ZIP: $name"
+            }
+          }
+          Get-FileHash -Algorithm SHA256 -LiteralPath $zip
+
+      - name: Executar testes de logica (quando completos)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tests = @(
+            'rev7-fonte/main/tests/TimelineSmoke.csproj',
+            'rev7-fonte/main/tests/AcervoGlobalSearchSmoke/AcervoGlobalSearchSmoke.csproj',
+            'rev7-fonte/main/tests/ContinuousPlaylistSmoke/ContinuousPlaylistSmoke.csproj'
+          )
+          foreach ($p in $tests) {
+            if (-not (Test-Path -LiteralPath $p)) { continue }
+            [xml]$xml = Get-Content -LiteralPath $p -Raw
+            $testDir = Split-Path -Parent (Resolve-Path -LiteralPath $p).Path
+            $missing = @()
+            foreach ($node in $xml.GetElementsByTagName('Compile')) {
+              $rel = [string]$node.GetAttribute('Include')
+              if ([string]::IsNullOrWhiteSpace($rel) -or $rel.Contains('*')) { continue }
+              $full = [IO.Path]::GetFullPath((Join-Path $testDir $rel))
+              if (-not (Test-Path -LiteralPath $full)) { $missing += $rel }
+            }
+            if ($missing.Count -gt 0) {
+              Write-Warning "Projeto de testes incompleto: $p. Omitido, sem aprovar os testes."
+              $missing | ForEach-Object { Write-Warning "Arquivo ausente: $_" }
+              continue
+            }
+            dotnet run --project $p -c Release
+            if ($LASTEXITCODE -ne 0) { throw "Teste falhou: $p" }
+          }
+
+      - name: Compilar e publicar EXEs Windows x64
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path 'entrega','publish-main','publish-editor' | Out-Null
+          $opts = @('-c','Release','-r','win-x64','--self-contained','true',
+            '-p:PublishSingleFile=true',
+            '-p:IncludeNativeLibrariesForSelfExtract=true',
+            '-p:EnableCompressionInSingleFile=true',
+            '-p:PublishTrimmed=false',
+            '-p:DebugType=None',
+            '-p:DebugSymbols=false')
+          dotnet publish 'rev7-fonte/main/Catarina.Native.csproj' @opts -o 'publish-main'
+          if ($LASTEXITCODE -ne 0) { throw 'Compilacao do Catarina Automacao falhou' }
+          dotnet publish 'rev7-fonte/editor/Catarina.Editor.Refrao.csproj' @opts -o 'publish-editor'
+          if ($LASTEXITCODE -ne 0) { throw 'Compilacao do Catarina Marcadores falhou' }
+
+          Copy-Item 'publish-main/Catarina.Native.exe' 'entrega/Catarina_Automacao_FM_V40_Rev7.exe'
+          Copy-Item 'publish-editor/Catarina.Marcadores.exe' 'entrega/Catarina.Marcadores.exe'
+          foreach ($exe in @('entrega/Catarina_Automacao_FM_V40_Rev7.exe','entrega/Catarina.Marcadores.exe')) {
+            if ((Get-Item -LiteralPath $exe).Length -lt 100000) {
+              throw "Executavel inesperadamente pequeno: $exe"
+            }
+          }
+
+      - name: Empacotar fontes e EXEs da mesma revisao
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path 'fonte-limpa' | Out-Null
+          Copy-Item -Path 'rev7-fonte/main','rev7-fonte/editor' -Destination 'fonte-limpa' -Recurse -Force
+          Get-ChildItem -Path 'fonte-limpa' -Recurse -Directory |
+            Where-Object { $_.Name -in @('bin','obj') } |
+            Sort-Object { $_.FullName.Length } -Descending |
+            ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force }
+          $target = 'entrega/CODIGO_FONTE_Catarina_V40_Rev7.zip'
+          Compress-Archive -Path 'fonte-limpa/main','fonte-limpa/editor' -DestinationPath $target -CompressionLevel Optimal -Force
+          @'
+          CATARINA AUTOMACAO FM V40 — REVISAO 6
+          Os EXEs foram compilados pelo GitHub Actions em Windows x64 com .NET SDK 10.
+          A pasta CODIGO_FONTE corresponde aos arquivos da mesma compilacao.
+          Realizar testes de audio e comportamento fora do AR oficial antes de utilizar.
+          '@ | Set-Content 'entrega/LEIA-ME.txt' -Encoding UTF8
+          Get-ChildItem -Path 'entrega' -File |
+            ForEach-Object { $hash=Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256; "$($hash.Hash)  $($_.Name)" } |
+            Set-Content -Path 'entrega/SHA256.txt' -Encoding ASCII
+          Compress-Archive -Path 'entrega/*' -DestinationPath 'Catarina_V40_Rev7_2EXEs_E_FONTE.zip' -CompressionLevel Optimal -Force
+
+      - name: Disponibilizar o pacote compilado
+        uses: actions/upload-artifact@v4
+        with:
+          name: Catarina_V40_Rev7_2EXEs_E_FONTE
+          path: Catarina_V40_Rev7_2EXEs_E_FONTE.zip
+          if-no-files-found: error
+          retention-days: 30
