@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   compilar:
@@ -31,7 +31,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $zip = 'Catarina_V40_Rev7_Fonte_Continuo.zip'
           if (-not (Test-Path -LiteralPath $zip)) {
-            throw "Falta o arquivo $zip na raiz do repositorio. Envie primeiro o ZIP completo da Revisao 6."
+            throw "Falta o arquivo $zip na raiz do repositorio. Envie primeiro o ZIP completo da Revisao 7."
           }
           New-Item -ItemType Directory -Force -Path 'rev7-fonte' | Out-Null
           Expand-Archive -LiteralPath $zip -DestinationPath 'rev7-fonte' -Force
@@ -109,7 +109,7 @@ jobs:
           $target = 'entrega/CODIGO_FONTE_Catarina_V40_Rev7.zip'
           Compress-Archive -Path 'fonte-limpa/main','fonte-limpa/editor' -DestinationPath $target -CompressionLevel Optimal -Force
           @'
-          CATARINA AUTOMACAO FM V40 — REVISAO 6
+          CATARINA AUTOMACAO FM V40 — REVISAO 7
           Os EXEs foram compilados pelo GitHub Actions em Windows x64 com .NET SDK 10.
           A pasta CODIGO_FONTE corresponde aos arquivos da mesma compilacao.
           Realizar testes de audio e comportamento fora do AR oficial antes de utilizar.
@@ -119,10 +119,21 @@ jobs:
             Set-Content -Path 'entrega/SHA256.txt' -Encoding ASCII
           Compress-Archive -Path 'entrega/*' -DestinationPath 'Catarina_V40_Rev7_2EXEs_E_FONTE.zip' -CompressionLevel Optimal -Force
 
-      - name: Disponibilizar o pacote compilado
-        uses: actions/upload-artifact@v4
-        with:
-          name: Catarina_V40_Rev7_2EXEs_E_FONTE
-          path: Catarina_V40_Rev7_2EXEs_E_FONTE.zip
-          if-no-files-found: error
-          retention-days: 30
+      - name: Publicar EXEs na Release privada do repositorio
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'v40-rev7-continuo'
+          $asset = 'Catarina_V40_Rev7_2EXEs_E_FONTE.zip'
+          if (-not (Test-Path -LiteralPath $asset)) { throw 'Pacote de executaveis nao encontrado.' }
+          gh release view $tag --repo $env:GH_REPO 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag "$asset" --repo $env:GH_REPO --clobber
+          } else {
+            gh release create $tag "$asset" --repo $env:GH_REPO --target $env:GITHUB_SHA --title 'Catarina Automacao FM V40 - Rev7' --notes 'Playlist continua, melhorias visuais e insercao futura. Build Windows x64 .NET 10. Testar fora do AR antes de utilizar.'
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao publicar pacote na Release do GitHub.' }
+          gh release view $tag --repo $env:GH_REPO --json assets --jq '.assets[] | [.name,.size,.url] | @tsv'
