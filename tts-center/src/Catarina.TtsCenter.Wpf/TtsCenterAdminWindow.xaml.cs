@@ -55,6 +55,7 @@ public partial class TtsCenterAdminWindow : Window
     private void VoicesButton_Click(object sender, RoutedEventArgs e) => ShowSection("voices");
     private void ProgramsButton_Click(object sender, RoutedEventArgs e) => ShowSection("programs");
     private void PresetsButton_Click(object sender, RoutedEventArgs e) => ShowSection("presets");
+    private void GeneralTracksButton_Click(object sender, RoutedEventArgs e) => ShowSection("general-bed");
 
     private void ShowSection(string section)
     {
@@ -65,13 +66,19 @@ public partial class TtsCenterAdminWindow : Window
         {
             "voices" => "Locutores",
             "programs" => "Programas",
+            "general-bed" => "Trilhas gerais",
             _ => "Prompts e falas"
         };
         _editors.Clear();
         EditorForm.Children.Clear();
         EditorTitle.Text = "Selecione um cadastro";
         EditorHint.Text = "As informações aparecem aqui em campos de edição organizados.";
-        RefreshRows();
+        RefreshRows(section == "general-bed" ? "general" : null);
+        if (section == "general-bed")
+        {
+            _selectedId = "general";
+            RenderEditor();
+        }
         UpdateButtons();
     }
 
@@ -84,6 +91,8 @@ public partial class TtsCenterAdminWindow : Window
                 new ItemRow(v.Id, v.StageName, v.Provider + " · " + v.ProviderVoiceId)),
             "programs" => _snapshot.Catalogue.Programs.Select(p =>
                 new ItemRow(p.Id, p.Name, "Locutor: " + p.DefaultVoiceId)),
+            "general-bed" => new[] { new ItemRow("general", "Biblioteca geral",
+                "Pasta padrão para programas sem trilha exclusiva") },
             _ => _snapshot.Catalogue.Presets.Select(p =>
                 new ItemRow(p.Id, p.Name, p.ProgramId + " · " + p.Kind + " · " +
                     CommandCode.ForPreset(p.Id)))
@@ -140,7 +149,20 @@ public partial class TtsCenterAdminWindow : Window
             ? "Altere os campos e salve. Os prompts são reutilizáveis por execução manual ou agendada."
             : "Este cadastro é protegido. O operador não pode alterar os prompts.";
 
-        if (_section == "voices")
+        if (_section == "general-bed")
+        {
+            TextField("general_folder", "Pasta geral de trilhas MP3/WAV",
+                c.GeneralBackground?.GeneralFolder ?? "");
+            TextField("general_volume", "Volume padrão da trilha (0 a 100%)",
+                (c.GeneralBackground?.DefaultVolumePercent ?? 18).ToString());
+            EditorForm.Children.Add(new TextBlock
+            {
+                Text = "Cada programa pode usar esta pasta, uma pasta exclusiva ou a própria pasta com fallback geral. O loop encerra junto da locução.",
+                Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0,8,0,18)
+            });
+        }
+        else if (_section == "voices")
         {
             var v = c.Voices.FirstOrDefault(v => v.Id == _selectedId);
             TextField("id", "Código interno do locutor", v?.Id ?? "");
@@ -165,6 +187,22 @@ public partial class TtsCenterAdminWindow : Window
             TextField("identity", "Identidade, formato e regras do programa",
                 p?.ProgramIdentityPrompt ?? "", multiline: true);
             TextField("description", "Descrição adicional", p?.Description ?? "", multiline: true);
+            var bed = p?.Background ?? new TtsProgramBackgroundSettings();
+            ChoiceField("bed_source", "Origem da trilha do programa",
+                Enum.GetNames<TtsBackgroundSource>(), bed.Source.ToString());
+            TextField("bed_folder", "Pasta exclusiva deste programa",
+                bed.ProgramFolder);
+            ChoiceField("bed_select", "Seleção da trilha: fixa, rodízio ou sorteio",
+                Enum.GetNames<TtsBackgroundSelection>(), bed.Selection.ToString());
+            TextField("bed_fixed", "Nome do MP3/WAV escolhido (quando modo Fixed)",
+                bed.FixedTrackFileName);
+            CheckField("bed_loop", "Repetir trilha em loop enquanto houver locução", bed.Loop);
+            TextField("bed_volume", "Volume da trilha (0 a 100%)",
+                bed.VolumePercent.ToString());
+            TextField("bed_fade_in", "Fade de entrada (ms)",
+                bed.FadeInMilliseconds.ToString());
+            TextField("bed_fade_out", "Fade de saída (ms)",
+                bed.FadeOutMilliseconds.ToString());
         }
         else
         {
@@ -224,6 +262,58 @@ public partial class TtsCenterAdminWindow : Window
         };
         _editors[key] = input;
         EditorForm.Children.Add(input);
+        if (key is "general_folder" or "bed_folder" or "bed_fixed")
+        {
+            var browse = new Button
+            {
+                Content = key == "bed_fixed" ? "Escolher arquivo MP3/WAV..." :
+                    "Escolher pasta...",
+                Margin = new Thickness(0,-9,0,15),
+                Padding = new Thickness(12,8,12,8),
+                IsEnabled = _access.CanEditTtsConfiguration,
+                Background = new SolidColorBrush(Color.FromRgb(42,91,99)),
+                Foreground = Brushes.WhiteSmoke
+            };
+            browse.Click += (_,_) => BrowseBedLocation(key,input);
+            EditorForm.Children.Add(browse);
+        }
+    }
+
+    private void BrowseBedLocation(string key, TextBox destination)
+    {
+        if (!_access.CanEditTtsConfiguration) return;
+        if (key == "bed_fixed")
+        {
+            var picker = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Selecionar trilha da pasta cadastrada",
+                Filter = "Trilhas MP3/WAV|*.mp3;*.wav"
+            };
+            if (_editors.TryGetValue("bed_folder",out var folder) &&
+                folder is TextBox folderInput && Directory.Exists(folderInput.Text))
+                picker.InitialDirectory = folderInput.Text;
+            if (picker.ShowDialog(this) == true)
+                destination.Text = Path.GetFileName(picker.FileName);
+        }
+        else
+        {
+            var picker = new Microsoft.Win32.OpenFolderDialog
+            {
+                Title = key == "general_folder" ?
+                    "Selecionar pasta geral de trilhas" :
+                    "Selecionar pasta de trilhas deste programa"
+            };
+            if (Directory.Exists(destination.Text))
+                picker.InitialDirectory = destination.Text;
+            if (picker.ShowDialog(this) == true)
+                destination.Text = picker.FolderName;
+        }
+    }
+
+    private int IntegerField(string key)
+    {
+        if (int.TryParse(Field(key),out var value)) return value;
+        throw new InvalidDataException("Informe um número válido para "+key);
     }
 
     private void ChoiceField(string key, string title, IEnumerable<string> choices, string selected)
@@ -282,7 +372,7 @@ public partial class TtsCenterAdminWindow : Window
         var editing = (_selectedId is not null || _newItem) && _editors.Count > 0;
         SaveButton.IsEnabled = _access.CanEditTtsConfiguration && editing;
         RemoveButton.IsEnabled = _access.CanEditTtsConfiguration && !_newItem &&
-                                 _selectedId is not null;
+                                 _selectedId is not null && _section != "general-bed";
         PublishFixedButton.IsEnabled = _access.CanEditTtsConfiguration &&
             _publishFixed is not null && _section == "presets" && !_newItem &&
             _selectedId is not null && _snapshot.Catalogue.Presets.Any(p =>
@@ -297,14 +387,20 @@ public partial class TtsCenterAdminWindow : Window
             (!_newItem && _selectedId is null)) return;
         try
         {
-            var id = Field("id");
-            if (id.Length == 0 || !System.Text.RegularExpressions.Regex.IsMatch(
-                    id, @"^[a-zA-Z][a-zA-Z0-9_-]{1,50}$"))
+            var id = _section == "general-bed" ? "general" : Field("id");
+            if (_section != "general-bed" &&
+                (id.Length == 0 || !System.Text.RegularExpressions.Regex.IsMatch(
+                    id, @"^[a-zA-Z][a-zA-Z0-9_-]{1,50}$")))
                 throw new InvalidDataException("Código deve ter 2 a 51 caracteres, sem espaços.");
 
             var c = TtsProductionCatalogue.ImportJson(
                 TtsProductionCatalogue.ExportJson(_snapshot.Catalogue));
-            if (_section == "voices")
+            if (_section == "general-bed")
+            {
+                c.GeneralBackground = new TtsGeneralBackgroundSettings(
+                    Field("general_folder"),IntegerField("general_volume"));
+            }
+            else if (_section == "voices")
             {
                 var v = new TtsVoiceProfile(id, Field("name"), Field("provider"),
                     Field("voice"), Field("model"), Field("persona"), Field("locale"),
@@ -315,8 +411,15 @@ public partial class TtsCenterAdminWindow : Window
             }
             else if (_section == "programs")
             {
+                if (!Enum.TryParse<TtsBackgroundSource>(Field("bed_source"), out var source) ||
+                    !Enum.TryParse<TtsBackgroundSelection>(Field("bed_select"), out var choice))
+                    throw new InvalidDataException("Origem ou tipo de seleção de trilha inválido.");
+                var bed = new TtsProgramBackgroundSettings(
+                    source, Field("bed_folder"),choice,Field("bed_fixed"),
+                    BoolField("bed_loop"),IntegerField("bed_volume"),
+                    IntegerField("bed_fade_in"),IntegerField("bed_fade_out"));
                 var p = new TtsProgramProfile(id, Field("name"), Field("voice"),
-                    Field("identity"), Field("description"));
+                    Field("identity"), Field("description"),bed);
                 if (_selectedId is not null)
                     c.Programs.RemoveAll(x => x.Id == _selectedId);
                 c.Programs.Add(p);
