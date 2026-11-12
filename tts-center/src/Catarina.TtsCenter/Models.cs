@@ -34,7 +34,8 @@ public sealed record TtsProgramProfile(
     string Name,
     string DefaultVoiceId,
     string ProgramIdentityPrompt,
-    string? Description = null);
+    string? Description = null,
+    TtsProgramBackgroundSettings? Background = null);
 
 public sealed record TtsSpeechPreset(
     string Id,
@@ -73,6 +74,7 @@ public sealed class TtsProductionCatalogue
     public List<TtsVoiceProfile> Voices { get; set; } = [];
     public List<TtsProgramProfile> Programs { get; set; } = [];
     public List<TtsSpeechPreset> Presets { get; set; } = [];
+    public TtsGeneralBackgroundSettings GeneralBackground { get; set; } = new();
 
     public IReadOnlyList<string> Validate()
     {
@@ -91,9 +93,13 @@ public sealed class TtsProductionCatalogue
             errors.Add("Prompts com identificações repetidas");
 
         foreach (var program in Programs)
+        {
             if (!Voices.Any(v => v.Enabled && string.Equals(v.Id, program.DefaultVoiceId,
                     StringComparison.OrdinalIgnoreCase)))
                 errors.Add($"Programa {program.Id}: locutor principal inexistente/inativo");
+            errors.AddRange(TtsBackgroundTrackPlanner.Validate(GeneralBackground,program.Background)
+                .Select(message => $"Trilha do programa {program.Name}: {message}"));
+        }
         foreach (var preset in Presets)
         {
             if (!Programs.Any(p => string.Equals(p.Id, preset.ProgramId, StringComparison.OrdinalIgnoreCase)))
