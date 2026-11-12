@@ -28,6 +28,22 @@ try
     Check(!adapter.IsReadOnly, "Adaptador iniciou em modo somente leitura");
     adapter.ImportVerifiedPlan(verified.Blocks, grade, mapa);
     Check(adapter.Apply(original, grade, mapa).Codes == "M101 M102 M103", "Import inicial incorreto");
+    // Reused WPF positional card with IDENTICAL code must not bind to the
+    // next occurrence's GUID when another editor removes an earlier item.
+    var duplicate = new PlannedTxtBlock(date.AddMinutes(30), "14:30",
+        "D001 D001 D001", "", "GRADE.txt", false) { Source = "GRADE" };
+    adapter.ImportVerifiedPlan(new[] { duplicate }, grade, mapa);
+    var staleDuplicateCard = PlannedAudioProjection.Create(new[] { duplicate })
+        .Single(row => row.Position == 2);
+    var uniqueId = BlockId.Create(DateOnly.FromDateTime(duplicate.ScheduledAt),
+        TimeOnly.FromDateTime(duplicate.ScheduledAt), ScheduleSource.GRADE, duplicate.SourceFile);
+    var directStore = new PlaylistStore(statePath);
+    var firstDuplicate = directStore.Read().Blocks.Single(x=>x.Id==uniqueId).Items[0].Id;
+    Check(directStore.Apply(new EditCommand(EditorOrigin.CatarinaGrade,
+        EditKind.Remove, uniqueId, ItemId:firstDuplicate)).Outcome == EditOutcome.Applied,
+        "Falhou remoção paralela de código repetido");
+    Check(adapter.TryResolveExactItemId(staleDuplicateCard) is null,
+        "Cartão antigo apontou para outro GUID com código igual após exclusão");
     adapter.Commit(original, new[] { "M101", "M103" }, original, grade, mapa,
         new[] { "", "" });
     var edited = adapter.Apply(original, grade, mapa);
