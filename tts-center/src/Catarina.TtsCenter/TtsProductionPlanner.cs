@@ -130,7 +130,7 @@ public static class TtsProductionPlanner
             request.ProgramRunId, preset.Id, preset.ScriptPrompt,
             preset.ExampleSpeech, preset.TtsDeliveryInstructions,
             program.ProgramIdentityPrompt, voice.Provider, voice.ProviderVoiceId,
-            voice.Model, voice.VoicePersona, facts = contextJson, ready, request.Trigger
+            voice.Model, voice.VoicePersona, facts = contextJson, ready
         });
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(signature)));
         return new(
