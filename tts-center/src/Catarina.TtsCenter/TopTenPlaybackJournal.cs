@@ -94,9 +94,9 @@ public sealed class TopTenPlaybackJournal
             throw new InvalidOperationException(
                 "Música tocada não corresponde à próxima posição do Top 10. Nada foi registrado.");
         if (state.Completed.Count > 0 &&
-            ev.StartedAt < state.Completed[^1].EndedAt)
+            ev.EndedAt <= state.Completed[^1].EndedAt)
             throw new InvalidOperationException(
-                "Há sobreposição temporal entre músicas do ranking; verificar eventos do AR.");
+                "Evento do AR terminou antes da música anterior; verificar sequência do ranking.");
 
         var updated = state with
         {
@@ -132,7 +132,7 @@ public sealed class TopTenPlaybackJournal
                 !string.Equals(ev.Artist,song.Artist,StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(ev.Title,song.Title,StringComparison.OrdinalIgnoreCase) ||
                 ev.StartedAt < state.Run.StartedAt ||
-                (i>0 && ev.StartedAt < state.Completed[i-1].EndedAt))
+                (i>0 && ev.EndedAt <= state.Completed[i-1].EndedAt))
                 throw new InvalidDataException("Histórico musical divergente: nenhuma posição será anunciada.");
         }
         return state;
