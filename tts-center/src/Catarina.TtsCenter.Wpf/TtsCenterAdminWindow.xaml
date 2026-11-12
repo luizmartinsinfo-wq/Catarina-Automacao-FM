@@ -155,6 +155,10 @@
                        TextWrapping="Wrap" Foreground="#A7C7D1"
                        VerticalAlignment="Center" FontSize="12"/>
             <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button x:Name="PublishFixedButton" Content="Ativar TTS fixo no TXT"
+                        Click="PublishFixedButton_Click"
+                        Style="{StaticResource ActionButton}" Background="#235D6C"
+                        IsEnabled="False" MinWidth="170"/>
                 <Button x:Name="RemoveButton" Content="Excluir"
                         Click="RemoveButton_Click"
                         Style="{StaticResource ActionButton}" Background="#6B3439"
