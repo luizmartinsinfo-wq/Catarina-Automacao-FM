@@ -37,6 +37,31 @@ public partial class MainWindow
         };
         admin.Click += (_, _) => OpenTtsCenterAdmin();
         IntelligentTtsSummaryPanel.Children.Add(admin);
+        var monitor = new Button
+        {
+            Content = "◷ ACOMPANHAMENTO TTS",
+            Padding = new Thickness(13, 9, 13, 9),
+            Margin = new Thickness(4),
+            ToolTip = "Conferir geração antecipada e erros. Sem modificar a programação."
+        };
+        monitor.Click += (_, _) => OpenTtsPreparationMonitor();
+        IntelligentTtsSummaryPanel.Children.Add(monitor);
+    }
+
+    private void OpenTtsPreparationMonitor()
+    {
+        try
+        {
+            new TtsPreparationMonitorWindow(new TtsPreparationStateStore())
+                { Owner = this }.Show();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+            InvalidDataException or InvalidOperationException or
+            System.Text.Json.JsonException)
+        {
+            MessageBox.Show(this, "Não foi possível abrir o acompanhamento TTS: " +
+                ex.Message, "Acompanhamento TTS", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void OpenTtsCenterAdmin()
