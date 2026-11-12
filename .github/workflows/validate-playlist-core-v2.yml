@@ -140,7 +140,7 @@ jobs:
       # Gera artefato privado em GitHub Actions; NAO abre release, NAO mescla
       # com main e NAO substitui a instalacao que esta no ar.
       - name: Publicar V41 para Windows 11 x64 - teste OFF AIR
-        if: github.event_name == 'push' && github.ref == 'refs/heads/rewrite/playlist-core-v2'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/rewrite/playlist-core-v2') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'rewrite/playlist-core-v2' && github.event.pull_request.head.repo.full_name == github.repository)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -195,7 +195,7 @@ jobs:
           if ((Get-Item $zip).Length -lt 100000) { throw 'Pacote V41 invalido' }
           Write-Host "V41_TEST_PACKAGE_BUILT_OK: $zip / $((Get-Item $zip).Length) bytes"
       - name: Disponibilizar V41 experimental como artefato privado
-        if: github.event_name == 'push' && github.ref == 'refs/heads/rewrite/playlist-core-v2'
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/rewrite/playlist-core-v2') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'rewrite/playlist-core-v2' && github.event.pull_request.head.repo.full_name == github.repository)
         uses: actions/upload-artifact@v4
         with:
           name: Catarina_FM_V41_Playlist_V2_TESTE_OFF_AIR
