@@ -121,3 +121,4 @@ Console.WriteLine("CATARINA_TTS_TOP10_ACCEPTANCE_OK");
 TtsCatalogueAndProductionAcceptance.Run();
 TopTenLiveBridgeAcceptance.Run();
 TopTenPersistentPlaybackAcceptance.Run();
+NativeTtsBridgeAcceptance.Run();
