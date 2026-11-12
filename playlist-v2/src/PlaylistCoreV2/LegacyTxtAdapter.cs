@@ -27,8 +27,14 @@ public static class LegacyTxtAdapter
             if (DateOnly.FromDateTime(row.ScheduledAt) != day)
                 throw new ArgumentException("TXT data contains an incomplete or wrong calendar day");
             var key = BlockId.Create(day, TimeOnly.FromDateTime(row.ScheduledAt), source, path);
-            var items = row.Codes.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-                .Select(code => new SourceItem(PlaylistKind.Audio, code)).ToArray();
+            // Match the real PlanDraftEditor.Tokens grammar: whitespace,
+            // commas, semicolons and vertical bars delimit separate codes.
+            // PAUSA is an explicit instruction, never a fake audio filename.
+            var items = System.Text.RegularExpressions.Regex.Split(row.Codes.Trim(), @"[\s,;|]+")
+                .Where(code => code.Length != 0)
+                .Select(code => new SourceItem(
+                    code.Equals("@PAUSA", StringComparison.OrdinalIgnoreCase)
+                        ? PlaylistKind.Pause : PlaylistKind.Audio, code)).ToArray();
             known.Add(new TxtBlock(key, row.HardStart, items));
         }
         if (known.Select(x=>x.Id).Distinct().Count() != known.Count)
