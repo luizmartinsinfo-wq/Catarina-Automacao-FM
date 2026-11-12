@@ -47,7 +47,9 @@ public sealed record TtsSpeechPreset(
     string ExampleSpeech,
     ScriptSource ScriptSource = ScriptSource.GenerateFromVerifiedContext,
     AutomationMode AutomationMode = AutomationMode.Both,
-    bool RequiresVerifiedContext = true);
+    bool RequiresVerifiedContext = true,
+    string? FixedSpeech = null,
+    string? VariableTemplate = null);
 
 /// <summary>
 /// Program-specific logical address. An old @TTS_ code may still be used,
@@ -100,6 +102,12 @@ public sealed class TtsProductionCatalogue
                 errors.Add($"Prompt {preset.Id}: locutor inexistente/inativo");
             if (string.IsNullOrWhiteSpace(preset.ScriptPrompt) || string.IsNullOrWhiteSpace(preset.ExampleSpeech))
                 errors.Add($"Prompt {preset.Id}: instrução editorial e exemplo são obrigatórios");
+            if (preset.ScriptSource == ScriptSource.FixedText &&
+                string.IsNullOrWhiteSpace(preset.FixedSpeech))
+                errors.Add($"Prompt {preset.Id}: texto fixo obrigatório");
+            if (preset.ScriptSource == ScriptSource.TemplateWithVariables &&
+                string.IsNullOrWhiteSpace(preset.VariableTemplate))
+                errors.Add($"Prompt {preset.Id}: modelo de texto com variáveis obrigatório");
         }
         if (Presets.GroupBy(p => CommandCode.ForPreset(p.Id), StringComparer.OrdinalIgnoreCase)
             .Any(g => g.Count() > 1))
