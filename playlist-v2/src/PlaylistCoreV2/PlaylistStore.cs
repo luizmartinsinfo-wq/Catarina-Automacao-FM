@@ -225,6 +225,130 @@ public sealed class PlaylistStore
         return PlaylistJson.Clone(state);
     });
 
+    /// <summary>
+    /// Import/refresh a verified subset without deleting blocks omitted from
+    /// a partial scan. Required when the running Studio reads one day/window,
+    /// while Grade and Mapa own the same weekly source file.
+    /// </summary>
+    public PlaylistState ReconcileVerifiedBlocks(IReadOnlyList<TxtBlock> incoming) => Exclusive(() =>
+    {
+        ArgumentNullException.ThrowIfNull(incoming);
+        var state = ReadFromDisk();
+        var changed = false;
+        var identities = new HashSet<BlockId>();
+        foreach (var row in incoming)
+        {
+            if (!identities.Add(row.Id))
+                throw new InvalidDataException("Duplicate source block in a verified batch");
+            var fingerprint = PlaylistRules.Fingerprint(row.HardStart, row.Items);
+            var b = state.Blocks.SingleOrDefault(x => x.Id == row.Id);
+            if (b is null)
+            {
+                state.Blocks.Add(new PlaylistBlock
+                {
+                    Id = row.Id, Version = 1, HardStart = row.HardStart,
+                    SourceFingerprint = fingerprint,
+                    Items = row.Items.Select(ToPersistentItem).ToList()
+                });
+                changed = true;
+                continue;
+            }
+            if (b.OperatorEdited)
+            {
+                if (fingerprint != b.SourceFingerprint)
+                {
+                    if (b.PendingSourceFingerprint != fingerprint)
+                    {
+                        b.PendingSourceFingerprint = fingerprint;
+                        b.PendingSourceItems = row.Items.ToList();
+                        changed = true;
+                    }
+                }
+                else if (b.PendingSourceFingerprint is not null)
+                {
+                    b.PendingSourceFingerprint = null;
+                    b.PendingSourceItems = null;
+                    changed = true;
+                }
+                continue;
+            }
+            if (fingerprint != b.SourceFingerprint)
+            {
+                b.Items = PreserveUnchangedIdentities(b.Items, row.Items);
+                b.HardStart = row.HardStart;
+                b.SourceFingerprint = fingerprint;
+                b.Version++;
+                changed = true;
+            }
+        }
+        if (!changed) return PlaylistJson.Clone(state);
+        state.Revision++;
+        state.Receipts.Add(new CommitReceipt(state.Revision, DateTimeOffset.UtcNow,
+            EditorOrigin.ImportadorTxt, "Verified incremental import; omitted blocks kept",
+            incoming.FirstOrDefault()?.Id ?? BlockId.Create(default, default, ScheduleSource.GRADE,"EMPTY"), null));
+        PlaylistRules.Validate(state);
+        WriteAtomically(state);
+        return PlaylistJson.Clone(state);
+    });
+
+    /// <summary>
+    /// Old UI submits whole block text; the V2 mutation is one atomic compare-
+    /// and-swap transaction, preserving each unambiguous existing item's UUID.
+    /// Never modify another block when one position has shifted.
+    /// </summary>
+    public EditResult ReplaceBlockCodes(BlockId id, long expectedVersion,
+        IReadOnlyList<SourceItem> desired, EditorOrigin actor = EditorOrigin.Studio) => Exclusive(() =>
+    {
+        ArgumentNullException.ThrowIfNull(desired);
+        var state = ReadFromDisk();
+        var b = state.Blocks.SingleOrDefault(x => x.Id == id);
+        if (b is null) return new(EditOutcome.BlockMissing, PlaylistJson.Clone(state), "Block missing");
+        if (expectedVersion != b.Version)
+            return Reject(state, "Block changed in another process; original edit was not applied");
+        if (b.PendingSourceFingerprint is not null)
+            return Reject(state, "External Grade/Mapa TXT conflict; resolve before editing");
+        if (desired.Count > 250 || desired.Any(x => string.IsNullOrWhiteSpace(x.Code)))
+            return Reject(state, "Invalid replacement content");
+        if (b.Items.Count == desired.Count && b.Items.Zip(desired)
+            .All(x => x.First.Code == x.Second.Code &&
+                x.First.Kind == x.Second.Kind &&
+                string.Equals(x.First.PinnedPath,x.Second.PinnedPath,StringComparison.OrdinalIgnoreCase)))
+            return new(EditOutcome.NoChange,PlaylistJson.Clone(state),"Already current");
+        b.Items = PreserveUnchangedIdentities(b.Items, desired);
+        b.OperatorEdited = true; // empty is a durable tombstone
+        b.Version++;
+        state.Revision++;
+        state.Receipts.Add(new CommitReceipt(state.Revision, DateTimeOffset.UtcNow, actor,
+            "Atomically replaced exact block UUID sequence",id,null));
+        PlaylistRules.Validate(state);
+        WriteAtomically(state);
+        return new(EditOutcome.Applied,PlaylistJson.Clone(state),"Committed V2 block");
+    });
+
+    public EditResult ResetBlockToVerifiedSource(TxtBlock verified, long expectedVersion,
+        EditorOrigin actor = EditorOrigin.Studio) => Exclusive(() =>
+    {
+        var state = ReadFromDisk();
+        var b = state.Blocks.SingleOrDefault(x => x.Id == verified.Id);
+        if (b is null) return new(EditOutcome.BlockMissing, PlaylistJson.Clone(state), "Block missing");
+        if (b.Version != expectedVersion)
+            return Reject(state, "Block changed before reset");
+        var newFingerprint = PlaylistRules.Fingerprint(verified.HardStart,verified.Items);
+        b.Items = PreserveUnchangedIdentities(b.Items,verified.Items);
+        b.HardStart = verified.HardStart;
+        b.SourceFingerprint = newFingerprint;
+        b.PendingSourceFingerprint = null;
+        b.PendingSourceItems = null;
+        b.OperatorEdited = false;
+        b.Version++;
+        state.Revision++;
+        state.Receipts.Add(new CommitReceipt(state.Revision, DateTimeOffset.UtcNow, actor,
+            "Explicitly restored verified TXT source",verified.Id,null));
+        PlaylistRules.Validate(state);
+        WriteAtomically(state);
+        return new(EditOutcome.Applied,PlaylistJson.Clone(state),"Reset to verified source");
+    });
+
     private static PlaylistItem ToPersistentItem(SourceItem item) =>
         new(Guid.NewGuid(), item.Kind, item.Code, item.PinnedPath);
 
