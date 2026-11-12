@@ -282,3 +282,43 @@ de outra execução, nem provocar troca da ordem dos cartões.
 etapa gerar futuros EXEs de teste quando estiverem prontos,
 **sem nova pergunta**. Manter builds de teste isolados, nunca
 substituir a V41 estável automaticamente.
+
+
+## Biblioteca de trilhas de fundo — geral e por programa
+
+**Pasta geral** é cadastrada na área protegida **Trilhas gerais**,
+com seletor de pasta do Windows e volume padrão. Cada programa possui
+seus controles em **Programas**:
+
+- **Origem:** desligada (`Off`), somente a **pasta geral**, somente a
+  **pasta do programa** ou **preferir programa e recorrer à geral**
+  quando a pasta exclusiva não tem arquivos válidos
+- **Escolha:** trilha MP3/WAV específica (`Fixed`), rodízio em ordem
+  (`Rotate`) ou sorteio sem repetição imediata
+  (`ShuffleNoRepeat`)
+- **Repetir em loop** durante cada locução, com **volume próprio**
+  (0–100%) ou `-1` para herdar o volume geral
+- **Fade de entrada e saída** configuráveis, para que o fim da locução
+  não deixe uma trilha tocando sozinha
+- **Identificação por programa**, para que Top 10, Acorda Catarina,
+  notícias etc. não compartilhem indevidamente o rodízio
+
+Implementado em `TtsBackgroundTrackPlanner.cs` e
+`TtsBackgroundRotationStore.cs`. O primeiro retorna um
+**plano de reprodução de trilha**, sem reproduzir o áudio; o segundo
+salva a última trilha por programa em JSON atômico, separado dos
+TXT, do journal da playlist e do acervo musical. A seleção não
+sorteia outro arquivo quando a trilha **fixa** está ausente — avisa
+o operador. Pastas ausentes e vazias não bloqueiam a reprodução
+do AR. Seleção aceita arquivos MP3/WAV da pasta selecionada.
+
+Os testes `TtsBackgroundTrackTests.cs` cobrem pasta exclusiva,
+fallback geral, escolha fixa, rodízio/sorteio, volume herdado,
+reabertura do programa e proteção contra histórico corrompido.
+
+**Integração ainda pendente:** ligar o plano ao mixer
+de TTS para a trilha realmente iniciar junto da fala, repetir
+enquanto necessário, respeitar o volume configurado, encerrar
+junto da fala e deixar o AR principal intacto. O código
+atual de seleção **não toca nem mistura áudio**, e não altera
+a grade da V41.
