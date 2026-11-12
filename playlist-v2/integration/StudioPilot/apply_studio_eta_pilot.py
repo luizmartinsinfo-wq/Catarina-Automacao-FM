@@ -19,12 +19,12 @@ for name in ["Model.cs", "PlaylistStore.cs", "LegacyTxtAdapter.cs",
     dst.parent.mkdir(exist_ok=True)
     # WPF design-time temporary projects do not inherit SDK implicit global
     # usings. Ensure V2 is self-contained in both normal and WPF compilers.
-    dst.write_text("using System;\\nusing System.IO;\\nusing System.Collections.Generic;\\n"
-                   "using System.Linq;\\nusing System.Threading;\\nusing System.Threading.Tasks;\\n"
+    dst.write_text("using System;\nusing System.IO;\nusing System.Collections.Generic;\n"
+                   "using System.Linq;\nusing System.Threading;\nusing System.Threading.Tasks;\n"
                    + (core / name).read_text(encoding="utf-8-sig"), encoding="utf-8")
 (main / "MainWindow.PlaylistV2Eta.cs").write_text(
-    "using System;\\nusing System.IO;\\nusing System.Collections.Generic;\\n"
-    "using System.Linq;\\nusing System.Threading;\\nusing System.Threading.Tasks;\\n"
+    "using System;\nusing System.IO;\nusing System.Collections.Generic;\n"
+    "using System.Linq;\nusing System.Threading;\nusing System.Threading.Tasks;\n"
     + source.read_text(encoding="utf-8-sig"), encoding="utf-8")
 
 def replace_one(filename, before, after, message):
