@@ -4,7 +4,7 @@
 
 **NÃO MODIFICAR a grade**, seus métodos de edição, rolagem, centralização,
 previsão, visual nem execução. Este módulo está em `tts-center/**`.
-**Nenhum EXE será gerado** sem pedido e autorização expressa.
+**EXE experimental autorizado pelo responsável** (12/11/2026); não publicar, instalar nem substituir a V41 atual automaticamente.
 
 Esta entrega contém **domínio, testes e interfaces WPF isoladas** de
 administração e acervo. Ainda não há ligação com o histórico real do
@@ -235,8 +235,8 @@ e recuperação de histórico. Um resultado verde comprova apenas
    custos/limites de API e cache do texto realmente resolvido.
 5. Validar inserção manual e agendamento de comandos dinâmicos no
    motor existente sem modificar a playlist aprovada.
-6. Somente depois da homologação e **com autorização explícita do
-   responsável**, preparar novo executável experimental.
+6. Executáveis experimentais agora estão autorizados, mas somente
+   para **testes off-air**, com versão separada e V41 preservada.
 
 
 ## Identificação TTS obrigatória nos cartões da grade (solicitado em 12/11/2026)
@@ -322,3 +322,59 @@ enquanto necessário, respeitar o volume configurado, encerrar
 junto da fala e deixar o AR principal intacto. O código
 atual de seleção **não toca nem mistura áudio**, e não altera
 a grade da V41.
+
+
+## Diálogos assistidos — apresentador AO VIVO e convidado TTS
+
+**Requisito confirmado:** diálogo não é disparado automaticamente. O
+locutor ao vivo lê a chamada, confere a resposta gravada na mesma tela,
+pressiona **PLAY MANUAL** na hora desejada e, após a conclusão da
+resposta, lê o texto de devolução. Nenhum timer pressiona PLAY.
+
+A nova janela experimental `TtsDialogueWindow` inclui:
+- **Parte 1 — Ao vivo:** chamada do Luiz, editável e exibida no roteiro;
+- **Parte 2 — Resposta TTS:** texto final do Carlos/Júlia/repórter
+  editável, botão GERAR RESPOSTA (API do provedor) ou importar WAV/MP3
+  pronto, estado da geração, botão PLAY apenas se o áudio existir;
+- **Parte 3 — Ao vivo:** devolução ao Luiz, marcada LIDA manualmente;
+- Fonte/roteiro confirmado obrigatório para notícia/previsão e outras
+  falas dependentes de fatos. Exemplos são referências e **não serão
+  transformados automaticamente em notícias ou previsão**;
+- Proteções: não tocar antes de pronto, não repetir com clique duplo,
+  não confundir edições, não marcar concluído antes de terminar,
+  invalidar o áudio se texto ou fonte mudar.
+
+Modelos iniciais para **Bom Dia 87**:
+**previsão do tempo com Carlos Souza**, **horóscopo com Júlia Matos** e
+**boletim de repórter convidado**. A geração TTS se conecta ao gateway
+já usado pelo Estúdio, porém somente quando acionada manualmente
+pelo operador. Para iniciar sem custos da API, é possível carregar
+arquivo de áudio já existente e confirmar sua correspondência ao texto.
+
+**LIMITAÇÃO IMPORTANTE DO TESTE:** o botão PLAY desta nova janela
+reproduz na **saída padrão do Windows** para ensaio OFF-AIR,
+ainda **não** na saída AR. Essa conexão exige fase adicional de
+roteamento à placa e tratamento de interrupções. Não usar como
+transmissão e não concluir que a resposta será enviada ao ar.
+
+### Gerar pacote portátil de teste Windows (com autorização)
+
+O GitHub Actions ganhou `build-tts-center-windows-test.yml`: valida
+os testes, monta a fonte V41 aprovada em diretório temporário, aplica
+somente a sobreposição TTS e faz `dotnet publish` Windows x64. Quando
+a execução estiver verde, oferece o artefato
+`CATARINA_V41_TTS_DIALOGO_TESTE_WIN64` para baixar pelo GitHub Actions.
+
+**Fallback local em Windows 11**, se o GitHub Actions não puder iniciar:
+na cópia completa do repositório com a fonte V41 e os scripts, execute
+`tts-center/integration/StudioPilot/CRIAR-EXE-TESTE.cmd`. Requer
+**.NET SDK 10** e **Python 3**; faz SHA256 do ZIP original, roda
+os testes e, se tudo passar, cria na raiz do projeto o ZIP portátil
+`Catarina_V41_TTS_Dialogo_TESTE_WIN64_yyyymmdd-hhmmss.zip`.
+A versão oficial da rádio não é substituída.
+
+**Precaução:** testar em outro computador ou conta Windows separada,
+porque a fonte V41 usa o armazenamento de perfil
+`%LOCALAPPDATA%/CatarinaNative`; executar versões distintas
+no perfil de produção pode sobrescrever seus arquivos de estado.
+O pacote contém `LEIA-ANTES-DO-TESTE.txt`.
