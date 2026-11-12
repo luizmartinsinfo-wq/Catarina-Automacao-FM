@@ -36,6 +36,8 @@ public sealed class PlaylistBlock
     public long Version { get; set; }
     public bool HardStart { get; set; }
     public bool OperatorEdited { get; set; }
+    // Prevent old v28 journal edits being replayed after an explicit V2 reset.
+    public bool LegacyMigrationProcessed { get; set; }
     public List<PlaylistItem> Items { get; set; } = new();
     public string SourceFingerprint { get; set; } = "";
     public string? PendingSourceFingerprint { get; set; }
