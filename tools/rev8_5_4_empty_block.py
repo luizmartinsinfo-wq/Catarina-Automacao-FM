@@ -126,7 +126,6 @@ test=main/'tests'/'EmptyBlockContinuitySmoke';test.mkdir(parents=True,exist_ok=T
 (test/'Program.cs').write_text('''using Catarina.Native.Services;
 
 static void Check(bool ok, string why) { if (!ok) throw new InvalidOperationException(why); }
-record Slot(string Time, string Source, string[] Codes, bool Hard = false);
 var slots = new[] {
     new Slot("00:00", "MAPA", []),
     new Slot("00:00", "GRADE", []),
@@ -146,5 +145,6 @@ var hard = new Slot("01:00", "MAPA", [], true);
 Check(EmptyBlockContinuityPolicy.NextPlayable([hard,slots[3]], x=>x.Codes).Single() == slots[3],
     "empty hard-clock slot cannot interrupt the AR");
 Console.WriteLine("EMPTY_BLOCK_CONTINUITY_SMOKE_OK: MAPA/GRADE empty, across slots, TTS, PAUSA, hard clock");
+record Slot(string Time, string Source, string[] Codes, bool Hard = false);
 ''',encoding='utf-8')
 print('EMPTY_BLOCK_CONTINUITY_PATCH_OK')
