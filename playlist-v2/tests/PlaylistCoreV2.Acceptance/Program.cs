@@ -241,6 +241,50 @@ static class Test
             Check(Block(weekly,fridayId).Items.Count==0,
                 "Legacy weekly file re-import resurrected manually cleared block");
 
+            // One authoritative V2 transaction for a whole future block.
+            // This is the migration API used by Studio, not a positional UI key.
+            var atomic = new PlaylistStore(Path.Combine(dir,"atomic-v2.json"));
+            var atomicId=BlockId.Create(new DateOnly(2026,11,12),new TimeOnly(15,0),
+                ScheduleSource.GRADE,"GRADE.txt");
+            var otherId=BlockId.Create(new DateOnly(2026,11,13),new TimeOnly(15,0),
+                ScheduleSource.GRADE,"GRADE.txt");
+            var originalAtomic=new TxtBlock(atomicId,false,AudioList("A01","A02","A03"));
+            var originalOther=new TxtBlock(otherId,false,AudioList("F01"));
+            atomic.ReconcileVerifiedBlocks([originalAtomic,originalOther]);
+            var aa=Block(atomic,atomicId);
+            var oldAId=aa.Items.Single(x=>x.Code=="A01").Id;
+            var newA=AudioList("A03","A01","A04");
+            var done=atomic.ReplaceBlockCodes(atomicId,aa.Version,newA);
+            Check(done.Outcome==EditOutcome.Applied,"V2 atomic replace failed");
+            Check(Block(atomic,atomicId).Items.Single(x=>x.Code=="A01").Id==oldAId,
+                "Atomic edit lost immutable survivor UUID");
+            Check(atomic.ReplaceBlockCodes(atomicId,aa.Version,AudioList("INVALID")).Outcome==
+                EditOutcome.Conflict,"Stale Studio replace silently overwrote Grade/Mapa");
+            Check(Block(atomic,atomicId).Items.Select(x=>x.Code).SequenceEqual(new[]{"A03","A01","A04"}),
+                "Stale edit changed block content");
+            atomic.ReconcileVerifiedBlocks([originalAtomic]);
+            Check(Block(atomic,otherId).Items.Count==1,
+                "Partial same-source scan erased another date");
+            Check(Block(atomic,atomicId).Items.All(x=>x.Code!="A02"),
+                "Partial source re-read resurrected deleted audio");
+            var changedAtomic=originalAtomic with {Items=AudioList("EXTERNAL","A02")};
+            atomic.ReconcileVerifiedBlocks([changedAtomic]);
+            Check(Block(atomic,atomicId).PendingSourceFingerprint is not null,
+                "External Maker edit did not produce explicit V2 conflict");
+            Check(atomic.ReplaceBlockCodes(atomicId,Block(atomic,atomicId).Version,
+                AudioList("WRONG")).Outcome==EditOutcome.Conflict,
+                "Conflict failed open during an external TXT edit");
+            var reset=atomic.ResetBlockToVerifiedSource(changedAtomic,
+                Block(atomic,atomicId).Version);
+            Check(reset.Outcome==EditOutcome.Applied && !Block(atomic,atomicId).OperatorEdited &&
+                Block(atomic,atomicId).Items[0].Code=="EXTERNAL",
+                "Explicit verified TXT reset failed");
+            var tombstone=atomic.ReplaceBlockCodes(atomicId,Block(atomic,atomicId).Version,[]);
+            Check(tombstone.Outcome==EditOutcome.Applied,"Atomic full-block deletion failed");
+            Check(new PlaylistStore(Path.Combine(dir,"atomic-v2.json")).Read().Blocks
+                .Single(x=>x.Id==atomicId).Items.Count==0,
+                "Atomic empty tombstone did not survive cold restart");
+
             // Corrupt current store MUST NOT silently restore old .bak and
             // reintroduce deleted advertisements. Fail closed.
             File.WriteAllText(file,"{not valid JSON");
