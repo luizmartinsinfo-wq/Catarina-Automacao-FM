@@ -1,0 +1,78 @@
+name: Catarina V40 Rev8.5.4 - Validacao de edicao e blocos vazios
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/validate-v40-rev8-5-4.yml'
+      - 'tools/rev8_5_3_instant_edit.py'
+      - 'tools/FutureEditRebase.cs'
+      - 'tools/FutureEditRebaseSmokeProgram.cs'
+      - 'tools/rev8_5_4_stale_card.py'
+      - 'tools/rev8_5_4_empty_block.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    name: Corrigir e validar transacoes de blocos futuros
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - name: Checkout fontes
+        uses: actions/checkout@v4
+      - name: Preparar dotnet SDK 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Extrair versao base com verificacao
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'Catarina_V40_Rev8_5_Fonte_Playlist_Plano_WPF.zip'
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          if ($hash -ne '42b662f74046494c4ca5d833b3c9c201028930c9da6b08d6c74a585d324516ee') { throw "ZIP base divergente: $hash" }
+          Expand-Archive -LiteralPath $zip -DestinationPath 'rev8-5-4-source' -Force
+      - name: Aplicar 8.5.1, 8.5.2 e correcao estrutural 8.5.3
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python tools/rev8_5_1_hotfix.py rev8-5-4-source
+          if ($LASTEXITCODE -ne 0) { throw '8.5.1 patch failure' }
+          python tools/rev8_5_2_delete_hotfix.py rev8-5-4-source
+          if ($LASTEXITCODE -ne 0) { throw '8.5.2 patch failure' }
+          python tools/rev8_5_3_instant_edit.py rev8-5-4-source
+          if ($LASTEXITCODE -ne 0) { throw '8.5.3 patch failure' }
+          if (-not (Test-Path rev8-5-4-source/main/tests/FutureEditRebaseSmoke/Program.cs)) { throw 'Missing Rev8.5.3 smoke' }
+          python tools/rev8_5_4_stale_card.py rev8-5-4-source
+          if ($LASTEXITCODE -ne 0) { throw 'Falha de identidade de cartao Rev8.5.4' }
+          python tools/rev8_5_4_empty_block.py rev8-5-4-source
+          if ($LASTEXITCODE -ne 0) { throw 'Falha de continuidade de bloco vazio Rev8.5.4' }
+      - name: Testes das transacoes operacionais
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tests = @(
+            'rev8-5-4-source/main/tests/FutureEditRebaseSmoke/FutureEditRebaseSmoke.csproj',
+            'rev8-5-4-source/main/tests/OperatorJournalDeletionSmoke/OperatorJournalDeletionSmoke.csproj',
+            'rev8-5-4-source/main/tests/OperationalDeleteTargetSmoke/OperationalDeleteTargetSmoke.csproj',
+            'rev8-5-4-source/main/tests/OperationalWpfRenderSmoke/OperationalWpfRenderSmoke.csproj',
+            'rev8-5-4-source/main/tests/OperationalStableViewportSmoke/OperationalStableViewportSmoke.csproj',
+            'rev8-5-4-source/main/tests/OperationalBlockSnapshotSmoke/OperationalBlockSnapshotSmoke.csproj',
+            'rev8-5-4-source/main/tests/EmptyBlockContinuitySmoke/EmptyBlockContinuitySmoke.csproj'
+          )
+          foreach ($p in $tests) {
+            dotnet run --project $p -c Release
+            if ($LASTEXITCODE -ne 0) { throw "Teste falhou: $p" }
+          }
+      - name: Compilar codigo para verificar integracao sem publicar EXE
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build 'rev8-5-4-source/main/Catarina.Native.csproj' -c Release -p:EnableWindowsTargeting=true
+          if ($LASTEXITCODE -ne 0) { throw 'Build do aplicativo falhou' }
+          dotnet build 'rev8-5-4-source/editor/Catarina.Editor.Refrao.csproj' -c Release -p:EnableWindowsTargeting=true
+          if ($LASTEXITCODE -ne 0) { throw 'Build dos marcadores falhou' }
+          Write-Host 'REV854_VALIDATION_OK - no EXE published'
