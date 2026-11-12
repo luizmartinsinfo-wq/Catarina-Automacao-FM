@@ -6,8 +6,9 @@
 previsão, visual nem execução. Este módulo está em `tts-center/**`.
 **Nenhum EXE será gerado** sem pedido e autorização expressa.
 
-Esta primeira entrega é o **domínio e protótipo de roteiro**, ainda sem
-interface WPF, ligação real com o histórico do motor de AR ou chamada de APIs.
+Esta entrega contém **domínio, testes e interfaces WPF isoladas** de
+administração e acervo. Ainda não há ligação com o histórico real do
+AR nem chamadas à API. A janela **não está ligada** à V41 instalada.
 `TtsCommandStore`, `TtsStudioWindow`, leitor TXT, `OperatorPlanJournalV2`
 e player da V41 **não foram modificados**. Não apresentar os comandos
 como executáveis no programa atual antes de terminar a integração.
@@ -35,8 +36,11 @@ como executáveis no programa atual antes de terminar a integração.
    reutilizado por cache, inserido, tocado, erro/API, além de cópia do roteiro
    e duração de cada áudio real.
 
-A apresentação WPF, permissão/autenticação e adapter do acervo **ainda faltam**;
-o módulo-base não finge que existe gerenciamento de usuários já implementado.
+Os controles WPF de cadastro e acervo já foram criados e compilados como DLL.
+O `TtsCenterAdminWindow` aceita uma política de permissão do aplicativo
+e **por padrão é somente leitura**. O login/autenticação real do
+administrador ainda precisa ser integrado. O acervo pesquisa e emite pedidos
+de inserção, mas a grade atual ainda não recebe esses eventos.
 
 ## Top 10 — Júlia Matos — edição diária por volta das 18h
 
@@ -107,21 +111,62 @@ persistente, não apenas de uma lista curta em RAM. O journal de execução
 - Dados dinâmicos de jornalismo/previsão do tempo exigem fontes atuais
   verificadas, com registro de atualização. Não simular previsão ou notícia.
 
-## Primeira implementação entregue
+## Implementação atual — código isolado, SEM EXE
 
-- `src/Catarina.TtsCenter/Models.cs`: locutores, programas, tipos de fala,
-  prompts separados de exemplos, modos de execução, códigos, exportação JSON.
-- `src/Catarina.TtsCenter/TopTenCueComposer.cs`: valida roteiro 10→1,
-  verifica histórico real fornecido pelo adapter e próxima fila,
-  prepara instrução da locução e **bloqueia fatos não comprovados**.
-- `tests/Catarina.TtsCenter.Acceptance`: testes de progressão 10→1,
-  intervalo, resumos, mudança de ordem, metadados divergentes e encerramento.
+- `src/Catarina.TtsCenter/Models.cs`: locutores favoritos, programas,
+  tipos de fala, instruções para redação, textos-exemplo, instruções de
+  voz, modos manual/programado e códigos persistentes `@TTS_...`.
+- `src/Catarina.TtsCenter/TtsCatalogueRepository.cs`: gravação segura
+  e atômica, backup, verificação de versão e autorização externa de editor.
+  Configurações novas ficam isoladas em
+  `%LOCALAPPDATA%/CatarinaNative/TtsCenter/catalogue-v1.json`.
+- `src/Catarina.TtsCenter/TtsProductionPlanner.cs`: prepara pedidos
+  de locução para uso manual ou agendado, distingue texto fixo/variável/
+  gerado, bloqueia falta de contexto, evita cache incorreto por mudança
+  de fala/voz/edição, atribui nome do locutor, tipo, programa e duração
+  **somente depois de medição real do arquivo gerado**.
+- `src/Catarina.TtsCenter/TopTenCueComposer.cs`: Top 10 10→1 e fatos
+  musicais verificados; impede anúncio de música pulada ou não tocada.
+- `src/Catarina.TtsCenter/TopTenLiveCueBridge.cs`: contrato de acesso
+  **somente leitura** ao AR; rejeita snapshot antigo, incompleto ou
+  puramente estimado; reconhece a categoria nativa `Música` e os IDs
+  GUID de ocorrências do Catarina.
+- `src/Catarina.TtsCenter/TopTenPlaybackJournal.cs`: diário local
+  independente por edição, com gravação atômica, recuperação após
+  reinício e aceitação de crossfade. **Só será alimentado quando o
+  adaptador real de fim natural de reprodução estiver pronto.**
+- `src/Catarina.TtsCenter.Wpf/TtsCenterAdminWindow.xaml`: central visual
+  moderna, cartões e editor de locutores/programas/prompts, sem tabelas;
+  edição exige autorização real do aplicativo.
+- `src/Catarina.TtsCenter.Wpf/TtsAcervoControl.xaml`: atalhos por
+  programa/locutor, busca, evento de solicitação de inserção e arrastar
+  com formato de dados próprio (não confundível com caminho de áudio).
+- `tests/Catarina.TtsCenter.Acceptance`: testes em Windows do
+  Top 10, salvamento concorrente, cache, duração, histórico, reinícios,
+  crossfade, validação de fila, corrupção e bloqueios de segurança.
 
-**Ainda por implementar:** armazenamento seguro/administração, interface
-profissional, contexto AR concreto, engine de texto/fala, template resolver,
-deduplicação, integração manual/automática com comandos atuais, histórias
-completas após reinício e testes no Windows. Nenhuma dessas pendências
-deve alterar a grade aprovada.
+### Descobertas no código original e integração obrigatória
+
+- `QueueEntry.Id` já é um GUID em forma de texto (formato `N`),
+  diferente do nome de arquivo; é um ponto de partida para identidade.
+- `QueueEntry.Kind` usa `Música` com acento (não `MUSIC`).
+- A lista `_playedHistory` / `RecentPlaybackHistory` contém faixas que
+  **saíram do ar mesmo quando avançadas ou paradas**. Portanto ela
+  **NÃO comprova que a música foi concluída**. O Top 10 exige um
+  evento confirmado de término natural do AR e deve bloquear a
+  locução quando essa prova não estiver disponível.
+- `TtsCommandStore` usa `%LOCALAPPDATA%/CatarinaNative/tts-commands.json`;
+  o novo catálogo NÃO é automaticamente registrado nele.
+- O cache legado de `PrepareCodesAsync` identifica o modelo gravado,
+  mas pode ignorar mudanças de valores dinâmicos após a resolução. É
+  necessário integrar a identidade **da fala resolvida** para evitar
+  reproduzir notícia/música antiga no Top 10.
+
+**Ainda por implementar:** conexão de autenticação, chamada de geração
+de texto/voz, medir arquivos com o motor de áudio, registrar os eventos
+reais do AR, incluir os atalhos na busca e na grade e integrar o código
+com o TTS já existente. O aplicativo V41 original permanece intacto e
+não foram publicados executáveis desta linha de desenvolvimento.
 
 ### Teste isolado de código (sem EXE do Catarina)
 
