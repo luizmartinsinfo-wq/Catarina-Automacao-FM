@@ -77,6 +77,8 @@ try
     adapter.ImportVerifiedPlan(incoming.Blocks, grade, mapa);
     var conflict = adapter.Apply(incoming.Blocks.Single(x => x.ScheduledAt == date), grade, mapa);
     Check(conflict.OperatorConflict, "Grade/Mapa alterado não sinalizou conflito");
+    Check(conflict.IsOperatorEdited && conflict.Codes.Length == 0,
+        "A tela exibiu os códigos do TXT sobre o bloco excluído (ressurreição visual)");
     var core = new PlaylistStore(statePath);
     var actual = core.Read().Blocks.Single(b => b.Id.Clock == TimeOnly.FromDateTime(date));
     Check(actual.OperatorEdited && actual.Items.Count == 0 &&
