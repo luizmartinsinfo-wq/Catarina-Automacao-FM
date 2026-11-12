@@ -1,0 +1,82 @@
+"""Stage source-only Windows Studio V2 ETA bridge; never publish or modify legacy ZIP.
+
+Only touches a temporary patched Rev8.5.6 source checkout, never repository main
+or any user's installed source. Production XAML stays byte-for-byte unchanged.
+This is READ-ONLY ETA/PRESENTATION integration, NOT the V2 transactional editor switch.
+"""
+from pathlib import Path
+import sys, shutil
+root = Path(sys.argv[1])
+repo = Path(sys.argv[2])
+main = root / "main"
+core = repo / "playlist-v2" / "src" / "PlaylistCoreV2"
+source = (repo / "playlist-v2" / "integration" / "StudioPilot" / "MainWindow.PlaylistV2Eta.cs")
+assert main.exists() and core.exists() and source.exists()
+
+for name in ["Model.cs", "PlaylistStore.cs", "LegacyTxtAdapter.cs",
+             "StablePlaylistProjection.cs", "ContinuousEtaForecast.cs"]:
+    dst = main / "PlaylistCoreV2" / name
+    dst.parent.mkdir(exist_ok=True)
+    shutil.copyfile(core / name, dst)
+shutil.copyfile(source, main / "MainWindow.PlaylistV2Eta.cs")
+
+def replace_one(filename, before, after, message):
+    path = main / filename
+    txt = path.read_text(encoding="utf-8-sig")
+    n = txt.count(before)
+    if n != 1: raise RuntimeError(f"{message}: expected one anchor, got {n}: {filename}")
+    path.write_text(txt.replace(before, after, 1), encoding="utf-8")
+    print("STUDIO_V2_PATCH:",message)
+
+replace_one("Services/OperationalScheduleProjection.cs",
+    '    public bool StartsNewBlock { get; init; }',
+    '''    // ETA is an annotation on the existing approved card, not a new layout.
+    public string V2EtaCaption { get; init; } = "";
+    public string V2EtaDetail { get; init; } = "";
+    public bool StartsNewBlock { get; init; }''',"add display-only ETA fields")
+replace_one("Services/OperationalScheduleProjection.cs",
+    '    public string DisplayTimeLabel => QueuedItem?.IsPauseCommand == true',
+    '    public string DisplayTimeLabel => !string.IsNullOrWhiteSpace(V2EtaCaption) ? V2EtaCaption :\n        QueuedItem?.IsPauseCommand == true',
+    "reuse approved time caption for ETA")
+
+replace_one("MainWindow.xaml.cs", '        InitializeComponent();\n        InitializeNativeQuickPads();',
+    '        InitializeComponent();\n        InitializePlaylistV2Eta();\n        InitializeNativeQuickPads();',
+    "start ETA timer without touching audio engine")
+# Replace direct use of allRows with annotatedRows at the ONE combined filter.
+replace_one("MainWindow.xaml.cs",
+    '''        var filteredRows = allRows.Where(row =>''',
+    '''        var etaRows = AnnotatePlaylistV2Eta(allRows, onAir, displayQueue);
+        var filteredRows = etaRows.Where(row =>''',
+    "read-only ETA enrichment of existing operational cards")
+
+# Avoid carrying superseded ETA fields in WPF reuse equality signature.
+replace_one("MainWindow.xaml.cs",
+    '''{row.Key}|{row.Order}|{row.Time}|{row.State}|{row.Title}|{row.FileName}|{row.IsPreviewing}''',
+    '''{row.Key}|{row.Order}|{row.Time}|{row.V2EtaCaption}|{row.State}|{row.Title}|{row.FileName}|{row.IsPreviewing}''',
+    "make forecast refresh visible without changing row design")
+
+# WPF layout is unchanged; only centering target, as previously agreed.
+# The raw planning editor may keep a "Bloco sem códigos" explanatory
+# placeholder; the continuous *operational* playlist must never render it.
+replace_one("Services/OperationalScheduleProjection.cs",
+    """        foreach (var item in planned)
+        {
+            // The rolling 24-hour editor starts at the beginning of the""",
+    """        foreach (var item in planned)
+        {
+            if (item.Position == 0 && string.IsNullOrWhiteSpace(item.Block.Codes)) continue;
+            // The rolling 24-hour editor starts at the beginning of the""",
+    "never render zero-code placeholders in the continuous playlist")
+
+replace_one("Services/OperationalViewportPolicy.cs",
+    'public const int ItemsAboveAir = 4;',
+    'public const int ItemsAboveAir = 6;',
+    "keep ~6 historical songs when centering")
+
+# Explicit invariant checks; shadow mode must not acquire destructive capabilities.
+s = (main / "MainWindow.PlaylistV2Eta.cs").read_text(encoding="utf-8")
+for forbidden in ["_engine.Play(", "_engine.Stop(", "_engine.Remove(",
+    "_engine.Insert(", "_engine.RestoreQueue(", "_operatorJournal.Commit(",
+    "SaveSession(", "WriteAtomically(", "ImportSourceDay("]:
+    if forbidden in s: raise RuntimeError(f"ETA bridge has forbidden writer API: {forbidden}")
+print("STUDIO_V2_ETA_SOURCE_STAGED_OK: no EXE published")
