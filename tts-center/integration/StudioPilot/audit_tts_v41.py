@@ -27,6 +27,27 @@ for file,ranges in checks.items():
         print(f"=== V41_SOURCE {file} {a}-{b} ===")
         for i in range(a-1,min(b,len(lines))):
             print(f"{i+1:05}: {lines[i][:240]}")
+print("=== GRADE_CARD_LAYOUT_LOOKUP ===")
+for rel in ("main/MainWindow.xaml", "main/MainWindow.Features.cs",
+            "main/MainWindow.PlaylistV2Eta.cs"):
+    file=root/rel
+    if not file.exists(): continue
+    lines=file.read_text(encoding="utf-8-sig").splitlines()
+    match_tokens=("ItemsControl", "DataTemplate", "QueueGrid", "MainPlaylist",
+                  "Timeline", "card", "Card", "NowPlaying", "Tocando",
+                  "TTS", "Locução", "Locucao", "QueueEntry", "OnAir")
+    found=[]
+    for i,line in enumerate(lines):
+        if any(tok in line for tok in match_tokens): found.append(i)
+    print("=== CARD_MATCHES",rel,len(found))
+    groups=set()
+    for index in found:
+        if rel.endswith(".xaml") and any(tok in lines[index] for tok in ("ItemsControl","DataTemplate","QueueGrid","MainPlaylist","Timeline","Locução","TTS","Tocando")):
+            for j in range(max(0,index-8),min(len(lines),index+18)): groups.add(j)
+        elif rel.endswith(".cs") and any(tok in lines[index] for tok in ("Card","Timeline","Locução","TTS")):
+            for j in range(max(0,index-2),min(len(lines),index+5)): groups.add(j)
+    for j in sorted(groups)[:650]:
+        print(f"CARD|{rel}:{j+1:05}: {lines[j][:260]}")
 main=root/"main/MainWindow.xaml.cs"
 if main.exists():
     src=main.read_text(encoding="utf-8-sig").splitlines()
