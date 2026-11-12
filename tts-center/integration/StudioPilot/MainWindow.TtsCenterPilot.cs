@@ -1,0 +1,90 @@
+// STUDIO PILOT — this file is injected only in an isolated build.
+// No playback engine, playlist, queue, TXT, ETA or approved XAML changes.
+using System;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using Catarina.Native.Models;
+using Catarina.TtsCenter;
+using Catarina.TtsCenter.Wpf;
+
+namespace Catarina.Native;
+
+public partial class MainWindow
+{
+    private void AppendTtsCenterPilotButtons()
+    {
+        if (IntelligentTtsSummaryPanel is null) return;
+        var acervo = new Button
+        {
+            Content = "✦ ACERVO TTS · PRODUZIR",
+            Padding = new Thickness(13, 9, 13, 9),
+            Margin = new Thickness(4),
+            ToolTip = "Selecionar o prompt e abrir o Estúdio TTS com o texto final, sem tocar na grade."
+        };
+        acervo.Click += (_, _) => OpenTtsCenterOperator();
+        IntelligentTtsSummaryPanel.Children.Add(acervo);
+        var admin = new Button
+        {
+            Content = "⚙ CENTRAL DE LOCUTORES E PROMPTS",
+            Padding = new Thickness(13, 9, 13, 9),
+            Margin = new Thickness(4),
+            ToolTip = "Consultar locutores, programas, textos de exemplo e instruções. Edição protegida."
+        };
+        admin.Click += (_, _) => OpenTtsCenterAdmin();
+        IntelligentTtsSummaryPanel.Children.Add(admin);
+    }
+
+    private void OpenTtsCenterAdmin()
+    {
+        try
+        {
+            // Fail-closed until a proper station administrator credential
+            // or authorized Windows role is connected to this host.
+            var window = new TtsCenterAdminWindow(new TtsCatalogueRepository())
+            {
+                Owner = this
+            };
+            window.Show();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+            InvalidDataException or InvalidOperationException or
+            System.Text.Json.JsonException)
+        {
+            MessageBox.Show(this, "O cadastro TTS não pode ser aberto com segurança: " +
+                ex.Message, "Central TTS", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void OpenTtsCenterOperator()
+    {
+        try
+        {
+            var snapshot = new TtsCatalogueRepository().Read();
+            var window = new TtsCenterOperatorWindow(snapshot.Catalogue,
+                OpenTtsCenterNativeProducer) { Owner = this };
+            window.Show();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+            InvalidDataException or InvalidOperationException or
+            System.Text.Json.JsonException)
+        {
+            MessageBox.Show(this, "O acervo TTS não está disponível: " + ex.Message,
+                "Acervo TTS", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void OpenTtsCenterNativeProducer(TtsProductionWorkOrder work)
+    {
+        // Reuse the ORIGINAL queue insertion contract and TtsGateway UI.
+        // The new area never calls _engine directly and never auto-plays.
+        var native = new TtsStudioWindow(entry =>
+        {
+            if (!TryGetStudioInsertionPoint(out var afterId)) return;
+            _engine.Insert(entry, afterId);
+            SaveSession(silent: true);
+        }) { Owner = this };
+        native.LoadTtsCenterPreparedSpeech(work);
+        native.Show();
+    }
+}
