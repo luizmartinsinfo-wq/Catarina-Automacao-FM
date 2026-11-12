@@ -119,3 +119,4 @@ Check(!TopTenCueComposer.Prepare(c, new TopTenCueRequest(badRun,
 
 Console.WriteLine("CATARINA_TTS_TOP10_ACCEPTANCE_OK");
 TtsCatalogueAndProductionAcceptance.Run();
+TopTenLiveBridgeAcceptance.Run();
