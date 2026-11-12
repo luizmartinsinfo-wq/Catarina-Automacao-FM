@@ -135,3 +135,70 @@ jobs:
           dotnet run --project playlist-v2/tests/PlaylistCoreV2.Acceptance/PlaylistCoreV2.Acceptance.csproj -c Release
           if ($LASTEXITCODE -ne 0) { throw 'GATE DE INTEGRIDADE FALHOU - NAO INTEGRAR COM O AR' }
           Write-Host 'PLAYLIST_CORE_V2_BUILD_AND_ACCEPTANCE_OK - NO EXE RELEASED'
+
+      # Entrega EXCLUSIVAMENTE experimental, autorizada em 12/11/2026.
+      # Gera artefato privado em GitHub Actions; NAO abre release, NAO mescla
+      # com main e NAO substitui a instalacao que esta no ar.
+      - name: Publicar V41 para Windows 11 x64 - teste OFF AIR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/rewrite/playlist-core-v2'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $project = 'playlist-v2-studio-pilot/main/Catarina.Native.csproj'
+          $out = 'publish-v41'
+          $delivery = 'entrega-v41'
+          New-Item -ItemType Directory -Force -Path $delivery, $out | Out-Null
+          $opts = @('-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
+            '-p:PublishSingleFile=true',
+            '-p:IncludeNativeLibrariesForSelfExtract=true',
+            '-p:EnableCompressionInSingleFile=true',
+            '-p:PublishTrimmed=false',
+            '-p:DebugSymbols=false', '-p:DebugType=None')
+          dotnet publish $project @opts -o $out
+          if ($LASTEXITCODE -ne 0) { throw 'Falha publicando Studio V41' }
+          $exe = Join-Path $out 'Catarina.Native.exe'
+          if (-not (Test-Path $exe) -or (Get-Item $exe).Length -lt 100000) {
+            throw 'EXE V41 nao encontrado ou inesperadamente pequeno'
+          }
+          Copy-Item -Path "$out/*" -Destination $delivery -Recurse -Force
+          Rename-Item -LiteralPath (Join-Path $delivery 'Catarina.Native.exe') -NewName 'Catarina_Automacao_FM_V41_TESTE.exe'
+
+          # Marcadores fica no codigo legado aprovado, sem alterar a interface.
+          $editor = 'playlist-v2-studio-pilot/editor/Catarina.Editor.Refrao.csproj'
+          if (Test-Path $editor) {
+            dotnet publish $editor @opts -o 'publish-marcadores-v41'
+            if ($LASTEXITCODE -ne 0) { throw 'Falha compilando Marcadores' }
+            Copy-Item 'publish-marcadores-v41/Catarina.Marcadores.exe' "$delivery/Catarina.Marcadores.exe"
+          }
+          @'
+          CATARINA AUTOMACAO FM V41 - PLAYLIST V2
+          TESTE EXPERIMENTAL - FORA DO AR - WINDOWS 11 x64
+
+          1. Extraia TODOS os arquivos deste pacote para uma pasta separada.
+          2. Execute Catarina_Automacao_FM_V41_TESTE.exe APENAS em computador de laboratorio.
+          3. Nao execute esta versao junto do programa oficial no mesmo Windows.
+          4. Teste inserir, mover, excluir, PAUSA, blocos vazios, rolagem e horarios previstos.
+          5. Teste reiniciar e confira se as exclusoes e pausas nao ressurgem.
+          6. Confira audio, trilhas, TTS, leitura, RDS, pre-escuta e saidas em ambiente OFF AIR.
+          7. Preserve a versao e as pastas de dados antigas; NAO sobrescreva a instalacao no AR.
+
+          Base: V40 Rev8.5.6 + PlaylistCoreV2 com diario transacional e ETA.
+          Compilado por GitHub Actions em Windows x64; testes automatizados
+          devem ter passado no MESMO job antes do empacotamento.
+          Ainda NAO aprovado para transmissao.
+          '@ | Set-Content (Join-Path $delivery 'LEIA-ME-TESTE-V41.txt') -Encoding UTF8
+          Get-ChildItem -Path $delivery -File |
+            ForEach-Object { $hash=Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256; "$($hash.Hash)  $($_.Name)" } |
+            Set-Content -Path (Join-Path $delivery 'SHA256.txt') -Encoding ASCII
+          $zip = 'Catarina_FM_V41_Playlist_V2_TESTE_OFF_AIR.zip'
+          Compress-Archive -Path "$delivery/*" -DestinationPath $zip -CompressionLevel Optimal -Force
+          if ((Get-Item $zip).Length -lt 100000) { throw 'Pacote V41 invalido' }
+          Write-Host "V41_TEST_PACKAGE_BUILT_OK: $zip / $((Get-Item $zip).Length) bytes"
+      - name: Disponibilizar V41 experimental como artefato privado
+        if: github.event_name == 'push' && github.ref == 'refs/heads/rewrite/playlist-core-v2'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Catarina_FM_V41_Playlist_V2_TESTE_OFF_AIR
+          path: Catarina_FM_V41_Playlist_V2_TESTE_OFF_AIR.zip
+          if-no-files-found: error
+          retention-days: 14
