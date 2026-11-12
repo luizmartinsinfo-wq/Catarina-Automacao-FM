@@ -1,3 +1,4 @@
+using System.IO;
 using Catarina.Native.Services;
 using Catarina.PlaylistCoreV2;
 
