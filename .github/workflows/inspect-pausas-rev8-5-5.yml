@@ -1,0 +1,108 @@
+name: Catarina V40 Rev8.5.5 - Pausas futuras: inspecao
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/inspect-pausas-rev8-5-5.yml'
+      - 'tools/rev8_5_3_instant_edit.py'
+      - 'tools/FutureEditRebase.cs'
+      - 'tools/FutureEditRebaseSmokeProgram.cs'
+      - 'tools/rev8_5_4_stale_card.py'
+      - 'tools/rev8_5_4_empty_block.py'
+      - 'tools/rev8_5_5_safe_cache_rebuild.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    name: Corrigir e validar transacoes de blocos futuros
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - name: Checkout fontes
+        uses: actions/checkout@v4
+      - name: Preparar dotnet SDK 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Extrair versao base com verificacao
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'Catarina_V40_Rev8_5_Fonte_Playlist_Plano_WPF.zip'
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          if ($hash -ne '42b662f74046494c4ca5d833b3c9c201028930c9da6b08d6c74a585d324516ee') { throw "ZIP base divergente: $hash" }
+          Expand-Archive -LiteralPath $zip -DestinationPath 'rev8-5-5-source' -Force
+      - name: Aplicar 8.5.1, 8.5.2 e correcao estrutural 8.5.3
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python tools/rev8_5_1_hotfix.py rev8-5-5-source
+          if ($LASTEXITCODE -ne 0) { throw '8.5.1 patch failure' }
+          python tools/rev8_5_2_delete_hotfix.py rev8-5-5-source
+          if ($LASTEXITCODE -ne 0) { throw '8.5.2 patch failure' }
+          python tools/rev8_5_3_instant_edit.py rev8-5-5-source
+          if ($LASTEXITCODE -ne 0) { throw '8.5.3 patch failure' }
+          if (-not (Test-Path rev8-5-5-source/main/tests/FutureEditRebaseSmoke/Program.cs)) { throw 'Missing Rev8.5.3 smoke' }
+          python tools/rev8_5_4_stale_card.py rev8-5-5-source
+          if ($LASTEXITCODE -ne 0) { throw 'Falha de identidade de cartao Rev8.5.4' }
+          python tools/rev8_5_4_empty_block.py rev8-5-5-source
+          if ($LASTEXITCODE -ne 0) { throw 'Falha de continuidade de bloco vazio Rev8.5.4' }
+          python tools/rev8_5_5_safe_cache_rebuild.py rev8-5-5-source
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao aplicar cache seguro Rev8.5.5' }
+          $maintenance = 'rev8-5-5-source/main/MainWindow.CacheMaintenance.cs'
+          if (-not (Test-Path $maintenance)) { throw 'Rotina de reconstrução ausente' }
+          $text = Get-Content $maintenance -Raw
+          foreach ($forbidden in @('_engine.Play(', '_engine.Stop(', '_engine.RestoreQueue(', '_operatorJournal.Commit(', '_preparedKeys.Clear(', '_operatorSuppressedPlanKeys.Clear(', '_playedHistory.Clear(', 'SaveSession(')) {
+            if ($text.Contains($forbidden)) { throw "Rotina de cache contém alteração proibida da execução ou histórico: $forbidden" }
+          }
+          if (-not $text.Contains('LoadOperationalBrowseRowsAsync') -or -not $text.Contains('RefreshMainTimelineAsync')) { throw 'Rotina de reconstrução não relê TXT e navegação futura' }
+      - name: Inspecionar funcoes completas de pausa e insercao futura
+        shell: pwsh
+        run: |
+          $f = Get-Content 'rev8-5-5-source/main/MainWindow.xaml.cs'
+          $methods = @('private void TryInsertFuturePause(', 'private bool TryInsertFuturePause(', 'private void TryInsertFutureAudio(', 'private bool TryInsertFutureAudio(',
+                       'private async void OperationalScheduleGrid_Drop(', 'private void InsertPauseAfter(',
+                       'private bool TryCommitFutureCodes(')
+          foreach ($method in $methods) {
+            $found = $f | Select-String -SimpleMatch $method | Select-Object -First 1
+            if ($null -eq $found) { continue }
+            Write-Host "--- METHOD $method at $($found.LineNumber)"
+            $limit = if ($method -like '*OperationalScheduleGrid_Drop*') { 170 } else { 110 }
+            for($i=$found.LineNumber;$i -le [Math]::Min($f.Length,$found.LineNumber+$limit);$i++) { Write-Host ("SRC"+$i+": "+$f[$i-1]) }
+          }
+          $catalog = Get-Content 'rev8-5-5-source/main/Services/LegacyCatalogReader.cs'
+          $pause = $catalog | Select-String -SimpleMatch '@PAUSA','IsPauseCommand','PauseMarker()' | Select-Object -First 15
+          foreach($x in $pause) {
+            Write-Host "--- CATALOG L$($x.LineNumber)"
+            for($i=[Math]::Max(1,$x.LineNumber-3);$i -le [Math]::Min($catalog.Length,$x.LineNumber+12);$i++) { Write-Host ("CAT"+$i+": "+$catalog[$i-1]) }
+          }
+      - name: Testes das transacoes operacionais
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tests = @(
+            'rev8-5-5-source/main/tests/FutureEditRebaseSmoke/FutureEditRebaseSmoke.csproj',
+            'rev8-5-5-source/main/tests/OperatorJournalDeletionSmoke/OperatorJournalDeletionSmoke.csproj',
+            'rev8-5-5-source/main/tests/OperationalDeleteTargetSmoke/OperationalDeleteTargetSmoke.csproj',
+            'rev8-5-5-source/main/tests/OperationalWpfRenderSmoke/OperationalWpfRenderSmoke.csproj',
+            'rev8-5-5-source/main/tests/OperationalStableViewportSmoke/OperationalStableViewportSmoke.csproj',
+            'rev8-5-5-source/main/tests/OperationalBlockSnapshotSmoke/OperationalBlockSnapshotSmoke.csproj',
+            'rev8-5-5-source/main/tests/EmptyBlockContinuitySmoke/EmptyBlockContinuitySmoke.csproj'
+          )
+          foreach ($p in $tests) {
+            dotnet run --project $p -c Release
+            if ($LASTEXITCODE -ne 0) { throw "Teste falhou: $p" }
+          }
+      - name: Compilar codigo para verificar integracao sem publicar EXE
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build 'rev8-5-5-source/main/Catarina.Native.csproj' -c Release -p:EnableWindowsTargeting=true
+          if ($LASTEXITCODE -ne 0) { throw 'Build do aplicativo falhou' }
+          dotnet build 'rev8-5-5-source/editor/Catarina.Editor.Refrao.csproj' -c Release -p:EnableWindowsTargeting=true
+          if ($LASTEXITCODE -ne 0) { throw 'Build dos marcadores falhou' }
+          Write-Host 'REV855_VALIDATION_OK - no EXE published'
