@@ -60,7 +60,7 @@ internal static class TopTenPersistentPlaybackAcceptance
             var updated=afterRestart.AppendConfirmedByAr(second);
             Check(updated.Completed.Count==2 && File.Exists(journal.FilePath+".bak"),
                 "crossfade de 2s aceita posições tocadas sem bagunçar sequência");
-            Check(Throws<InvalidDataException>(()=>afterRestart.AppendConfirmedByAr(
+            Check(Throws<InvalidOperationException>(()=>afterRestart.AppendConfirmedByAr(
                 second with { PlaylistItemId=tracks[2].PlaylistItemId,
                               StartedAt=t0.AddMinutes(6),
                               EndedAt=t0.AddMinutes(8) })),
