@@ -128,3 +128,5 @@ await TtsPreGenerationAcceptance.RunAsync();
 TtsGradeCardAcceptance.Run();
 
 TtsBackgroundTrackAcceptance.Run();
+
+TtsDialogueAcceptance.Run();
