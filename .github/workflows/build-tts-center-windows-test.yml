@@ -1,0 +1,89 @@
+# Catarina Automação FM — pacote EXPERIMENTAL para Windows 11
+# NÃO substituir o Catarina em operação e NÃO conectar ao AR até homologação.
+name: Catarina V41 TTS - EXE experimental OFF-AIR Windows
+on:
+  push:
+    branches: ['feature/tts-production-center-v1']
+    paths:
+      - 'tts-center/**'
+      - '.github/workflows/build-tts-center-windows-test.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-experimental:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verificar isolamento do código produtivo V41
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git fetch origin rewrite/playlist-core-v2 --quiet
+          $baseline = git merge-base HEAD origin/rewrite/playlist-core-v2
+          foreach ($file in @(git diff --name-only $baseline HEAD)) {
+            if (-not ($file.StartsWith('tts-center/') -or
+              $file -eq '.github/workflows/validate-tts-center.yml' -or
+              $file -eq '.github/workflows/build-tts-center-windows-test.yml')) {
+              throw "Fonte de operação V41 modificada: $file"
+            }
+          }
+          Write-Host 'V41_PRODUCTION_SOURCES_FROZEN'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Rodar testes unitários de TTS / diálogo manual / trilha
+        shell: pwsh
+        run: |
+          dotnet run --project 'tts-center/tests/Catarina.TtsCenter.Acceptance/Catarina.TtsCenter.Acceptance.csproj' -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Testes TTS falharam: nao gerar EXE' }
+      - name: Montar cópia de laboratório da fonte V41 aprovada
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip='Catarina_V40_Rev8_5_Fonte_Playlist_Plano_WPF.zip'
+          $sha=(Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($sha -ne '42b662f74046494c4ca5d833b3c9c201028930c9da6b08d6c74a585d324516ee') {
+            throw 'Fonte V41 não aprovada, cancelado'
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath 'tts-v41-stage' -Force
+          foreach ($patch in @('rev8_5_1_hotfix.py','rev8_5_2_delete_hotfix.py',
+                               'rev8_5_3_instant_edit.py','rev8_5_4_stale_card.py',
+                               'rev8_5_4_empty_block.py','rev8_5_5_safe_cache_rebuild.py',
+                               'rev8_5_6_future_pause_integrity.py')) {
+            python "tools/$patch" 'tts-v41-stage'
+            if ($LASTEXITCODE -ne 0) { throw "Patch V41 falhou: $patch" }
+          }
+          python 'playlist-v2/integration/StudioPilot/apply_studio_eta_pilot.py' 'tts-v41-stage' '.'
+          if ($LASTEXITCODE -ne 0) { throw 'Preparação V41 com ETA falhou' }
+          $originalHash=(Get-FileHash 'tts-v41-stage/main/MainWindow.xaml' -Algorithm SHA256).Hash
+          python 'tts-center/integration/StudioPilot/apply_tts_center_pilot.py' 'tts-v41-stage' '.'
+          if ($LASTEXITCODE -ne 0) { throw 'Não foi possível aplicar piloto TTS' }
+          if ((Get-FileHash 'tts-v41-stage/main/MainWindow.xaml' -Algorithm SHA256).Hash -ne $originalHash) {
+            throw 'Layout original alterado, cancelado'
+          }
+      - name: Compilar EXE portátil experimental Windows x64
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet publish 'tts-v41-stage/main/Catarina.Native.csproj' -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:PublishReadyToRun=false -o 'tts-test-dist'
+          if ($LASTEXITCODE -ne 0) { throw 'Falha publicando Win64' }
+          if (-not (Test-Path 'tts-test-dist/Catarina.Native.exe')) {
+            throw 'EXE do Catarina não encontrado. Nenhum pacote será entregue.'
+          }
+          Copy-Item 'tts-center/integration/StudioPilot/LEIA-ANTES-DO-TESTE.txt' 'tts-test-dist/LEIA-ANTES-DO-TESTE.txt'
+          $hash=(Get-FileHash 'tts-test-dist/Catarina.Native.exe' -Algorithm SHA256).Hash
+          "EXE_SHA256=$hash" | Out-File -FilePath 'tts-test-dist/SHA256-EXE.txt' -Encoding ascii
+          Write-Host "EXE_OFF_AIR_BUILD_OK_SHA256_$hash"
+      - name: Publicar pacote TESTE - jamais instalar automaticamente
+        uses: actions/upload-artifact@v4
+        with:
+          name: CATARINA_V41_TTS_DIALOGO_TESTE_WIN64
+          path: tts-test-dist/**
+          if-no-files-found: error
+          retention-days: 14
