@@ -84,6 +84,8 @@
                             Click="ProgramsButton_Click" Style="{StaticResource NavButton}"/>
                     <Button x:Name="PresetsButton" Content="Prompts e falas"
                             Click="PresetsButton_Click" Style="{StaticResource NavButton}"/>
+                    <Button x:Name="GeneralTracksButton" Content="Trilhas gerais"
+                            Click="GeneralTracksButton_Click" Style="{StaticResource NavButton}"/>
                     <Separator Background="#344A55" Margin="3,18,3,20"/>
                     <TextBlock Text="Os modelos salvos poderão aparecer no acervo operacional."
                                TextWrapping="Wrap" Foreground="#AFC0C8"
