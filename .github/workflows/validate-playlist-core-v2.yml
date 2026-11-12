@@ -196,7 +196,7 @@ jobs:
           if ((Get-Item $zip).Length -lt 100000) { throw 'Pacote V41 invalido' }
           Write-Host "V41_TEST_PACKAGE_BUILT_OK: $zip / $((Get-Item $zip).Length) bytes"
       - name: Disponibilizar V41 experimental como PRE-RELEASE privada
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/rewrite/playlist-core-v2') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'rewrite/playlist-core-v2' && github.event.pull_request.head.repo.full_name == github.repository)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/rewrite/playlist-core-v2'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -217,5 +217,7 @@ jobs:
             gh release create $tag "$zip" --repo $env:GH_REPO --target $branch --prerelease --title 'Catarina FM V41 Playlist V2 - TESTE FORA DO AR' --notes $notes
           }
           if ($LASTEXITCODE -ne 0) { throw 'Falha publicando pacote experimental na release privada' }
+          gh release edit $tag --repo $env:GH_REPO --draft=false --prerelease
+          if ($LASTEXITCODE -ne 0) { throw 'Falha tornando a pre-release acessivel ao proprietario' }
           gh release view $tag --repo $env:GH_REPO --json assets,url,isPrerelease --jq '{url:.url, prerelease:.isPrerelease, assets:[.assets[] | {name:.name, size:.size, url:.url}]}'
           if ($LASTEXITCODE -ne 0) { throw 'Falha verificando link do pacote V41' }
