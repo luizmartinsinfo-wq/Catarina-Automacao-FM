@@ -221,3 +221,30 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Falha tornando a pre-release acessivel ao proprietario' }
           gh release view $tag --repo $env:GH_REPO --json assets,url,isPrerelease --jq '{url:.url, prerelease:.isPrerelease, assets:[.assets[] | {name:.name, size:.size, url:.url}]}'
           if ($LASTEXITCODE -ne 0) { throw 'Falha verificando link do pacote V41' }
+      - name: Confirmar download da V41 na revisao do GitHub
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'rewrite/playlist-core-v2'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'v41-playlist-v2-lab-20261112'
+          $wanted = 'Catarina_FM_V41_Playlist_V2_TESTE_OFF_AIR.zip'
+          $confirmed = $false
+          for ($attempt = 0; $attempt -lt 30; $attempt++) {
+            $json = gh release view $tag --repo $env:GH_REPO --json assets,url,isDraft 2>$null
+            if ($LASTEXITCODE -eq 0 -and $json) {
+              $release = $json | ConvertFrom-Json
+              $asset = @($release.assets) | Where-Object { $_.name -eq $wanted } | Select-Object -First 1
+              if (-not $release.isDraft -and $asset -and $asset.size -gt 100000) {
+                Write-Host "V41_RELEASE_ASSET_VERIFIED_OK: $($release.url)"
+                Write-Host "DOWNLOAD: $($asset.url)"
+                Write-Host "BYTES: $($asset.size)"
+                $confirmed = $true
+                break
+              }
+            }
+            Start-Sleep -Seconds 6
+          }
+          if (-not $confirmed) { throw 'ZIP V41 ainda nao foi publicado/confirmado na release privada' }
