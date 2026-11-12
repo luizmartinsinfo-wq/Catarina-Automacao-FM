@@ -1,0 +1,56 @@
+name: Catarina - Novo nucleo da playlist V2 (sem EXE)
+
+on:
+  push:
+    branches: ['rewrite/playlist-core-v2']
+    paths:
+      - 'playlist-v2/**'
+      - '.github/workflows/validate-playlist-core-v2.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Checkout e preservar os fontes originais
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Preparar .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Bloquear alteracoes no programa legado e no layout
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git fetch origin main --quiet
+          $base = git merge-base HEAD origin/main
+          $changed = @(git diff --name-only $base HEAD)
+          foreach ($p in $changed) {
+            if (-not ($p.StartsWith('playlist-v2/') -or
+                       $p -eq '.github/workflows/validate-playlist-core-v2.yml')) {
+              throw "ARQUIVO ORIGINAL MODIFICADO, ABORTANDO: $p"
+            }
+          }
+          if (-not (Test-Path 'Catarina_V40_Rev8_5_Fonte_Playlist_Plano_WPF.zip')) {
+            throw 'Fonte original de referencia ausente'
+          }
+          Write-Host 'ESTUDIO_LAYOUT_AUDIO_TTS_FROZEN_OK'
+      - name: Compilar nucleo V2 isolado (sem WPF ou audio)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build playlist-v2/src/PlaylistCoreV2/PlaylistCoreV2.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Compilacao do nucleo V2 falhou' }
+      - name: Testes de integridade, Maker, Mapa e concorrencia entre processos
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet run --project playlist-v2/tests/PlaylistCoreV2.Acceptance/PlaylistCoreV2.Acceptance.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'GATE DE INTEGRIDADE FALHOU - NAO INTEGRAR COM O AR' }
+          Write-Host 'PLAYLIST_CORE_V2_BUILD_AND_ACCEPTANCE_OK - NO EXE RELEASED'
