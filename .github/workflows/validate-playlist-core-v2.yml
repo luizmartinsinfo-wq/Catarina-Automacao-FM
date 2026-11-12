@@ -6,6 +6,11 @@ on:
     paths:
       - 'playlist-v2/**'
       - '.github/workflows/validate-playlist-core-v2.yml'
+  pull_request:
+    branches: ['main']
+    paths:
+      - 'playlist-v2/**'
+      - '.github/workflows/validate-playlist-core-v2.yml'
   workflow_dispatch:
 
 permissions:
