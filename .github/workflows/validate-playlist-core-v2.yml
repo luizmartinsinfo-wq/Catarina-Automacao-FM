@@ -109,29 +109,6 @@ jobs:
           dotnet build 'playlist-v2-studio-pilot/main/Catarina.Native.csproj' -c Release -p:EnableWindowsTargeting=true
           if ($LASTEXITCODE -ne 0) { throw 'Falha compilando Studio V2/ETA real: NAO GERAR EXE' }
           Write-Host 'STUDIO_V2_ETA_COMPILE_OK - XAML ORIGINAL PRESERVADO - NO EXE'
-      - name: Inspecionar vinculacao de TTS/prompt salvo com insercao de itens
-        shell: pwsh
-        run: |
-          @'
-          import pathlib, re, sys
-          sys.stdout.reconfigure(encoding='utf-8')
-          root=pathlib.Path('playlist-v2-studio-pilot/main')
-          keys=[r'(?i)tts',r'(?i)prompt',r'(?i)instru(c|ç)(a|ã)o',r'(?i)Inserir.*Grade',r'(?i)drop.?grade']
-          for p in sorted(root.rglob('*')):
-            if p.suffix.lower() not in ('.cs','.xaml'): continue
-            if any(x in ('bin','obj') for x in p.parts): continue
-            try: lines=p.read_text(encoding='utf-8-sig').splitlines()
-            except: continue
-            pairs=[(i,txt) for i,txt in enumerate(lines) if any(re.search(q,txt) for q in keys)]
-            if not pairs: continue
-            print(f'TTS_FILE|{p.relative_to(root).as_posix()}|hits={len(pairs)}')
-            for i,txt in pairs:
-              if not any(re.search(q,txt) for q in [r'(?i)tts',r'(?i)prompt',r'(?i)Inserir.*Grade']): continue
-              if len(txt.strip())>260: txt=txt[:260]
-              print(f'TTS_LINE|{p.relative_to(root).as_posix()}|{i+1}|{txt.strip()}')
-          print('TTS_SOURCE_READONLY_INSPECTION_OK')
-          '@ | python -
-          if ($LASTEXITCODE -ne 0) { throw 'Falhou inspecao dos prompts TTS' }
       - name: Testar edicoes reais V2 no journal do Studio WPF (sem EXE publicado)
         shell: pwsh
         run: |
@@ -160,11 +137,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'GATE DE INTEGRIDADE FALHOU - NAO INTEGRAR COM O AR' }
           Write-Host 'PLAYLIST_CORE_V2_BUILD_AND_ACCEPTANCE_OK - NO EXE RELEASED'
 
-      # Entrega EXCLUSIVAMENTE experimental, autorizada em 12/11/2026.
-      # Gera artefato privado em GitHub Actions; NAO abre release, NAO mescla
-      # com main e NAO substitui a instalacao que esta no ar.
+      # EXE experimental SOMENTE em disparo manual com permissao especifica.
+      # Push/PR fazem apenas testes; nunca geram ou publicam um novo EXE.
       - name: Publicar V41 para Windows 11 x64 - teste OFF AIR
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/rewrite/playlist-core-v2') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'rewrite/playlist-core-v2' && github.event.pull_request.head.repo.full_name == github.repository)
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/rewrite/playlist-core-v2'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -219,7 +195,7 @@ jobs:
           if ((Get-Item $zip).Length -lt 100000) { throw 'Pacote V41 invalido' }
           Write-Host "V41_TEST_PACKAGE_BUILT_OK: $zip / $((Get-Item $zip).Length) bytes"
       - name: Disponibilizar V41 experimental como PRE-RELEASE privada
-        if: github.event_name == 'push' && github.ref == 'refs/heads/rewrite/playlist-core-v2'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/rewrite/playlist-core-v2'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -245,7 +221,7 @@ jobs:
           gh release view $tag --repo $env:GH_REPO --json assets,url,isPrerelease --jq '{url:.url, prerelease:.isPrerelease, assets:[.assets[] | {name:.name, size:.size, url:.url}]}'
           if ($LASTEXITCODE -ne 0) { throw 'Falha verificando link do pacote V41' }
       - name: Confirmar download da V41 na revisao do GitHub
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'rewrite/playlist-core-v2'
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/rewrite/playlist-core-v2'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
