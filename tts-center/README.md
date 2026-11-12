@@ -173,3 +173,67 @@ não foram publicados executáveis desta linha de desenvolvimento.
 ```powershell
 dotnet run --project tts-center/tests/Catarina.TtsCenter.Acceptance/Catarina.TtsCenter.Acceptance.csproj -c Release
 ```
+
+
+## Integração TTS no Studio — etapa de novembro/2026
+
+A compilação de integração **V41 + Centro TTS** foi validada em um
+espelho temporário da fonte aprovada. A versão que o operador está
+testando continua intacta.
+
+- `integration/StudioPilot/apply_tts_center_pilot.py` aplica alterações
+  **somente ao espelho de laboratório**. O script confere hashes dos
+  arquivos originais e recusa qualquer mudança no XAML principal,
+  `MainWindow.xaml.cs`, motor do AR, journal V2, serviço TTS e ETA.
+- `MainWindow.TtsCenterPilot.cs` adiciona os botões do novo acervo e
+  da central na área **LOCUTOR INTELIGENTE / TTS**. Acesso ao cadastro
+  exige senha de administração; o operador usa o acervo sem esse privilégio.
+- `TtsCenterOperatorWindow.xaml` oferece os prompts já aprovados; as
+  falas **fixas** abrem com o texto cadastrado. Nas falas dinâmicas,
+  o operador precisa informar o **texto final conferido**.
+- `TtsStudioWindow.TtsCenterPilot.cs` preenche a janela **original**
+  de geração Google/OpenAI/ElevenLabs com voz, modelo, instrução e
+  texto preparado. Não gera nem insere automaticamente; o operador
+  continua usando os botões nativos GERAR VOZ e ADICIONAR À GRADE.
+- `TtsAdminAccessStore.cs` armazena somente hash/salt da senha local,
+  com PBKDF2-SHA256. No primeiro uso, o responsável cadastra a senha,
+  e nos próximos usos o editor exige autenticação. **Não é segurança
+  contra alguém com acesso completo ao mesmo perfil Windows:** para
+  políticas fortes, usar contas Windows separadas e permissões no SO.
+- A administração possui um botão **Ativar TTS fixo no TXT**. Só
+  permite um prompt `FixedText` sem variáveis nem dependência de
+  dados atuais. O adaptador confere e faz backup de
+  `%LOCALAPPDATA%/CatarinaNative/tts-commands.json` antes de salvar
+  usando o mecanismo nativo `TtsCommandStore`.
+- Após a publicação de um comando fixo, o operador pode programá-lo
+  nos TXT por seu código `@TTS_...`. Essa **publicação não edita os
+  TXT nem insere itens na grade**; ela disponibiliza um comando para
+  a automação de voz existente.
+- Comandos que dependem de música, previsão, notícia, hora, horóscopo
+  ou texto novo **NÃO são publicados como fala fixa**. Precisam de
+  preparação por edição e dados confiáveis antes de integrar a
+  geração automática.
+
+**Teste automatizado:** `validate-tts-center.yml` no Windows faz
+`dotnet build` do domínio, WPF e V41 integrado em modo sem apphost
+(`-p:UseAppHost=false`). O workflow exige que nenhum `.exe` tenha
+sido criado, e roda os testes de regras, cache, credenciais, Top 10
+e recuperação de histórico. Um resultado verde comprova apenas
+**compilação e testes automatizados**, não execução da UI no ar.
+
+### Pendências para homologação
+
+1. Testar manualmente as janelas Windows e o encaixe nos paineis
+   existentes, com grade off-air.
+2. Medição e persistência da duração real de cada áudio TTS gerado;
+   cartões do AR com locutor e contexto da locução completos.
+3. Alimentar a fonte de dados AR de **eventos confiáveis de conclusão
+   natural**, distinguindo música interrompida ou avançada. O histórico
+   visual `_playedHistory` não basta.
+4. Engrenar roteiro dinâmico (texto novo por edição) com
+   pesquisa/previsão/noticiário verificados, pré-geração,
+   custos/limites de API e cache do texto realmente resolvido.
+5. Validar inserção manual e agendamento de comandos dinâmicos no
+   motor existente sem modificar a playlist aprovada.
+6. Somente depois da homologação e **com autorização explícita do
+   responsável**, preparar novo executável experimental.
