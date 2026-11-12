@@ -130,7 +130,15 @@ public sealed class PlaylistStore
     /// The live engine queue is not part of this state and is never mutated here.
     /// </summary>
     public PlaylistState ImportSourceFile(ScheduleSource source, string sourceFile,
-        IReadOnlyList<TxtBlock> blocks) => Exclusive(() =>
+        IReadOnlyList<TxtBlock> blocks) => ImportSourceScoped(source, sourceFile, blocks, null);
+
+    // Legacy weekly TXT files can contain multiple dates. Reading one day must
+    // not remove blocks from another day supplied by the SAME source file.
+    public PlaylistState ImportSourceDay(ScheduleSource source, string sourceFile, DateOnly date,
+        IReadOnlyList<TxtBlock> blocks) => ImportSourceScoped(source, sourceFile, blocks, date);
+
+    private PlaylistState ImportSourceScoped(ScheduleSource source, string sourceFile,
+        IReadOnlyList<TxtBlock> blocks, DateOnly? scopeDate) => Exclusive(() =>
     {
         var state = ReadFromDisk();
         var fileKey = sourceFile.Trim().Replace('\\', '/').ToUpperInvariant();
@@ -138,7 +146,8 @@ public sealed class PlaylistStore
         var keys = new HashSet<BlockId>();
         foreach (var incoming in blocks)
         {
-            if (incoming.Id.Source != source || incoming.Id.FileKey != fileKey)
+            if (incoming.Id.Source != source || incoming.Id.FileKey != fileKey ||
+                (scopeDate.HasValue && incoming.Id.Date != scopeDate.Value))
                 throw new ArgumentException("Imported block has a mismatched source identity");
             if (!keys.Add(incoming.Id)) throw new ArgumentException("Duplicate block in TXT source");
         }
@@ -188,7 +197,8 @@ public sealed class PlaylistStore
         // A file editor can remove whole blocks. Never delete an operator-edited
         // block silently; mark an unresolved incoming source deletion instead.
         foreach (var current in state.Blocks.Where(b => b.Id.Source == source &&
-                     b.Id.FileKey == fileKey && !keys.Contains(b.Id)).ToArray())
+                     b.Id.FileKey == fileKey && (!scopeDate.HasValue || b.Id.Date == scopeDate.Value) &&
+                     !keys.Contains(b.Id)).ToArray())
         {
             if (current.OperatorEdited)
             {
