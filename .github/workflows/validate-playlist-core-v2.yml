@@ -113,7 +113,8 @@ jobs:
         shell: pwsh
         run: |
           @'
-          import pathlib, re
+          import pathlib, re, sys
+          sys.stdout.reconfigure(encoding='utf-8')
           root=pathlib.Path('playlist-v2-studio-pilot/main')
           keys=[r'(?i)tts',r'(?i)prompt',r'(?i)instru(c|ç)(a|ã)o',r'(?i)Inserir.*Grade',r'(?i)drop.?grade']
           for p in sorted(root.rglob('*')):
