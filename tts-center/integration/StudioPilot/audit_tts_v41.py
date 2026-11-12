@@ -13,7 +13,9 @@ checks={
  "main/MainWindow.xaml": [(584,610)],
  "main/TtsStudioWindow.xaml.cs": [(1,48),(135,202)],
  "main/TtsStudioWindow.xaml": [(1,110)],
- "main/Services/TtsCommandStore.cs": [(1,110)],
+ "main/Services/TtsCommandStore.cs": [(55,160)],
+ "main/Services/TtsGateway.cs": [(1,130)],
+ "main/TtsStudioWindow.xaml.cs": [(50,135)],
 }
 for file,ranges in checks.items():
     p=root/file
