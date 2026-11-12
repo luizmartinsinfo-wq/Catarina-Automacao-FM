@@ -123,3 +123,5 @@ TopTenLiveBridgeAcceptance.Run();
 TopTenPersistentPlaybackAcceptance.Run();
 NativeTtsBridgeAcceptance.Run();
 TtsAdminAccessAcceptance.Run();
+
+await TtsPreGenerationAcceptance.RunAsync();
