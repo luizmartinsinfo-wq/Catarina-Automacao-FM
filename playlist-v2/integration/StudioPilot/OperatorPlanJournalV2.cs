@@ -228,7 +228,25 @@ public sealed class OperatorPlanJournalV2
             if (IsReadOnly || row.Position < 1) return null;
             RefreshCache();
             var b = _cache.Blocks.SingleOrDefault(x=>x.Id==Identity(row.Block));
-            if (b is null || row.Position>b.Items.Count) return null;
+            if (b is null || row.Position>b.Items.Count ||
+                row.Block.OperatorConflict || b.PendingSourceFingerprint is not null)
+                return null;
+            // An old positional card can still display the same code AFTER
+            // another duplicate has shifted into its slot. Never bind such
+            // a recycled card to the next UUID. The complete visible block
+            // must match the current persisted revision before resolving.
+            if (!Tokens(row.Block.Codes).SequenceEqual(
+                    b.Items.Select(i=>i.Code),StringComparer.OrdinalIgnoreCase) ||
+                row.Block.IsOperatorEdited != b.OperatorEdited)
+                return null;
+            if (row.Block.IsOperatorEdited)
+            {
+                if (row.Block.PinnedAudioPaths.Count != b.Items.Count ||
+                    !row.Block.PinnedAudioPaths.SequenceEqual(
+                        b.Items.Select(i=>i.PinnedPath ?? ""),
+                        StringComparer.OrdinalIgnoreCase))
+                    return null;
+            }
             var item=b.Items[row.Position-1];
             if (!string.Equals(item.Code,row.Code,StringComparison.OrdinalIgnoreCase) ||
                 !string.IsNullOrWhiteSpace(item.PinnedPath) &&
