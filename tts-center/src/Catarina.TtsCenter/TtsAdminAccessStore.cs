@@ -16,8 +16,10 @@ public sealed class TtsAdminAccessStore
     private const int Iterations = 250_000;
     private readonly string _file;
     private readonly object _gate = new();
-    private int _failures;
-    private DateTimeOffset _blockedUntil;
+    private sealed record FailureState(int Failures, DateTimeOffset BlockedUntil);
+    private static readonly object SignInGate = new();
+    private static readonly Dictionary<string, FailureState> Attempts =
+        new(StringComparer.OrdinalIgnoreCase);
 
     private sealed class Session : ITtsEditorAuthorization
     {
@@ -69,9 +71,12 @@ public sealed class TtsAdminAccessStore
 
     public ITtsEditorAuthorization SignIn(string password)
     {
-        lock(_gate)
+        // Lockouts are shared across sign-in windows in the same station
+        // process, so reopening a dialog cannot reset a string of failures.
+        lock(SignInGate)
         {
-            if(DateTimeOffset.UtcNow < _blockedUntil)
+            var attempts=Attempts.GetValueOrDefault(_file) ?? new(0,default);
+            if(DateTimeOffset.UtcNow < attempts.BlockedUntil)
                 throw new UnauthorizedAccessException(
                     "Tentativas de acesso bloqueadas temporariamente. Tente novamente depois.");
             var cred=ReadValid();
@@ -83,16 +88,13 @@ public sealed class TtsAdminAccessStore
             CryptographicOperations.ZeroMemory(provided);
             if(!correct)
             {
-                _failures++;
-                if (_failures >= 5)
-                {
-                    _blockedUntil=DateTimeOffset.UtcNow.AddMinutes(1);
-                    _failures=0;
-                }
+                var count=attempts.Failures+1;
+                Attempts[_file]=count>=5
+                    ? new(0,DateTimeOffset.UtcNow.AddMinutes(1))
+                    : new(count,default);
                 throw new UnauthorizedAccessException("Senha de administração incorreta.");
             }
-            _failures=0;
-            _blockedUntil=default;
+            Attempts.Remove(_file);
             return new Session();
         }
     }
