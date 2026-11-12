@@ -14,7 +14,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  # Autorizacao pontual para publicar SOMENTE o pacote lab em GitHub Release.
+  contents: write
 
 jobs:
   validar:
@@ -193,12 +194,27 @@ jobs:
           $zip = 'Catarina_FM_V41_Playlist_V2_TESTE_OFF_AIR.zip'
           Compress-Archive -Path "$delivery/*" -DestinationPath $zip -CompressionLevel Optimal -Force
           if ((Get-Item $zip).Length -lt 100000) { throw 'Pacote V41 invalido' }
-          Write-Host "V41_TEST_PACKAGE_BUILT_OK: $zip / $((Get-Item $zip).Length) bytes"
-      - name: Disponibilizar V41 experimental como artefato privado
+                - name: Disponibilizar V41 experimental como PRE-RELEASE privada
         if: (github.event_name == 'push' && github.ref == 'refs/heads/rewrite/playlist-core-v2') || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'rewrite/playlist-core-v2' && github.event.pull_request.head.repo.full_name == github.repository)
-        uses: actions/upload-artifact@v4
-        with:
-          name: Catarina_FM_V41_Playlist_V2_TESTE_OFF_AIR
-          path: Catarina_FM_V41_Playlist_V2_TESTE_OFF_AIR.zip
-          if-no-files-found: error
-          retention-days: 14
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'v41-playlist-v2-lab-20261112'
+          $zip = 'Catarina_FM_V41_Playlist_V2_TESTE_OFF_AIR.zip'
+          if (-not (Test-Path $zip)) { throw 'ZIP V41 nao encontrado para entrega' }
+          $assetSize = (Get-Item $zip).Length
+          if ($assetSize -lt 100000) { throw 'ZIP V41 incompleto' }
+          $branch = 'rewrite/playlist-core-v2'
+          $notes = 'PACOTE EXPERIMENTAL V41 SOMENTE PARA TESTE FORA DO AR. Base V40 Rev8.5.6, journal V2 transacional e ETA continuo. XAML e motor de audio preservados. NAO INSTALAR SOBRE A VERSAO NO AR. Todos os testes automatizados passaram antes da publicacao. Teste manual e validacao longa ainda obrigatorios.'
+          gh release view $tag --repo $env:GH_REPO 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag "$zip" --repo $env:GH_REPO --clobber
+          } else {
+            gh release create $tag "$zip" --repo $env:GH_REPO --target $branch --prerelease --title 'Catarina FM V41 Playlist V2 - TESTE FORA DO AR' --notes $notes
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Falha publicando pacote experimental na release privada' }
+          gh release view $tag --repo $env:GH_REPO --json assets,url,isPrerelease --jq '{url:.url, prerelease:.isPrerelease, assets:[.assets[] | {name:.name, size:.size, url:.url}]}'
+          if ($LASTEXITCODE -ne 0) { throw 'Falha verificando link do pacote V41' }
