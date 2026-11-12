@@ -9,6 +9,8 @@ using Catarina.Native.Services;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Threading.Tasks;
+using NAudio.Wave;
 using Catarina.TtsCenter;
 using Catarina.TtsCenter.Wpf;
 
@@ -46,6 +48,53 @@ public partial class MainWindow
         };
         monitor.Click += (_, _) => OpenTtsPreparationMonitor();
         IntelligentTtsSummaryPanel.Children.Add(monitor);
+        var dialogue = new Button
+        {
+            Content = "🎙 DIÁLOGO AO VIVO + TTS · TESTE",
+            Padding = new Thickness(13,9,13,9),
+            Margin = new Thickness(4),
+            ToolTip = "Roteiro do Luiz e resposta do convidado com PLAY manual. Pré-escuta no dispositivo padrão do Windows; NÃO no AR."
+        };
+        dialogue.Click += (_, _) => OpenTtsDialoguePilot();
+        IntelligentTtsSummaryPanel.Children.Add(dialogue);
+    }
+
+    private void OpenTtsDialoguePilot()
+    {
+        try
+        {
+            var catalogue = new TtsCatalogueRepository().Read().Catalogue;
+            new TtsDialogueWindow(catalogue, GenerateDialogueGuestAsync,
+                GetDialogueAudioDuration) { Owner = this }.Show();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
+            InvalidDataException or InvalidOperationException or
+            System.Text.Json.JsonException)
+        {
+            MessageBox.Show(this,"Não foi possível abrir o diálogo TTS: "+ex.Message,
+                "Diálogo TTS",MessageBoxButton.OK,MessageBoxImage.Warning);
+        }
+    }
+
+    private static TimeSpan GetDialogueAudioDuration(string file)
+    {
+        using var reader = new AudioFileReader(file);
+        return reader.TotalTime;
+    }
+
+    private static async Task<TtsReadyAudio> GenerateDialogueGuestAsync(
+        TtsProductionWorkOrder work,string sessionKey)
+    {
+        if(work.ReadyToSpeakText is null ||
+           work.ReadyToSpeakText.Contains("{{",StringComparison.Ordinal))
+            throw new InvalidDataException(
+                "Somente o texto final conferido pode ser convertido em áudio.");
+        // The API is called only by the operator pressing GERAR RESPOSTA TTS,
+        // not by a timer, the host playlist or a TTS background process.
+        var result=await TtsGateway.GenerateAsync(work.Provider,sessionKey,work.Model,
+            work.ProviderVoiceId,work.DeliveryInstruction,work.ReadyToSpeakText);
+        return TtsReadyAudio.FromVerifiedOutput(work,result.Path,
+            GetDialogueAudioDuration(result.Path),DateTimeOffset.Now);
     }
 
     private void OpenTtsPreparationMonitor()
