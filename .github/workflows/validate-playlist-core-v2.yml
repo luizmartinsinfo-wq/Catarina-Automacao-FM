@@ -77,6 +77,13 @@ jobs:
           $ErrorActionPreference = 'Stop'
           dotnet run --project playlist-v2/tests/PlaylistCoreV2.PresentationAcceptance/PlaylistCoreV2.PresentationAcceptance.csproj -c Release
           if ($LASTEXITCODE -ne 0) { throw 'Falha em cartoes estaveis da playlist: NAO INTEGRAR WPF' }
+      - name: Testar adaptador somente leitura com restante real do motor de AR
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $reader = (Resolve-Path 'playlist-v2-original/main/Services/ReadOnlyTxtPlanReader.cs').Path
+          dotnet run --project playlist-v2/tests/PlaylistCoreV2.EngineEtaAcceptance/PlaylistCoreV2.EngineEtaAcceptance.csproj -c Release -p:OriginalTxtReader="$reader"
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao alimentar ETA com estado real do AR: NAO INTEGRAR' }
       - name: Testar ETA de 49h, PAUSA, LEITURA, hard clocks e transicoes reais
         shell: pwsh
         run: |
