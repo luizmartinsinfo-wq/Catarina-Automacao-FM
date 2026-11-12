@@ -84,7 +84,7 @@ jobs:
           python 'tts-center/integration/StudioPilot/apply_tts_center_pilot.py' 'tts-v41-stage' '.'
           if ($LASTEXITCODE -ne 0) { throw 'Integracao TTS nao segura' }
           if ((Get-FileHash $xaml -Algorithm SHA256).Hash -ne $original) { throw 'Layout da V41 alterado!' }
-          dotnet build 'tts-v41-stage/main/Catarina.Native.csproj' -c Release -p:UseAppHost=false -p:OutputType=Library
+          dotnet build 'tts-v41-stage/main/Catarina.Native.csproj' -c Release -p:UseAppHost=false
           if ($LASTEXITCODE -ne 0) { throw 'WPF TTS integrado nao compilou: nao gerar programa' }
           $exes=@(Get-ChildItem -Path 'tts-v41-stage/main/bin' -File -Filter '*.exe' -Recurse -ErrorAction SilentlyContinue)
           if ($exes.Count -ne 0) { throw 'Proibido criar EXE nesta fase de testes de fonte' }
