@@ -1,0 +1,127 @@
+name: Catarina PRE-AR - Teste de resistencia da playlist (sem EXE)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/validate-pre-ar-playlist.yml'
+      - 'tools/rev8_5_3_instant_edit.py'
+      - 'tools/FutureEditRebase.cs'
+      - 'tools/FutureEditRebaseSmokeProgram.cs'
+      - 'tools/rev8_5_4_stale_card.py'
+      - 'tools/rev8_5_4_empty_block.py'
+      - 'tools/rev8_5_5_safe_cache_rebuild.py'
+      - 'tools/rev8_5_6_future_pause_integrity.py'
+      - 'tools/playlist_endurance_gate.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validar:
+    name: 560 operacoes e regressoes preservando AR
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - name: Checkout fontes
+        uses: actions/checkout@v4
+      - name: Preparar dotnet SDK 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Extrair versao base com verificacao
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'Catarina_V40_Rev8_5_Fonte_Playlist_Plano_WPF.zip'
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          if ($hash -ne '42b662f74046494c4ca5d833b3c9c201028930c9da6b08d6c74a585d324516ee') { throw "ZIP base divergente: $hash" }
+          Expand-Archive -LiteralPath $zip -DestinationPath 'rev8-5-6-source' -Force
+      - name: Aplicar 8.5.1, 8.5.2 e correcao estrutural 8.5.3
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python tools/rev8_5_1_hotfix.py rev8-5-6-source
+          if ($LASTEXITCODE -ne 0) { throw '8.5.1 patch failure' }
+          python tools/rev8_5_2_delete_hotfix.py rev8-5-6-source
+          if ($LASTEXITCODE -ne 0) { throw '8.5.2 patch failure' }
+          python tools/rev8_5_3_instant_edit.py rev8-5-6-source
+          if ($LASTEXITCODE -ne 0) { throw '8.5.3 patch failure' }
+          if (-not (Test-Path rev8-5-6-source/main/tests/FutureEditRebaseSmoke/Program.cs)) { throw 'Missing Rev8.5.3 smoke' }
+          python tools/rev8_5_4_stale_card.py rev8-5-6-source
+          if ($LASTEXITCODE -ne 0) { throw 'Falha de identidade de cartao Rev8.5.4' }
+          python tools/rev8_5_4_empty_block.py rev8-5-6-source
+          if ($LASTEXITCODE -ne 0) { throw 'Falha de continuidade de bloco vazio Rev8.5.4' }
+          python tools/rev8_5_5_safe_cache_rebuild.py rev8-5-6-source
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao aplicar cache seguro Rev8.5.5' }
+          $maintenance = 'rev8-5-6-source/main/MainWindow.CacheMaintenance.cs'
+          if (-not (Test-Path $maintenance)) { throw 'Rotina de reconstrução ausente' }
+          $text = Get-Content $maintenance -Raw
+          foreach ($forbidden in @('_engine.Play(', '_engine.Stop(', '_engine.RestoreQueue(', '_operatorJournal.Commit(', '_preparedKeys.Clear(', '_operatorSuppressedPlanKeys.Clear(', '_playedHistory.Clear(', 'SaveSession(')) {
+            if ($text.Contains($forbidden)) { throw "Rotina de cache contém alteração proibida da execução ou histórico: $forbidden" }
+          }
+          if (-not $text.Contains('LoadOperationalBrowseRowsAsync') -or -not $text.Contains('RefreshMainTimelineAsync')) { throw 'Rotina de reconstrução não relê TXT e navegação futura' }
+          # Preservar o XAML e a aparencia aprovados pelo operador.
+          $visualOriginal = (Get-FileHash -Algorithm SHA256 'rev8-5-6-source/main/MainWindow.xaml').Hash
+          python tools/rev8_5_6_future_pause_integrity.py rev8-5-6-source
+          if ($LASTEXITCODE -ne 0) { throw 'Patch 8.5.6 falhou' }
+          $visualModified = (Get-FileHash -Algorithm SHA256 'rev8-5-6-source/main/MainWindow.xaml').Hash
+          if ($visualOriginal -ne $visualModified) {
+            throw 'VIOLACAO DO LAYOUT: a Rev8.5.6 modificou o XAML do Estudio'
+          }
+          Write-Host 'PREAR_LAYOUT_FROZEN_OK - XAML unchanged'
+          if ($LASTEXITCODE -ne 0) { throw 'Correcao 8.5.6 nao aplicada' }
+          foreach ($file in @('rev8-5-6-source/main/Services/FutureBlockEditAdmission.cs',
+                             'rev8-5-6-source/main/Services/PauseQueuePlacementPolicy.cs',
+                             'rev8-5-6-source/main/tests/FutureQueuePauseIntegritySmoke/Program.cs')) {
+             if (-not (Test-Path -LiteralPath $file)) { throw "Parte da correcao ausente: $file" }
+          }
+          $code = Get-Content 'rev8-5-6-source/main/MainWindow.xaml.cs' -Raw
+          if (-not $code.Contains('TryInsertFuturePause') -or
+              -not $code.Contains('BuildOperationalBrowseProjection') -or
+              -not $code.Contains('PAUSA não inserida: selecione um cartão futuro')) {
+            throw 'Roteamento de PAUSA futura e consulta de fila ainda incompletos'
+          }
+          foreach ($file in @('rev8-5-6-source/main/Services/OperationalBrowseQueueFilter.cs',
+                             'rev8-5-6-source/main/MainWindow.Rev856Browse.cs')) {
+            if (-not (Test-Path -LiteralPath $file)) { throw "Falha de reconciliacao do calendario: $file" }
+          }
+          if (-not $code.Contains('_preparedKeys.Remove(key)')) { throw 'Porta do bloco futuro continua bloqueada apos edicao' }
+      - name: Preparar gate de resistencia sem alterar o programa
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python tools/playlist_endurance_gate.py rev8-5-6-source
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao montar teste de resistencia' }
+          if (-not (Test-Path 'rev8-5-6-source/main/tests/PlaylistEnduranceSmoke/Program.cs')) {
+            throw 'Gate PRE-AR ausente'
+          }
+      - name: Testes das transacoes operacionais
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tests = @(
+            'rev8-5-6-source/main/tests/FutureEditRebaseSmoke/FutureEditRebaseSmoke.csproj',
+            'rev8-5-6-source/main/tests/OperatorJournalDeletionSmoke/OperatorJournalDeletionSmoke.csproj',
+            'rev8-5-6-source/main/tests/OperationalDeleteTargetSmoke/OperationalDeleteTargetSmoke.csproj',
+            'rev8-5-6-source/main/tests/OperationalWpfRenderSmoke/OperationalWpfRenderSmoke.csproj',
+            'rev8-5-6-source/main/tests/OperationalStableViewportSmoke/OperationalStableViewportSmoke.csproj',
+            'rev8-5-6-source/main/tests/OperationalBlockSnapshotSmoke/OperationalBlockSnapshotSmoke.csproj',
+            'rev8-5-6-source/main/tests/EmptyBlockContinuitySmoke/EmptyBlockContinuitySmoke.csproj',
+            'rev8-5-6-source/main/tests/FutureQueuePauseIntegritySmoke/FutureQueuePauseIntegritySmoke.csproj',
+            'rev8-5-6-source/main/tests/PlaylistEnduranceSmoke/PlaylistEnduranceSmoke.csproj'
+          )
+          foreach ($p in $tests) {
+            dotnet run --project $p -c Release
+            if ($LASTEXITCODE -ne 0) { throw "Teste falhou: $p" }
+          }
+      - name: Compilar codigo para verificar integracao sem publicar EXE
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build 'rev8-5-6-source/main/Catarina.Native.csproj' -c Release -p:EnableWindowsTargeting=true
+          if ($LASTEXITCODE -ne 0) { throw 'Build do aplicativo falhou' }
+          dotnet build 'rev8-5-6-source/editor/Catarina.Editor.Refrao.csproj' -c Release -p:EnableWindowsTargeting=true
+          if ($LASTEXITCODE -ne 0) { throw 'Build dos marcadores falhou' }
+          Write-Host 'PREAR_SOURCE_TESTS_PASSED - EXE NOT RELEASED - Real studio soak still required'
