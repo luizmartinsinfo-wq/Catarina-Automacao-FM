@@ -46,7 +46,18 @@ public partial class MainWindow
         IReadOnlyList<OperationalScheduleRow> allRows, QueueEntry? onAir,
         IReadOnlyList<QueueEntry> actualQueue)
     {
-        var fingerprint = V2EtaSignature(allRows, onAir, actualQueue);
+        IReadOnlyList<OperationalScheduleRow> keyedRows = allRows;
+        try
+        {
+            var ids = _operatorJournal.StableCardKeys(allRows);
+            keyedRows = allRows.Select(row => ids.TryGetValue(row.Key, out var id)
+                ? row with { Key = "V2|" + id.ToString("N") } : row).ToArray();
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException)
+        {
+            StudioEventLog.Write("V2_CARD_KEY_UNAVAILABLE", ex.Message);
+        }
+        var fingerprint = V2EtaSignature(keyedRows, onAir, actualQueue);
         if (!_v2EtaBusy && (fingerprint != _v2EtaRequestedSignature ||
             DateTime.UtcNow - _v2EtaRequestedAtUtc >= TimeSpan.FromSeconds(15)))
         {
@@ -61,7 +72,7 @@ public partial class MainWindow
                 : _engine.IsPaused ? ForecastTransport.Paused : ForecastTransport.Running;
             var fade = TimeSpan.FromSeconds(Math.Max(0, _engine.CrossfadeSeconds));
             var hardEnabled = HardScheduleCheckbox?.IsChecked == true;
-            var entries = allRows.Where(r => r.State != "HISTÓRICO" && r.State != "PASSADO" &&
+            var entries = keyedRows.Where(r => r.State != "HISTÓRICO" && r.State != "PASSADO" &&
                 r.State != "ESPACAMENTO" && r.State != "NO AR" && r.State != "DESATIVADO" &&
                 r.State != "PAUSA ATIVA" && r.QueuedItem is null && r.PlannedItem is not null)
                 .Select(r => V2Description(r.Key, r.Code, r.PlannedItem!.AudioPath,
@@ -101,8 +112,8 @@ public partial class MainWindow
                 }, TaskScheduler.Default);
         }
 
-        if (_v2EtaPublishedSignature != fingerprint) return allRows.ToArray();
-        return allRows.Select(row =>
+        if (_v2EtaPublishedSignature != fingerprint) return keyedRows.ToArray();
+        return keyedRows.Select(row =>
         {
             if (!_v2EtaPublished.TryGetValue(row.Key, out var forecast)) return row;
             return row with { Time = forecast.Time, V2EtaCaption = forecast.Caption,
