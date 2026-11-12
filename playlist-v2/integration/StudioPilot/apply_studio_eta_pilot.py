@@ -35,8 +35,8 @@ replace_one("Services/OperationalScheduleProjection.cs",
     public string V2EtaDetail { get; init; } = "";
     public bool StartsNewBlock { get; init; }''',"add display-only ETA fields")
 replace_one("Services/OperationalScheduleProjection.cs",
-    '    public string DisplayTimeLabel => QueuedItem?.IsPauseCommand == true',
-    '    public string DisplayTimeLabel => !string.IsNullOrWhiteSpace(V2EtaCaption) ? V2EtaCaption :\n        QueuedItem?.IsPauseCommand == true',
+    '    public string DisplayTimeLabel =>',
+    '    public string DisplayTimeLabel => !string.IsNullOrWhiteSpace(V2EtaCaption) ? V2EtaCaption :',
     "reuse approved time caption for ETA")
 
 replace_one("MainWindow.xaml.cs", '        InitializeComponent();\n        InitializeNativeQuickPads();',
