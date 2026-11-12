@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Local fallback only; CI OVERRIDES with the actual Rev8.5 original from ZIP. -->
+    <OriginalTxtReader Condition="'$(OriginalTxtReader)' == ''">$(MSBuildThisFileDirectory)../../reference/ReadOnlyTxtPlanReader.cs</OriginalTxtReader>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/PlaylistCoreV2/PlaylistCoreV2.csproj" />
+    <!-- Exact legacy reader used by the native Estudio; never fork the TXT grammar. -->
+    <Compile Include="$(OriginalTxtReader)" Link="ReadOnlyTxtPlanReader.cs" />
+  </ItemGroup>
+</Project>

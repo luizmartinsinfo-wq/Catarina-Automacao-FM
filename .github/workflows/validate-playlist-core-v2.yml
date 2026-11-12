@@ -1,0 +1,249 @@
+name: Catarina - Novo nucleo da playlist V2 (sem EXE)
+
+on:
+  push:
+    branches: ['rewrite/playlist-core-v2']
+    paths:
+      - 'playlist-v2/**'
+      - '.github/workflows/validate-playlist-core-v2.yml'
+  pull_request:
+    branches: ['main']
+    paths:
+      - 'playlist-v2/**'
+      - '.github/workflows/validate-playlist-core-v2.yml'
+  workflow_dispatch:
+
+permissions:
+  # Autorizacao pontual para publicar SOMENTE o pacote lab em GitHub Release.
+  contents: write
+
+jobs:
+  validar:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Checkout e preservar os fontes originais
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Preparar .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Bloquear alteracoes no programa legado e no layout
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git fetch origin main --quiet
+          $base = git merge-base HEAD origin/main
+          $changed = @(git diff --name-only $base HEAD)
+          foreach ($p in $changed) {
+            if (-not ($p.StartsWith('playlist-v2/') -or
+                       $p -eq '.github/workflows/validate-playlist-core-v2.yml')) {
+              throw "ARQUIVO ORIGINAL MODIFICADO, ABORTANDO: $p"
+            }
+          }
+          if (-not (Test-Path 'Catarina_V40_Rev8_5_Fonte_Playlist_Plano_WPF.zip')) {
+            throw 'Fonte original de referencia ausente'
+          }
+          Write-Host 'ESTUDIO_LAYOUT_AUDIO_TTS_FROZEN_OK'
+      - name: Compilar nucleo V2 isolado (sem WPF ou audio)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build playlist-v2/src/PlaylistCoreV2/PlaylistCoreV2.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Compilacao do nucleo V2 falhou' }
+      - name: Conferir sintaxe do interpretador TXT original da revisao 8.5
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'Catarina_V40_Rev8_5_Fonte_Playlist_Plano_WPF.zip'
+          Expand-Archive -LiteralPath $zip -DestinationPath 'playlist-v2-original' -Force
+          $reader = 'playlist-v2-original/main/Services/ReadOnlyTxtPlanReader.cs'
+          if (-not (Test-Path $reader)) { throw 'Interpretador TXT original nao encontrado' }
+          $hash = (Get-FileHash -Algorithm SHA256 $reader).Hash
+          Write-Host "OFFICIAL_TXT_READER_SELECTED_OK: $hash; path=$reader"
+      - name: Compilar comparador somente leitura (parser de TXT real)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $reader = (Resolve-Path 'playlist-v2-original/main/Services/ReadOnlyTxtPlanReader.cs').Path
+          dotnet build playlist-v2/integration/PlaylistCoreV2.ShadowBridge/PlaylistCoreV2.ShadowBridge.csproj -c Release -p:OriginalTxtReader="$reader"
+          if ($LASTEXITCODE -ne 0) { throw 'Falha do comparador do Estudio' }
+      - name: Testar leitura TXT real, fila observada e ambiguidade
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $reader = (Resolve-Path 'playlist-v2-original/main/Services/ReadOnlyTxtPlanReader.cs').Path
+          dotnet run --project playlist-v2/tests/PlaylistCoreV2.ShadowAcceptance/PlaylistCoreV2.ShadowAcceptance.csproj -c Release -p:OriginalTxtReader="$reader"
+          if ($LASTEXITCODE -ne 0) { throw 'Falha de integracao observacional - NAO CONECTAR AO AR' }
+      - name: Validar identidade estavel dos cartoes e revisoes assincronas
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet run --project playlist-v2/tests/PlaylistCoreV2.PresentationAcceptance/PlaylistCoreV2.PresentationAcceptance.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Falha em cartoes estaveis da playlist: NAO INTEGRAR WPF' }
+      - name: Compilar piloto ETA no Studio real 8.5.6 sem gerar EXE
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'Catarina_V40_Rev8_5_Fonte_Playlist_Plano_WPF.zip'
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          if ($hash -ne '42b662f74046494c4ca5d833b3c9c201028930c9da6b08d6c74a585d324516ee') {
+            throw "Base do Studio nao aprovada: $hash"
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath 'playlist-v2-studio-pilot' -Force
+          foreach ($patch in @('rev8_5_1_hotfix.py','rev8_5_2_delete_hotfix.py',
+                             'rev8_5_3_instant_edit.py','rev8_5_4_stale_card.py',
+                             'rev8_5_4_empty_block.py','rev8_5_5_safe_cache_rebuild.py',
+                             'rev8_5_6_future_pause_integrity.py')) {
+            python "tools/$patch" 'playlist-v2-studio-pilot'
+            if ($LASTEXITCODE -ne 0) { throw "Falha no patch Rev8.5.6: $patch" }
+          }
+          $xaml = 'playlist-v2-studio-pilot/main/MainWindow.xaml'
+          $before = (Get-FileHash -Algorithm SHA256 $xaml).Hash
+          python 'playlist-v2/integration/StudioPilot/apply_studio_eta_pilot.py' 'playlist-v2-studio-pilot' '.'
+          if ($LASTEXITCODE -ne 0) { throw 'Falha no piloto V2/ETA' }
+          $after = (Get-FileHash -Algorithm SHA256 $xaml).Hash
+          if ($before -ne $after) { throw 'Layout aprovado do Studio foi alterado: ABORTAR' }
+          dotnet build 'playlist-v2-studio-pilot/main/Catarina.Native.csproj' -c Release -p:EnableWindowsTargeting=true
+          if ($LASTEXITCODE -ne 0) { throw 'Falha compilando Studio V2/ETA real: NAO GERAR EXE' }
+          Write-Host 'STUDIO_V2_ETA_COMPILE_OK - XAML ORIGINAL PRESERVADO - NO EXE'
+      - name: Testar edicoes reais V2 no journal do Studio WPF (sem EXE publicado)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet run --project playlist-v2/tests/PlaylistCoreV2.StudioJournalAcceptance/PlaylistCoreV2.StudioJournalAcceptance.csproj -c Release -p:EnableWindowsTargeting=true
+          if ($LASTEXITCODE -ne 0) { throw 'Falhou exclusao/insercao/restart/conflito do Studio V2' }
+          Write-Host 'STUDIO_V2_JOURNAL_INTEGRATION_ACCEPTANCE_OK - NO EXE RELEASED'
+      - name: Testar adaptador somente leitura com restante real do motor de AR
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $reader = (Resolve-Path 'playlist-v2-original/main/Services/ReadOnlyTxtPlanReader.cs').Path
+          dotnet run --project playlist-v2/tests/PlaylistCoreV2.EngineEtaAcceptance/PlaylistCoreV2.EngineEtaAcceptance.csproj -c Release -p:OriginalTxtReader="$reader"
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao alimentar ETA com estado real do AR: NAO INTEGRAR' }
+      - name: Testar ETA de 49h, PAUSA, LEITURA, hard clocks e transicoes reais
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet run --project playlist-v2/tests/PlaylistCoreV2.EtaAcceptance/PlaylistCoreV2.EtaAcceptance.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Falha na previsao real de horario: NAO INTEGRAR AO AR' }
+      - name: Testes de integridade, Maker, Mapa e concorrencia entre processos
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet run --project playlist-v2/tests/PlaylistCoreV2.Acceptance/PlaylistCoreV2.Acceptance.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'GATE DE INTEGRIDADE FALHOU - NAO INTEGRAR COM O AR' }
+          Write-Host 'PLAYLIST_CORE_V2_BUILD_AND_ACCEPTANCE_OK - NO EXE RELEASED'
+
+      # EXE experimental SOMENTE em disparo manual com permissao especifica.
+      # Push/PR fazem apenas testes; nunca geram ou publicam um novo EXE.
+      - name: Publicar V41 para Windows 11 x64 - teste OFF AIR
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/rewrite/playlist-core-v2'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $project = 'playlist-v2-studio-pilot/main/Catarina.Native.csproj'
+          $out = 'publish-v41'
+          $delivery = 'entrega-v41'
+          New-Item -ItemType Directory -Force -Path $delivery, $out | Out-Null
+          $opts = @('-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
+            '-p:PublishSingleFile=true',
+            '-p:IncludeNativeLibrariesForSelfExtract=true',
+            '-p:EnableCompressionInSingleFile=true',
+            '-p:PublishTrimmed=false',
+            '-p:DebugSymbols=false', '-p:DebugType=None')
+          dotnet publish $project @opts -o $out
+          if ($LASTEXITCODE -ne 0) { throw 'Falha publicando Studio V41' }
+          $exe = Join-Path $out 'Catarina.Native.exe'
+          if (-not (Test-Path $exe) -or (Get-Item $exe).Length -lt 100000) {
+            throw 'EXE V41 nao encontrado ou inesperadamente pequeno'
+          }
+          Copy-Item -Path "$out/*" -Destination $delivery -Recurse -Force
+          Rename-Item -LiteralPath (Join-Path $delivery 'Catarina.Native.exe') -NewName 'Catarina_Automacao_FM_V41_TESTE.exe'
+
+          # Marcadores fica no codigo legado aprovado, sem alterar a interface.
+          $editor = 'playlist-v2-studio-pilot/editor/Catarina.Editor.Refrao.csproj'
+          if (Test-Path $editor) {
+            dotnet publish $editor @opts -o 'publish-marcadores-v41'
+            if ($LASTEXITCODE -ne 0) { throw 'Falha compilando Marcadores' }
+            Copy-Item 'publish-marcadores-v41/Catarina.Marcadores.exe' "$delivery/Catarina.Marcadores.exe"
+          }
+          @'
+          CATARINA AUTOMACAO FM V41 - PLAYLIST V2
+          TESTE EXPERIMENTAL - FORA DO AR - WINDOWS 11 x64
+
+          1. Extraia TODOS os arquivos deste pacote para uma pasta separada.
+          2. Execute Catarina_Automacao_FM_V41_TESTE.exe APENAS em computador de laboratorio.
+          3. Nao execute esta versao junto do programa oficial no mesmo Windows.
+          4. Teste inserir, mover, excluir, PAUSA, blocos vazios, rolagem e horarios previstos.
+          5. Teste reiniciar e confira se as exclusoes e pausas nao ressurgem.
+          6. Confira audio, trilhas, TTS, leitura, RDS, pre-escuta e saidas em ambiente OFF AIR.
+          7. Preserve a versao e as pastas de dados antigas; NAO sobrescreva a instalacao no AR.
+
+          Base: V40 Rev8.5.6 + PlaylistCoreV2 com diario transacional e ETA.
+          Compilado por GitHub Actions em Windows x64; testes automatizados
+          devem ter passado no MESMO job antes do empacotamento.
+          Ainda NAO aprovado para transmissao.
+          '@ | Set-Content (Join-Path $delivery 'LEIA-ME-TESTE-V41.txt') -Encoding UTF8
+          Get-ChildItem -Path $delivery -File |
+            ForEach-Object { $hash=Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256; "$($hash.Hash)  $($_.Name)" } |
+            Set-Content -Path (Join-Path $delivery 'SHA256.txt') -Encoding ASCII
+          $zip = 'Catarina_FM_V41_Playlist_V2_TESTE_OFF_AIR.zip'
+          Compress-Archive -Path "$delivery/*" -DestinationPath $zip -CompressionLevel Optimal -Force
+          if ((Get-Item $zip).Length -lt 100000) { throw 'Pacote V41 invalido' }
+          Write-Host "V41_TEST_PACKAGE_BUILT_OK: $zip / $((Get-Item $zip).Length) bytes"
+      - name: Disponibilizar V41 experimental como PRE-RELEASE privada
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/rewrite/playlist-core-v2'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'v41-playlist-v2-lab-20261112'
+          $zip = 'Catarina_FM_V41_Playlist_V2_TESTE_OFF_AIR.zip'
+          if (-not (Test-Path $zip)) { throw 'ZIP V41 nao encontrado para entrega' }
+          $assetSize = (Get-Item $zip).Length
+          if ($assetSize -lt 100000) { throw 'ZIP V41 incompleto' }
+          $branch = 'rewrite/playlist-core-v2'
+          $notes = 'PACOTE EXPERIMENTAL V41 SOMENTE PARA TESTE FORA DO AR. Base V40 Rev8.5.6, journal V2 transacional e ETA continuo. XAML e motor de audio preservados. NAO INSTALAR SOBRE A VERSAO NO AR. Todos os testes automatizados passaram antes da publicacao. Teste manual e validacao longa ainda obrigatorios.'
+          gh release view $tag --repo $env:GH_REPO 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag "$zip" --repo $env:GH_REPO --clobber
+          } else {
+            gh release create $tag "$zip" --repo $env:GH_REPO --target $branch --prerelease --title 'Catarina FM V41 Playlist V2 - TESTE FORA DO AR' --notes $notes
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Falha publicando pacote experimental na release privada' }
+          gh release edit $tag --repo $env:GH_REPO --draft=false --prerelease
+          if ($LASTEXITCODE -ne 0) { throw 'Falha tornando a pre-release acessivel ao proprietario' }
+          gh release view $tag --repo $env:GH_REPO --json assets,url,isPrerelease --jq '{url:.url, prerelease:.isPrerelease, assets:[.assets[] | {name:.name, size:.size, url:.url}]}'
+          if ($LASTEXITCODE -ne 0) { throw 'Falha verificando link do pacote V41' }
+      - name: Confirmar download da V41 na revisao do GitHub
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/rewrite/playlist-core-v2'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'v41-playlist-v2-lab-20261112'
+          $wanted = 'Catarina_FM_V41_Playlist_V2_TESTE_OFF_AIR.zip'
+          $confirmed = $false
+          for ($attempt = 0; $attempt -lt 30; $attempt++) {
+            $json = gh release view $tag --repo $env:GH_REPO --json assets,url,isDraft 2>$null
+            if ($LASTEXITCODE -eq 0 -and $json) {
+              $release = $json | ConvertFrom-Json
+              $asset = @($release.assets) | Where-Object { $_.name -eq $wanted } | Select-Object -First 1
+              if (-not $release.isDraft -and $asset -and $asset.size -gt 100000) {
+                Write-Host "V41_RELEASE_ASSET_VERIFIED_OK: $($release.url)"
+                Write-Host "DOWNLOAD: $($asset.url)"
+                Write-Host "BYTES: $($asset.size)"
+                $confirmed = $true
+                break
+              }
+            }
+            Start-Sleep -Seconds 6
+          }
+          if (-not $confirmed) { throw 'ZIP V41 ainda nao foi publicado/confirmado na release privada' }
