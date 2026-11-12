@@ -213,6 +213,34 @@ static class Test
             Check(PlaylistRules.InExecutionOrder(studio.Read()).Count==7,
                 "Source ordering destroyed after concurrent writes");
 
+            // Legacy weekly TXT files may contain seven dates in one file.
+            // Importing Thursday must never remove a previously imported Friday.
+            var weekly = new PlaylistStore(Path.Combine(dir, "weekly-v2.json"));
+            var thursday = new DateOnly(2026,11,12);
+            var friday = thursday.AddDays(1);
+            LegacyTxtAdapter.ImportVerifiedDay(weekly,ScheduleSource.GRADE,"GRADE.txt",thursday,
+                [new LegacyTxtRow(new DateTime(2026,11,12,9,0,0),"M101 M102",false)],true);
+            LegacyTxtAdapter.ImportVerifiedDay(weekly,ScheduleSource.GRADE,"GRADE.txt",friday,
+                [new LegacyTxtRow(new DateTime(2026,11,13,9,0,0),"M201 M202",false)],true);
+            var fridayId=BlockId.Create(friday,new TimeOnly(9,0),ScheduleSource.GRADE,"GRADE.txt");
+            var fridayGuid=Block(weekly,fridayId).Items[0].Id;
+            LegacyTxtAdapter.ImportVerifiedDay(weekly,ScheduleSource.GRADE,"GRADE.txt",thursday,
+                [new LegacyTxtRow(new DateTime(2026,11,12,9,0,0),"M102 M103",false)],true);
+            Check(Block(weekly,fridayId).Items[0].Id==fridayGuid,
+                "Thursday import erased Friday from shared weekly TXT");
+            var unavailable=false;
+            try{LegacyTxtAdapter.ImportVerifiedDay(weekly,ScheduleSource.GRADE,"GRADE.txt",friday,
+                Array.Empty<LegacyTxtRow>(),false);}catch(IOException){unavailable=true;}
+            Check(unavailable && Block(weekly,fridayId).Items.Count==2,
+                "Missing source folder silently emptied Friday");
+            var fridayBefore=Block(weekly,fridayId);
+            Apply(weekly,new EditCommand(EditorOrigin.Studio,EditKind.ClearBlock,fridayId,
+                ExpectedBlockVersion:fridayBefore.Version));
+            LegacyTxtAdapter.ImportVerifiedDay(weekly,ScheduleSource.GRADE,"GRADE.txt",friday,
+                [new LegacyTxtRow(new DateTime(2026,11,13,9,0,0),"M201 M202",false)],true);
+            Check(Block(weekly,fridayId).Items.Count==0,
+                "Legacy weekly file re-import resurrected manually cleared block");
+
             // Corrupt current store MUST NOT silently restore old .bak and
             // reintroduce deleted advertisements. Fail closed.
             File.WriteAllText(file,"{not valid JSON");
@@ -222,7 +250,7 @@ static class Test
             Console.WriteLine($"PLAYLIST_CORE_V2_ACCEPTANCE_OK checks={_checks}; " +
                 "chronology=OK empty_tombstone=OK external_conflict=OK stable_ids=OK " +
                 "pause_remove=OK cross_block=OK cold_restart=OK " +
-                "concurrent_processes=OK corruption_fail_closed=OK");
+                "concurrent_processes=OK weekly_txt_safe=OK corruption_fail_closed=OK");
             return 0;
         }
         finally{if(Directory.Exists(dir))Directory.Delete(dir,recursive:true);}
