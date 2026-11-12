@@ -39,12 +39,14 @@ public partial class MainWindow
     {
         try
         {
-            // Fail-closed until a proper station administrator credential
-            // or authorized Windows role is connected to this host.
-            var window = new TtsCenterAdminWindow(new TtsCatalogueRepository())
+            var gate = new TtsAdminAccessWindow(new TtsAdminAccessStore())
             {
                 Owner = this
             };
+            if (gate.ShowDialog() != true ||
+                gate.Authorization?.CanEditTtsConfiguration != true) return;
+            var window = new TtsCenterAdminWindow(new TtsCatalogueRepository(),
+                gate.Authorization) { Owner = this };
             window.Show();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
