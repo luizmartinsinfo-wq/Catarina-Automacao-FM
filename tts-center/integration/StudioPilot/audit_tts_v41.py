@@ -25,4 +25,12 @@ for file,ranges in checks.items():
         print(f"=== V41_SOURCE {file} {a}-{b} ===")
         for i in range(a-1,min(b,len(lines))):
             print(f"{i+1:05}: {lines[i][:240]}")
+main=root/"main/MainWindow.xaml.cs"
+if main.exists():
+    src=main.read_text(encoding="utf-8-sig").splitlines()
+    for i,line in enumerate(src):
+        if "void OpenTtsStudioButton_Click(" in line:
+            print("=== NATIVE_TTS_OPEN_HANDLER ===")
+            for j in range(max(0,i-2),min(i+24,len(src))):
+                print(f"{j+1:05}: {src[j][:240]}")
 print("TTS_V41_READONLY_AUDIT_COMPLETE")
