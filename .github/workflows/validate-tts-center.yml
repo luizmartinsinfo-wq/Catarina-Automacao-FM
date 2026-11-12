@@ -41,6 +41,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Auditar pontos TTS da V41 em fonte aprovado (sem mudar fontes)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $zip='Catarina_V40_Rev8_5_Fonte_Playlist_Plano_WPF.zip'
+          $hash=(Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne '42b662f74046494c4ca5d833b3c9c201028930c9da6b08d6c74a585d324516ee') { throw 'Fonte nao corresponde a V41 aprovada' }
+          Expand-Archive -LiteralPath $zip -DestinationPath 'audit-tts-studio' -Force
+          $env:PYTHONIOENCODING='utf-8'
+          python tts-center/integration/StudioPilot/audit_tts_v41.py audit-tts-studio
+          if ($LASTEXITCODE -ne 0) { throw 'Falha inspeção TTS da V41' }
       - name: Compilar dominio do TTS sem alterar Studio
         shell: pwsh
         run: |
