@@ -63,7 +63,8 @@ public partial class MainWindow
     {
         try
         {
-            var catalogue = new TtsCatalogueRepository().Read().Catalogue;
+            var catalogue = TtsDialogueCatalogueBootstrap.WithOptionalDemoDialogues(
+                new TtsCatalogueRepository().Read().Catalogue);
             new TtsDialogueWindow(catalogue, GenerateDialogueGuestAsync,
                 GetDialogueAudioDuration) { Owner = this }.Show();
         }
