@@ -33,6 +33,20 @@ internal static class TopTenLiveBridgeAcceptance
             TopTenLiveCueBridge.Prepare(c,run,cue,reader,now);
         Check(Cue().Ready && Cue().NextPosition == 10,
             "fila real permite décima posição após comercial");
+        Check(TopTenLiveCueBridge.IsStationMusicKind("Música") &&
+              TopTenLiveCueBridge.IsStationMusicKind("Musica") &&
+              !TopTenLiveCueBridge.IsStationMusicKind("Vinheta"),
+            "categoria Música real do V41 reconhecida sem confundir vinheta");
+        Check(TopTenLiveCueBridge.TryNativeOccurrenceId(tracks[0].PlaylistItemId.ToString("N"))
+                  == tracks[0].PlaylistItemId &&
+              TopTenLiveCueBridge.TryNativeOccurrenceId("Arquivo.mp3") is null,
+            "identidade da entrada real da V41 é Guid, nunca caminho inventado");
+        reader.Value = snapshot with { ActualQueue =
+        [
+            new(tracks[0].PlaylistItemId,tracks[0].Artist,tracks[0].Title,true,"Música")
+        ] };
+        Check(Cue().Ready && Cue().NextPosition == 10,
+            "categoria portuguesa da fila do Catarina pode anunciar décima");
         reader.Value = snapshot with { IsArAuthoritative = false };
         Check(!Cue().Ready,"previsão da grade NÃO substitui execução real");
         reader.Value = snapshot with { HasFullHistorySinceRunStart = false };
