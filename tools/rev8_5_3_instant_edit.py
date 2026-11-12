@@ -151,5 +151,5 @@ tests.mkdir(parents=True,exist_ok=True)
   </ItemGroup>
 </Project>
 ''',encoding='utf8')
-(tests/'Program.cs').write_bytes((Path(__file__).parent/'Program.cs').read_bytes())
+(tests/'Program.cs').write_bytes((Path(__file__).parent/'FutureEditRebaseSmokeProgram.cs').read_bytes())
 print('FUTURE_EDIT_INSTANT_PATCH_OK',len(s))
