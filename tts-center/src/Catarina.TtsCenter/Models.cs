@@ -74,6 +74,7 @@ public sealed class TtsProductionCatalogue
     public List<TtsVoiceProfile> Voices { get; set; } = [];
     public List<TtsProgramProfile> Programs { get; set; } = [];
     public List<TtsSpeechPreset> Presets { get; set; } = [];
+    public List<TtsDialogueTemplate> Dialogues { get; set; } = [];
     public TtsGeneralBackgroundSettings GeneralBackground { get; set; } = new();
 
     public IReadOnlyList<string> Validate()
@@ -91,6 +92,8 @@ public sealed class TtsProductionCatalogue
             errors.Add("Programas com identificações repetidas");
         if (Presets.GroupBy(p => p.Id, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1))
             errors.Add("Prompts com identificações repetidas");
+        if (Dialogues is null || Dialogues.GroupBy(d => d.Id, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1))
+            errors.Add("Lista de diálogos ausente ou IDs duplicados");
 
         foreach (var program in Programs)
         {
@@ -114,6 +117,21 @@ public sealed class TtsProductionCatalogue
             if (preset.ScriptSource == ScriptSource.TemplateWithVariables &&
                 string.IsNullOrWhiteSpace(preset.VariableTemplate))
                 errors.Add($"Prompt {preset.Id}: modelo de texto com variáveis obrigatório");
+        }
+        foreach (var dialogue in Dialogues ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(dialogue.Id) || string.IsNullOrWhiteSpace(dialogue.Title) ||
+                string.IsNullOrWhiteSpace(dialogue.PresenterName) ||
+                string.IsNullOrWhiteSpace(dialogue.OpeningPrompt) ||
+                string.IsNullOrWhiteSpace(dialogue.ClosingPrompt) ||
+                string.IsNullOrWhiteSpace(dialogue.ExampleExchange))
+                errors.Add("Diálogo sem identificação, apresentador ou referência de roteiro");
+            var preset = Presets.FirstOrDefault(p =>
+                string.Equals(p.Id, dialogue.GuestPresetId, StringComparison.OrdinalIgnoreCase));
+            if (!Programs.Any(p=>string.Equals(p.Id,dialogue.ProgramId,StringComparison.OrdinalIgnoreCase)) ||
+                preset is null || !string.Equals(preset.ProgramId,dialogue.ProgramId,
+                    StringComparison.OrdinalIgnoreCase))
+                errors.Add($"Diálogo {dialogue.Id}: programa ou voz TTS convidados incompatíveis");
         }
         if (Presets.GroupBy(p => CommandCode.ForPreset(p.Id), StringComparer.OrdinalIgnoreCase)
             .Any(g => g.Count() > 1))
@@ -160,6 +178,54 @@ public sealed class TtsProductionCatalogue
             Preset("top10_encerramento", "Encerramento", SpeechKind.Closing,
                 "Feche a edição apenas após confirmação das dez músicas tocadas, citando a primeira colocada.",
                 "Chegamos ao topo do Top 10! Obrigada pela companhia, e a música número um de hoje foi [MÚSICA]!")
+        ]);
+        c.Programs.Add(new("bomdia87", "Bom Dia 87", "carlos-souza",
+            "Programa matinal da Catarina FM com apresentação ao vivo de Luiz Antônio Martins, " +
+            "textos curtos e diálogo manual com repórteres/locutores convidados."));
+        c.Presets.AddRange([
+            new("bd87_previsao_carlos", "bomdia87", "Previsão do tempo — Carlos",
+                SpeechKind.Weather, "carlos-souza",
+                "Responda ao Luiz sobre a previsão do tempo apenas com dados meteorológicos confirmados. " +
+                "Termine devolvendo a palavra para Luiz.",
+                "Tom de repórter, natural e direto.",
+                "Bom dia, Luiz! A previsão confirmada de hoje é [DADOS]. Com você, Luiz!",
+                ScriptSource.GenerateFromVerifiedContext, AutomationMode.Both, true),
+            new("bd87_horoscopo_julia", "bomdia87", "Horóscopo — Júlia",
+                SpeechKind.Horoscope, "julia-matos",
+                "Apresente o roteiro editorial de horóscopo fornecido, em tom leve, e devolva a palavra ao Luiz.",
+                "Tom leve, sorridente, natural e ágil.",
+                "Bom dia, Luiz! Vamos acompanhar o horóscopo de hoje! ... Com você, Luiz!",
+                ScriptSource.GenerateFromVerifiedContext, AutomationMode.Both, true),
+            new("bd87_reportagem_convidado", "bomdia87", "Repórter convidado",
+                SpeechKind.News, "carlos-souza",
+                "Relate somente fatos confirmados e devidamente atribuídos; não invente estar no local. " +
+                "Fale como boletim preparado e devolva a palavra ao Luiz.",
+                "Bom dia, Luiz! Segundo as informações verificadas, [FATOS]. Volto com você!",
+                "Relate de maneira objetiva, sem exageros ou detalhes inventados.",
+                ScriptSource.GenerateFromVerifiedContext, AutomationMode.Both, true)
+        ]);
+        c.Dialogues.AddRange([
+            new("bd87_previsao", "bomdia87", "Previsão do tempo",
+                "Luiz Antônio", "bd87_previsao_carlos",
+                "Chame o Carlos Souza pelo nome e pergunte sobre o tempo.",
+                "Agradeça ao Carlos e siga com o Bom Dia 87.",
+                "Luiz: Vamos chamar o Carlos Souza pra saber como fica o tempo. Carlos, bom dia!\n" +
+                "Carlos: Bom dia, Luiz! [DADOS REAIS DA PREVISÃO]. Com você, Luiz!\n" +
+                "Luiz: Obrigado, Carlos! Seguimos aqui na Catarina FM."),
+            new("bd87_horoscopo", "bomdia87", "Horóscopo com Júlia Matos",
+                "Luiz Antônio", "bd87_horoscopo_julia",
+                "Convide a Júlia para apresentar o horóscopo.",
+                "Agradeça e siga com a programação.",
+                "Luiz: Hora do horóscopo! Bom dia, Júlia!\n" +
+                "Júlia: Bom dia, Luiz! [ROTEIRO PREPARADO]. Com você, Luiz!\n" +
+                "Luiz: Obrigado, Júlia!"),
+            new("bd87_reportagem", "bomdia87", "Boletim com repórter convidado",
+                "Luiz Antônio", "bd87_reportagem_convidado",
+                "Apresente a notícia verificada e chame o repórter pelo nome.",
+                "Agradeça pelo boletim e continue.",
+                "Luiz: Agora vamos às informações confirmadas com o nosso repórter. Bom dia!\n" +
+                "Repórter: Bom dia, Luiz! [INFORMAÇÕES CONFIRMADAS]. Volto com você!\n" +
+                "Luiz: Obrigado pelas informações.")
         ]);
         return c;
     }
