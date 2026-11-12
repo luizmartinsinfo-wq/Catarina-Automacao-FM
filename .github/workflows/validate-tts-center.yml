@@ -65,14 +65,14 @@ jobs:
                for ix in range(lo-1,min(hi,len(lines))):
                  print('AUDIT_CODE',f'{name}:{ix+1}',lines[ix][:350])
           print('AUDIT_SCAN_TYPES_AND_EVENTS')
-          kinds=[r'\\b(class|record|struct)\\s+QueueEntry\\b', r'_playedHistory\\b',r'CurrentEntrySnapshot\\(',r'QueueSnapshot\\(',r'OnTrackCompleted',r'PlaybackCompleted']
+          kinds=['class QueueEntry','record QueueEntry','struct QueueEntry','_playedHistory','CurrentEntrySnapshot(', 'QueueSnapshot(', 'OnTrackCompleted', 'PlaybackCompleted', 'OnPlaybackStopped']
           count=0
           for p in sorted(root.rglob('*.cs')):
              if any(t in ('bin','obj') for t in p.parts): continue
              try: lines=p.read_text(encoding='utf-8-sig').splitlines()
              except:continue
              for ix,line in enumerate(lines):
-               if not any(re.search(x,line) for x in kinds):continue
+               if not any(token in line for token in kinds):continue
                print('AUDIT_MATCH',f'{p.relative_to(root)}:{ix+1}',line.strip()[:300])
                count+=1
                if count>=100:break
