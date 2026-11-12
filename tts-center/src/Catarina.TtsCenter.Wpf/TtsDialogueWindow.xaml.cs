@@ -173,6 +173,13 @@ public partial class TtsDialogueWindow : Window
         try
         {
             if(_session is null) return;
+            if(MessageBox.Show(this,
+                "TESTE OFF-AIR: a resposta sairá na saída padrão do Windows, NÃO " +
+                "necessariamente na pré-escuta configurada do Catarina. " +
+                "Confirme que essa saída NÃO está ligada ao transmissor/AR antes de continuar.",
+                "Confirmar reprodução local",
+                MessageBoxButton.YesNo,MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
             var audio=_session.RequestPlayByOperator();
             PlayButton.IsEnabled=false;
             DoneButton.IsEnabled=false;
