@@ -190,18 +190,18 @@ def patch_main(s):
             "editável da playlist. Atualize e selecione novamente.", true);
     }'''
  s=s[:i]+new+s[j:]
- # Browse mode holds an independent day projection. Refresh it after EVERY
- # successful commit, not only on a stale-snapshot conflict. Otherwise a
- # deleted future card can remain visible until scrolling/re-opening.
- needle='''            _ = RefreshMainTimelineAsync();
-            SetStatus($"{description}: {block.Source} {block.ScheduledAt:dd/MM HH:mm}. " +
-'''
- replacement='''            _ = RefreshMainTimelineAsync();
-            if (_operationalBrowseRows is not null)
-                _ = RefreshOperationalBrowseAfterEditAsync();
-            SetStatus($"{description}: {block.Source} {block.ScheduledAt:dd/MM HH:mm}. " +
-'''
- s=one(s,needle,replacement,'refresh browsed future block after saving deletion')
+ # Successful future commits must refresh the browse day as well as the
+ # 6-hour window. Target the method body, not a particular SetStatus phrase.
+ signature='    private bool TryCommitFutureCodes(PlannedTxtBlock block'
+ i,j,method=extract_method(s,signature)
+ success,separator,remainder=method.partition('        catch (Exception ex)')
+ if not separator: raise RuntimeError('TryCommitFutureCodes catch boundary missing')
+ refresh='            _ = RefreshMainTimelineAsync();'
+ if success.count(refresh)!=1:
+     raise RuntimeError('Future commit refresh anchor count: '+str(success.count(refresh)))
+ success=success.replace(refresh, refresh+'\n            if (_operationalBrowseRows is not null)\n                _ = RefreshOperationalBrowseAfterEditAsync();',1)
+ method=success+separator+remainder
+ s=s[:i]+method+s[j:]
  return s
 change_file('MainWindow.xaml.cs',patch_main)
 (main/'Services'/'OperationalDeletePolicy.cs').write_text('''namespace Catarina.Native.Services;
