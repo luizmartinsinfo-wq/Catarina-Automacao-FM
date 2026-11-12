@@ -157,7 +157,7 @@ public static class TopTenCueComposer
             LastConfirmed = completed.Length > 0 ? rundown[completed.Length - 1] : null,
             NextRank = next?.Rank,
             NextVerifiedFromArQueue = input.Cue == TopTenCue.AnnounceNext ? next : null,
-            ForRecap = input.Cue is TopTenCue.MusicRecap or TopTenCue.BreakOut ? spoken : [],
+            ForRecap = input.Cue is TopTenCue.MusicRecap or TopTenCue.BreakOut ? spoken : Array.Empty<RankedTrack>(),
             WinnerConfirmed = completed.Length == 10 ? rundown[9] : null,
             Moment = (input.RequestedAt ?? DateTimeOffset.Now).ToString("O")
         };
