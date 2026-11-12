@@ -166,9 +166,9 @@ def patch_main(s):
             }
             // Suppress the TXT projection before QueueChanged updates the UI,
             // so an item removed from the buffer does not pop back as PROGRAMADO.
-            var planned = selected.PlannedItem ??
+            var pendingPlan = selected.PlannedItem ??
                 TimelineExecutionProjection.Match(item, _mainAllRows, _operatorSuppressedPlanKeys);
-            var suppressedKey = planned is null ? null : TimelineExecutionProjection.RowKey(planned);
+            var suppressedKey = pendingPlan is null ? null : TimelineExecutionProjection.RowKey(pendingPlan);
             var newlySuppressed = suppressedKey is not null &&
                 _operatorSuppressedPlanKeys.Add(suppressedKey);
             var removed = _engine.Remove(item.Id);
