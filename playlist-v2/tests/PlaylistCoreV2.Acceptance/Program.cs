@@ -170,9 +170,9 @@ static class Test
             var expectedCodes = new List<string>{"M401"};
             for (var i=0;i<240;i++)
             {
-                var actor=i%3 switch {0=>EditorOrigin.Studio,1=>EditorOrigin.CatarinaGrade,
+                var actor=(i % 3) switch {0=>EditorOrigin.Studio,1=>EditorOrigin.CatarinaGrade,
                     _=>EditorOrigin.CatarinaMapa};
-                var writer = i%3 switch {0=>studio,1=>grade,_=>mapa};
+                var writer = (i % 3) switch {0=>studio,1=>grade,_=>mapa};
                 var code=$"S{i:0000}";
                 Apply(writer,new EditCommand(actor,EditKind.InsertAfter,G(11,0),
                     AfterId:lastId,NewItem:PlaylistItem.Audio(code)));
