@@ -11,7 +11,7 @@ var zone=TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
 var clock=new DateTimeOffset(2026,11,12,13,0,0,TimeSpan.FromHours(-3));
 var blockId=BlockId.Create(new DateOnly(2026,11,12),new TimeOnly(12,45),
     ScheduleSource.GRADE,"GRADE.TXT");
-var blockKey="GRADE|2026-11-12T12:45|GRADE.TXT";
+const string blockKey="GRADE|2026-11-12T12:45|GRADE.TXT";
 var first=PlaylistItem.Audio("M001");
 var second=PlaylistItem.Audio("M002");
 var third=PlaylistItem.Audio("M003");
