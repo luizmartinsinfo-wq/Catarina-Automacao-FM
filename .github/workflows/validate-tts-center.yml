@@ -55,7 +55,10 @@ jobs:
           for name, ranges in {
              'Services/TtsCommandStore.cs': [(1,150)],
              'TtsStudioWindow.xaml.cs': [(140,202)],
-             'MainWindow.xaml.cs': [(1625,1660)],
+             'MainWindow.xaml.cs': [(180,220),(1625,1660)],
+             'Models/QueueEntry.cs': [(1,115)],
+             'Services/StudioPlaybackEngine.cs': [(1,150),(425,476),(665,710)],
+             'Services/RecentPlaybackHistory.cs': [(1,155)],
           }.items():
              p=root/name
              if not p.exists(): print('AUDIT_MISSING',name);continue
