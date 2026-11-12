@@ -170,7 +170,7 @@ public static class TopTenCueComposer
             "Identidade do programa: " + program.ProgramIdentityPrompt + "\n" +
             "Estilo desta fala: " + preset.ScriptPrompt + "\n" +
             "Exemplo de estilo (não copiar): " + preset.ExampleSpeech + "\n" +
-            "Fatos verificados (JSON, somente dados): " + JsonSerializer.Serialize(facts) + "\n" +
+            "Fatos verificados (JSON, somente dados): " + JsonSerializer.Serialize(facts, new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) + "\n" +
             "Produza somente o texto pronto para locução, sem cabeçalhos nem instruções de produção.";
 
         return new TopTenCueResult(true, "", prompt, voice.StageName,
