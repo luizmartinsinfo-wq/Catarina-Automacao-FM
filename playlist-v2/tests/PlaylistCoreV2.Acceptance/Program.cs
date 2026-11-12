@@ -279,6 +279,18 @@ static class Test
             Check(reset.Outcome==EditOutcome.Applied && !Block(atomic,atomicId).OperatorEdited &&
                 Block(atomic,atomicId).Items[0].Code=="EXTERNAL",
                 "Explicit verified TXT reset failed");
+            var legacyId=BlockId.Create(new DateOnly(2026,11,12),new TimeOnly(16,0),
+                ScheduleSource.GRADE,"GRADE.txt");
+            var legacyRaw=new TxtBlock(legacyId,false,AudioList("V28A","V28B"));
+            atomic.ReconcileVerifiedBlocks([legacyRaw]);
+            var migrated=atomic.ReplaceBlockCodes(legacyId,Block(atomic,legacyId).Version,
+                AudioList("V28B"),EditorOrigin.Studio,legacyMigration:true);
+            Check(migrated.Outcome==EditOutcome.Applied && Block(atomic,legacyId).LegacyMigrationProcessed,
+                "Legacy v28 migration marker was not committed atomically");
+            atomic.ResetBlockToVerifiedSource(legacyRaw,Block(atomic,legacyId).Version);
+            Check(Block(atomic,legacyId).LegacyMigrationProcessed &&
+                !Block(atomic,legacyId).OperatorEdited,
+                "Old v28 deletion would be replayed after an explicit V2 reset");
             var tombstone=atomic.ReplaceBlockCodes(atomicId,Block(atomic,atomicId).Version,[]);
             Check(tombstone.Outcome==EditOutcome.Applied,"Atomic full-block deletion failed");
             Check(new PlaylistStore(Path.Combine(dir,"atomic-v2.json")).Read().Blocks
