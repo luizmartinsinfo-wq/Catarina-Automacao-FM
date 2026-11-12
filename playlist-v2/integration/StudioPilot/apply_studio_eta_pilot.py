@@ -27,6 +27,9 @@ for name in ["Model.cs", "PlaylistStore.cs", "LegacyTxtAdapter.cs",
     "using System.Linq;\nusing System.Threading;\nusing System.Threading.Tasks;\n"
     + source.read_text(encoding="utf-8-sig"), encoding="utf-8")
 
+shutil.copyfile(repo / "playlist-v2" / "integration" / "StudioPilot" /
+    "OperatorPlanJournalV2.cs", main / "Services" / "OperatorPlanJournalV2.cs")
+
 def replace_one(filename, before, after, message):
     path = main / filename
     txt = path.read_text(encoding="utf-8-sig")
@@ -49,6 +52,17 @@ replace_one("Services/OperationalScheduleProjection.cs",
 replace_one("MainWindow.xaml.cs", '        InitializeComponent();',
     '        InitializeComponent();\n        InitializePlaylistV2Eta();',
     "start ETA timer without touching audio engine")
+# Swap ALL Studio/feeder/clock journal callers atomically to V2.
+replace_one("MainWindow.xaml.cs",
+    '    private readonly OperatorPlanJournal _operatorJournal = new();',
+    '    private readonly OperatorPlanJournalV2 _operatorJournal = new();',
+    "Studio, feeder, and hard clock now share V2 transactional journal")
+replace_one("MainWindow.xaml.cs",
+    '                var plan = ReadOnlyTxtPlanReader.ReadStationSources(gradeFolder, mapFolder, from);',
+    """                var plan = ReadOnlyTxtPlanReader.ReadStationSources(gradeFolder, mapFolder, from);
+                _operatorJournal.ImportVerifiedPlan(plan.Blocks, gradeFolder, mapFolder);""",
+    "verified 24-hour TXT batches imported without deleting other dates")
+
 # Replace direct use of allRows with annotatedRows at the ONE combined filter.
 replace_one("MainWindow.xaml.cs",
     '''        var filteredRows = allRows.Where(row =>''',
