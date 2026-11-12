@@ -46,6 +46,13 @@ internal static class TtsBackgroundTrackAcceptance
                 "Top 10 usa pasta exclusiva com loop/volume e início/fim junto da fala");
             var rotated=TtsBackgroundTrackPlanner.Select(c,"top10",p1);
             Check(rotated.Plan!.TrackPath==p2,"rodízio alterna trilhas do programa");
+            var rotation=new TtsBackgroundRotationStore(root);
+            Check(rotation.SelectNext(c,"top10").Plan!.TrackPath==p1,
+                "rodízio escolhe primeira trilha ao começar um programa");
+            Check(new TtsBackgroundRotationStore(root).SelectNext(c,"top10").Plan!.TrackPath==p2,
+                "rodízio continua na próxima trilha após reinício");
+            Check(new TtsBackgroundRotationStore(root).LastSelected("top10")==p2,
+                "histórico individual do programa permanece gravado");
             var roundTrip=TtsBackgroundTrackPlanner.Select(c,"top10",p2);
             Check(roundTrip.Plan!.TrackPath==p1,"rodízio volta ao primeiro arquivo");
             SetBed(programBed with {Selection=TtsBackgroundSelection.Fixed,
@@ -88,6 +95,16 @@ internal static class TtsBackgroundTrackAcceptance
                   copy.Programs.Single(p=>p.Id=="top10").Background!.ProgramFolder==programFolder &&
                   TtsBackgroundTrackPlanner.Select(copy,"top10",p1).Plan!.TrackPath==p2,
                 "pastas e regras persistem ao exportar/reabrir cadastro");
+            c.GeneralBackground=new(general,32);
+            SetBed(programBed with {VolumePercent=-1});
+            Check(TtsBackgroundTrackPlanner.Select(c,"top10").Plan!.VolumePercent==32,
+                "programa pode herdar volume padrão da pasta geral");
+            var brokenStore=new TtsBackgroundRotationStore(root);
+            File.WriteAllText(brokenStore.FilePath,"{corrompido");
+            var blocked=false;
+            try { _=brokenStore.SelectNext(c,"top10"); }
+            catch(InvalidDataException) { blocked=true; }
+            Check(blocked,"rodízio corrompido não é zerado silenciosamente");
         }
         finally { Directory.Delete(root,true); }
         Console.WriteLine("TTS_BACKGROUND_TRACK_ACCEPTANCE_OK");
