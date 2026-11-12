@@ -33,6 +33,19 @@ public sealed record StationArReadOnlySnapshot(
 /// </summary>
 public static class TopTenLiveCueBridge
 {
+    // The native QueueEntry.Kind is "Música", not the English enum name.
+    // Do not infer music from file extension or from a filename.
+    public static bool IsStationMusicKind(string? kind) =>
+        string.Equals(kind, "Música", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(kind, "Musica", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(kind, "Music", StringComparison.OrdinalIgnoreCase);
+
+    // Native QueueEntry.Id uses Guid.NewGuid().ToString("N"). Parse only the
+    // actual occurrence ID, never hash an audio path to invent identity.
+    public static Guid? TryNativeOccurrenceId(string? entryId) =>
+        Guid.TryParseExact(entryId, "N", out var value) && value != Guid.Empty
+            ? value : null;
+
     public static TopTenCueResult Prepare(
         TtsProductionCatalogue catalogue,
         TopTenRun run,
@@ -73,7 +86,7 @@ public static class TopTenLiveCueBridge
             return TopTenCueResult.Reject(
                 "AR indica a mesma música no ar e concluída; atualizar histórico.");
         if (snapshot.ActualQueue.Any(q => q.Enabled &&
-                q.Kind.Equals("MUSIC",StringComparison.OrdinalIgnoreCase) &&
+                IsStationMusicKind(q.Kind) &&
                 (q.StablePlaylistItemId is null || q.StablePlaylistItemId == Guid.Empty)))
             return TopTenCueResult.Reject(
                 "Fila musical não possui identificação de ocorrência; não presumir posição.");
@@ -82,7 +95,7 @@ public static class TopTenLiveCueBridge
         // A stray music before the ranked one blocks announcing that rank;
         // commercials and TTS are not counted as tracks.
         var nextMusic = snapshot.ActualQueue.FirstOrDefault(q =>
-            q.Enabled && q.Kind.Equals("MUSIC", StringComparison.OrdinalIgnoreCase));
+            q.Enabled && IsStationMusicKind(q.Kind));
         var nextId = nextMusic?.StablePlaylistItemId;
 
         return TopTenCueComposer.Prepare(catalogue,new TopTenCueRequest(
