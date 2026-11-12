@@ -56,4 +56,15 @@ if main.exists():
             print("=== NATIVE_TTS_OPEN_HANDLER ===")
             for j in range(max(0,i-2),min(i+24,len(src))):
                 print(f"{j+1:05}: {src[j][:240]}")
+for rel, begin, end in [
+    ("main/MainWindow.xaml", 985, 1135),
+    ("main/MainWindow.PlaylistV2Eta.cs", 1, 260),
+    ("main/MainWindow.xaml.cs", 340, 390)
+]:
+    p = root/rel
+    if not p.exists(): continue
+    all_lines = p.read_text(encoding="utf-8-sig").splitlines()
+    print("=== TTS_GRADE_CARD_FOCUSED",rel,begin,end)
+    for i in range(begin-1,min(len(all_lines),end)):
+        print(f"FOCUSED|{rel}:{i+1:05}: {all_lines[i][:290]}")
 print("TTS_V41_READONLY_AUDIT_COMPLETE")
