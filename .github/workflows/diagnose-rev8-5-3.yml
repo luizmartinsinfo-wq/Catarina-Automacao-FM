@@ -1,0 +1,35 @@
+name: Catarina Rev8.5.3 - Diagnostico de reconciliacao
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/diagnose-rev8-5-3.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostico:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extrair Rev8.5 e aplicar correcoes usadas na Rev8.5.3
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Expand-Archive 'Catarina_V40_Rev8_5_Fonte_Playlist_Plano_WPF.zip' 'src' -Force
+          python tools/rev8_5_1_hotfix.py src
+          python tools/rev8_5_2_delete_hotfix.py src
+          python tools/rev8_5_3_instant_edit.py src
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao reconstruir fontes' }
+      - name: Inspecionar comparacao de linhas e refresh da playlist
+        shell: pwsh
+        run: |
+          $f = Get-Content 'src/main/MainWindow.xaml.cs'
+          $a = $f | Select-String -Pattern 'SameOperationalRowPresentation|SameOperationalRowIdentity|FindChangeSpan|_operationalVisibleRows' | Select-Object -First 15
+          foreach ($x in $a) {
+            Write-Host "### Linha $($x.LineNumber)"
+            $lo = [Math]::Max(1,$x.LineNumber-6)
+            $hi = [Math]::Min($f.Length,$x.LineNumber+22)
+            for ($i=$lo; $i -le $hi; $i++) { Write-Host ("L"+$i+": "+$f[$i-1]) }
+          }
