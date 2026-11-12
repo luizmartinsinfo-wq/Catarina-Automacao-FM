@@ -77,6 +77,32 @@ jobs:
           $ErrorActionPreference = 'Stop'
           dotnet run --project playlist-v2/tests/PlaylistCoreV2.PresentationAcceptance/PlaylistCoreV2.PresentationAcceptance.csproj -c Release
           if ($LASTEXITCODE -ne 0) { throw 'Falha em cartoes estaveis da playlist: NAO INTEGRAR WPF' }
+      - name: Compilar piloto ETA no Studio real 8.5.6 sem gerar EXE
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'Catarina_V40_Rev8_5_Fonte_Playlist_Plano_WPF.zip'
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          if ($hash -ne '42b662f74046494c4ca5d833b3c9c201028930c9da6b08d6c74a585d324516ee') {
+            throw "Base do Studio nao aprovada: $hash"
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath 'playlist-v2-studio-pilot' -Force
+          foreach ($patch in @('rev8_5_1_hotfix.py','rev8_5_2_delete_hotfix.py',
+                             'rev8_5_3_instant_edit.py','rev8_5_4_stale_card.py',
+                             'rev8_5_4_empty_block.py','rev8_5_5_safe_cache_rebuild.py',
+                             'rev8_5_6_future_pause_integrity.py')) {
+            python "tools/$patch" 'playlist-v2-studio-pilot'
+            if ($LASTEXITCODE -ne 0) { throw "Falha no patch Rev8.5.6: $patch" }
+          }
+          $xaml = 'playlist-v2-studio-pilot/main/MainWindow.xaml'
+          $before = (Get-FileHash -Algorithm SHA256 $xaml).Hash
+          python 'playlist-v2/integration/StudioPilot/apply_studio_eta_pilot.py' 'playlist-v2-studio-pilot' '.'
+          if ($LASTEXITCODE -ne 0) { throw 'Falha no piloto V2/ETA' }
+          $after = (Get-FileHash -Algorithm SHA256 $xaml).Hash
+          if ($before -ne $after) { throw 'Layout aprovado do Studio foi alterado: ABORTAR' }
+          dotnet build 'playlist-v2-studio-pilot/main/Catarina.Native.csproj' -c Release -p:EnableWindowsTargeting=true
+          if ($LASTEXITCODE -ne 0) { throw 'Falha compilando Studio V2/ETA real: NAO GERAR EXE' }
+          Write-Host 'STUDIO_V2_ETA_COMPILE_OK - XAML ORIGINAL PRESERVADO - NO EXE'
       - name: Testar adaptador somente leitura com restante real do motor de AR
         shell: pwsh
         run: |
