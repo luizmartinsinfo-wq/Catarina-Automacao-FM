@@ -109,6 +109,28 @@ jobs:
           dotnet build 'playlist-v2-studio-pilot/main/Catarina.Native.csproj' -c Release -p:EnableWindowsTargeting=true
           if ($LASTEXITCODE -ne 0) { throw 'Falha compilando Studio V2/ETA real: NAO GERAR EXE' }
           Write-Host 'STUDIO_V2_ETA_COMPILE_OK - XAML ORIGINAL PRESERVADO - NO EXE'
+      - name: Inspecionar vinculacao de TTS/prompt salvo com insercao de itens
+        shell: pwsh
+        run: |
+          @'
+          import pathlib, re
+          root=pathlib.Path('playlist-v2-studio-pilot/main')
+          keys=[r'(?i)tts',r'(?i)prompt',r'(?i)instru(c|ç)(a|ã)o',r'(?i)Inserir.*Grade',r'(?i)drop.?grade']
+          for p in sorted(root.rglob('*')):
+            if p.suffix.lower() not in ('.cs','.xaml'): continue
+            if any(x in ('bin','obj') for x in p.parts): continue
+            try: lines=p.read_text(encoding='utf-8-sig').splitlines()
+            except: continue
+            pairs=[(i,txt) for i,txt in enumerate(lines) if any(re.search(q,txt) for q in keys)]
+            if not pairs: continue
+            print(f'TTS_FILE|{p.relative_to(root).as_posix()}|hits={len(pairs)}')
+            for i,txt in pairs:
+              if not any(re.search(q,txt) for q in [r'(?i)tts',r'(?i)prompt',r'(?i)Inserir.*Grade']): continue
+              if len(txt.strip())>260: txt=txt[:260]
+              print(f'TTS_LINE|{p.relative_to(root).as_posix()}|{i+1}|{txt.strip()}')
+          print('TTS_SOURCE_READONLY_INSPECTION_OK')
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'Falhou inspecao dos prompts TTS' }
       - name: Testar edicoes reais V2 no journal do Studio WPF (sem EXE publicado)
         shell: pwsh
         run: |
