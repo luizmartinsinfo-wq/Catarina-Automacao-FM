@@ -126,3 +126,5 @@ TtsAdminAccessAcceptance.Run();
 
 await TtsPreGenerationAcceptance.RunAsync();
 TtsGradeCardAcceptance.Run();
+
+TtsBackgroundTrackAcceptance.Run();
