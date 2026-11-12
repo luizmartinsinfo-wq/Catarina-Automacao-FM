@@ -297,7 +297,8 @@ public sealed class PlaylistStore
     /// Never modify another block when one position has shifted.
     /// </summary>
     public EditResult ReplaceBlockCodes(BlockId id, long expectedVersion,
-        IReadOnlyList<SourceItem> desired, EditorOrigin actor = EditorOrigin.Studio) => Exclusive(() =>
+        IReadOnlyList<SourceItem> desired, EditorOrigin actor = EditorOrigin.Studio,
+        bool legacyMigration = false) => Exclusive(() =>
     {
         ArgumentNullException.ThrowIfNull(desired);
         var state = ReadFromDisk();
@@ -309,13 +310,15 @@ public sealed class PlaylistStore
             return Reject(state, "External Grade/Mapa TXT conflict; resolve before editing");
         if (desired.Count > 250 || desired.Any(x => string.IsNullOrWhiteSpace(x.Code)))
             return Reject(state, "Invalid replacement content");
-        if (b.Items.Count == desired.Count && b.Items.Zip(desired)
+        var sameItems = b.Items.Count == desired.Count && b.Items.Zip(desired)
             .All(x => x.First.Code == x.Second.Code &&
                 x.First.Kind == x.Second.Kind &&
-                string.Equals(x.First.PinnedPath,x.Second.PinnedPath,StringComparison.OrdinalIgnoreCase)))
+                string.Equals(x.First.PinnedPath,x.Second.PinnedPath,StringComparison.OrdinalIgnoreCase));
+        if (sameItems && (!legacyMigration || b.LegacyMigrationProcessed))
             return new(EditOutcome.NoChange,PlaylistJson.Clone(state),"Already current");
-        b.Items = PreserveUnchangedIdentities(b.Items, desired);
+        if (!sameItems) b.Items = PreserveUnchangedIdentities(b.Items, desired);
         b.OperatorEdited = true; // empty is a durable tombstone
+        if (legacyMigration) b.LegacyMigrationProcessed = true;
         b.Version++;
         state.Revision++;
         state.Receipts.Add(new CommitReceipt(state.Revision, DateTimeOffset.UtcNow, actor,
