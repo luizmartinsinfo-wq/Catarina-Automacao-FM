@@ -13,6 +13,13 @@ permissions:
   contents: read
 
 jobs:
+  diagnostico-runner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Confirmar que o GitHub Actions consegue iniciar um runner
+        run: echo RUNNER_AVAILABLE_FOR_EXPERIMENTAL_BUILD
+
   build-experimental:
     runs-on: windows-latest
     timeout-minutes: 35
