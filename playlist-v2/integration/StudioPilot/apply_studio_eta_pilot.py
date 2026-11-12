@@ -39,8 +39,8 @@ replace_one("Services/OperationalScheduleProjection.cs",
     '    public string DisplayTimeLabel => !string.IsNullOrWhiteSpace(V2EtaCaption) ? V2EtaCaption :',
     "reuse approved time caption for ETA")
 
-replace_one("MainWindow.xaml.cs", '        InitializeComponent();\n        InitializeNativeQuickPads();',
-    '        InitializeComponent();\n        InitializePlaylistV2Eta();\n        InitializeNativeQuickPads();',
+replace_one("MainWindow.xaml.cs", '        InitializeComponent();',
+    '        InitializeComponent();\n        InitializePlaylistV2Eta();',
     "start ETA timer without touching audio engine")
 # Replace direct use of allRows with annotatedRows at the ONE combined filter.
 replace_one("MainWindow.xaml.cs",
