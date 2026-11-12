@@ -122,3 +122,4 @@ TtsCatalogueAndProductionAcceptance.Run();
 TopTenLiveBridgeAcceptance.Run();
 TopTenPersistentPlaybackAcceptance.Run();
 NativeTtsBridgeAcceptance.Run();
+TtsAdminAccessAcceptance.Run();
