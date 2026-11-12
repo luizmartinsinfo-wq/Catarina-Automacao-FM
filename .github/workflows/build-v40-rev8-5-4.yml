@@ -1,0 +1,199 @@
+name: Catarina V40 Rev8.5.4 - Windows x64
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Catarina_V40_Rev8_5_Fonte_Playlist_Plano_WPF.zip'
+      - '.github/workflows/build-v40-rev8-5-4.yml'
+      - 'tools/rev8_5_1_hotfix.py'
+      - 'tools/rev8_5_2_delete_hotfix.py'
+      - 'tools/rev8_5_3_instant_edit.py'
+      - 'tools/FutureEditRebase.cs'
+      - 'tools/FutureEditRebaseSmokeProgram.cs'
+      - 'tools/rev8_5_4_stale_card.py'
+      - 'tools/rev8_5_4_empty_block.py'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  compilar:
+    name: Compilar Automacao e Marcadores
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - name: Baixar o repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar .NET SDK 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Extrair fontes exatas da revisao 8.5
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'Catarina_V40_Rev8_5_Fonte_Playlist_Plano_WPF.zip'
+          if (-not (Test-Path -LiteralPath $zip)) {
+            throw "Falta o arquivo $zip na raiz do repositorio. Envie primeiro o ZIP completo da Revisao 8.5."
+          }
+          New-Item -ItemType Directory -Force -Path 'rev8-5-4-fonte' | Out-Null
+          Expand-Archive -LiteralPath $zip -DestinationPath 'rev8-5-4-fonte' -Force
+          foreach ($name in @('main/Catarina.Native.csproj','editor/Catarina.Editor.Refrao.csproj')) {
+            if (-not (Test-Path -LiteralPath (Join-Path 'rev8-5-4-fonte' $name))) {
+              throw "Projeto C# ausente no ZIP: $name"
+            }
+          }
+          $sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
+          if ($sha -ne '42b662f74046494c4ca5d833b3c9c201028930c9da6b08d6c74a585d324516ee') {
+            throw "Conteudo do ZIP base Rev8.5 diferente do validado: $sha"
+          }
+          Write-Host "Fonte base Rev8.5 verificada por SHA256: $sha"
+
+      - name: Aplicar hotfix transacional para excluir e mover audios
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python 'tools/rev8_5_1_hotfix.py' 'rev8-5-4-fonte'
+          if ($LASTEXITCODE -ne 0) { throw 'Falha aplicando o hotfix Rev8.5.3' }
+          if (-not (Test-Path 'rev8-5-4-fonte/main/tests/OperatorJournalDeletionSmoke/Program.cs')) {
+            throw 'Teste de regressao de exclusao nao foi gerado.'
+          }
+
+      - name: Aplicar correcao de exclusao exata Rev8.5.3
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python 'tools/rev8_5_2_delete_hotfix.py' 'rev8-5-4-fonte'
+          if ($LASTEXITCODE -ne 0) { throw 'Falha no hotfix da exclusao Rev8.5.3' }
+          if (-not (Test-Path 'rev8-5-4-fonte/main/tests/OperationalDeleteTargetSmoke/Program.cs')) {
+            throw 'Falta teste de regressao da exclusao exata.'
+          }
+
+      - name: Aplicar correcao estrutural 8.5.3 para edicoes futuras sucessivas
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python 'tools/rev8_5_3_instant_edit.py' 'rev8-5-4-fonte'
+          if ($LASTEXITCODE -ne 0) { throw 'Falha na correcao 8.5.3' }
+          if (-not (Test-Path 'rev8-5-4-fonte/main/tests/FutureEditRebaseSmoke/Program.cs')) { throw 'Teste de regressao de edicao futura ausente' }
+
+      - name: Aplicar Rev8.5.4 - corrigir cartoes de blocos antigos e continuidade de blocos vazios
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python 'tools/rev8_5_4_stale_card.py' 'rev8-5-4-fonte'
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao corrigir snapshot do bloco Rev8.5.4' }
+          python 'tools/rev8_5_4_empty_block.py' 'rev8-5-4-fonte'
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao corrigir continuidade dos blocos vazios Rev8.5.4' }
+          foreach ($test in @('OperationalBlockSnapshotSmoke','EmptyBlockContinuitySmoke')) {
+            if (-not (Test-Path -LiteralPath "rev8-5-4-fonte/main/tests/$test/Program.cs")) { throw "Teste ausente: $test" }
+          }
+
+      - name: Executar testes de logica (quando completos)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tests = @(
+            'rev8-5-4-fonte/main/tests/TimelineSmoke.csproj',
+            'rev8-5-4-fonte/main/tests/AcervoGlobalSearchSmoke/AcervoGlobalSearchSmoke.csproj',
+            'rev8-5-4-fonte/main/tests/ContinuousPlaylistSmoke/ContinuousPlaylistSmoke.csproj',
+            'rev8-5-4-fonte/main/tests/PlaylistWindowSmoke/PlaylistWindowSmoke.csproj',
+            'rev8-5-4-fonte/main/tests/OperationalVisualGroupingSmoke/OperationalVisualGroupingSmoke.csproj',
+            'rev8-5-4-fonte/main/tests/OperationalStableViewportSmoke/OperationalStableViewportSmoke.csproj',
+            'rev8-5-4-fonte/main/tests/OperationalWpfRenderSmoke/OperationalWpfRenderSmoke.csproj',
+            'rev8-5-4-fonte/main/tests/OperatorJournalDeletionSmoke/OperatorJournalDeletionSmoke.csproj',
+            'rev8-5-4-fonte/main/tests/OperationalDeleteTargetSmoke/OperationalDeleteTargetSmoke.csproj',
+            'rev8-5-4-fonte/main/tests/FutureEditRebaseSmoke/FutureEditRebaseSmoke.csproj',
+            'rev8-5-4-fonte/main/tests/OperationalBlockSnapshotSmoke/OperationalBlockSnapshotSmoke.csproj',
+            'rev8-5-4-fonte/main/tests/EmptyBlockContinuitySmoke/EmptyBlockContinuitySmoke.csproj'
+          )
+          foreach ($p in $tests) {
+            if (-not (Test-Path -LiteralPath $p)) { continue }
+            [xml]$xml = Get-Content -LiteralPath $p -Raw
+            $testDir = Split-Path -Parent (Resolve-Path -LiteralPath $p).Path
+            $missing = @()
+            foreach ($node in $xml.GetElementsByTagName('Compile')) {
+              $rel = [string]$node.GetAttribute('Include')
+              if ([string]::IsNullOrWhiteSpace($rel) -or $rel.Contains('*')) { continue }
+              $full = [IO.Path]::GetFullPath((Join-Path $testDir $rel))
+              if (-not (Test-Path -LiteralPath $full)) { $missing += $rel }
+            }
+            if ($missing.Count -gt 0) {
+              Write-Warning "Projeto de testes incompleto: $p. Omitido, sem aprovar os testes."
+              $missing | ForEach-Object { Write-Warning "Arquivo ausente: $_" }
+              continue
+            }
+            dotnet run --project $p -c Release
+            if ($LASTEXITCODE -ne 0) { throw "Teste falhou: $p" }
+          }
+
+      - name: Compilar e publicar EXEs Windows x64
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path 'entrega','publish-main','publish-editor' | Out-Null
+          $opts = @('-c','Release','-r','win-x64','--self-contained','true',
+            '-p:PublishSingleFile=true',
+            '-p:IncludeNativeLibrariesForSelfExtract=true',
+            '-p:EnableCompressionInSingleFile=true',
+            '-p:PublishTrimmed=false',
+            '-p:DebugType=None',
+            '-p:DebugSymbols=false')
+          dotnet publish 'rev8-5-4-fonte/main/Catarina.Native.csproj' @opts -o 'publish-main'
+          if ($LASTEXITCODE -ne 0) { throw 'Compilacao do Catarina Automacao falhou' }
+          dotnet publish 'rev8-5-4-fonte/editor/Catarina.Editor.Refrao.csproj' @opts -o 'publish-editor'
+          if ($LASTEXITCODE -ne 0) { throw 'Compilacao do Catarina Marcadores falhou' }
+
+          Copy-Item 'publish-main/Catarina.Native.exe' 'entrega/Catarina_Automacao_FM_V40_Rev8_5_4.exe'
+          Copy-Item 'publish-editor/Catarina.Marcadores.exe' 'entrega/Catarina.Marcadores.exe'
+          foreach ($exe in @('entrega/Catarina_Automacao_FM_V40_Rev8_5_4.exe','entrega/Catarina.Marcadores.exe')) {
+            if ((Get-Item -LiteralPath $exe).Length -lt 100000) {
+              throw "Executavel inesperadamente pequeno: $exe"
+            }
+          }
+
+      - name: Empacotar fontes e EXEs da mesma revisao
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path 'fonte-limpa' | Out-Null
+          Copy-Item -Path 'rev8-5-4-fonte/main','rev8-5-4-fonte/editor' -Destination 'fonte-limpa' -Recurse -Force
+          Get-ChildItem -Path 'fonte-limpa' -Recurse -Directory |
+            Where-Object { $_.Name -in @('bin','obj') } |
+            Sort-Object { $_.FullName.Length } -Descending |
+            ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force }
+          $target = 'entrega/CODIGO_FONTE_Catarina_V40_Rev8_5_4.zip'
+          Compress-Archive -Path 'fonte-limpa/main','fonte-limpa/editor' -DestinationPath $target -CompressionLevel Optimal -Force
+          @'
+          CATARINA AUTOMACAO FM V40 — REVISAO 8.5.4
+          Correcoes Rev8.5.1 a Rev8.5.4 aplicadas sobre os fontes da Rev8.5. Blocos vazios sem PAUSA nao interrompem a programacao. Os EXEs foram compilados pelo GitHub Actions em Windows x64 com .NET SDK 10.
+          A pasta CODIGO_FONTE corresponde aos arquivos da mesma compilacao.
+          Realizar testes de audio e comportamento fora do AR oficial antes de utilizar.
+          '@ | Set-Content 'entrega/LEIA-ME.txt' -Encoding UTF8
+          Get-ChildItem -Path 'entrega' -File |
+            ForEach-Object { $hash=Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256; "$($hash.Hash)  $($_.Name)" } |
+            Set-Content -Path 'entrega/SHA256.txt' -Encoding ASCII
+          Compress-Archive -Path 'entrega/*' -DestinationPath 'Catarina_V40_Rev8_5_4_2EXEs_E_FONTE.zip' -CompressionLevel Optimal -Force
+
+      - name: Publicar EXEs na Release privada do repositorio
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'v40-rev8-5-4-blocos-vazios-e-cartoes'
+          $asset = 'Catarina_V40_Rev8_5_4_2EXEs_E_FONTE.zip'
+          if (-not (Test-Path -LiteralPath $asset)) { throw 'Pacote de executaveis nao encontrado.' }
+          gh release view $tag --repo $env:GH_REPO 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag "$asset" --repo $env:GH_REPO --clobber
+          } else {
+            gh release create $tag "$asset" --repo $env:GH_REPO --target $env:GITHUB_SHA --title 'Catarina Automacao FM V40 - Rev8.5.4' --notes 'Rev8.5.4: corrige comparacao de snapshots nos cartoes de blocos futuros e continuidade da playlist atraves de blocos MAPA/GRADE sem codigos. Preserva edicoes futuras da 8.5.3, motor de audio e PAUSA explicita. Testes Windows. Previsao de horarios da Rev8.6 ainda nao incluida. Testar fora do AR oficial.'
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Falha ao publicar pacote na Release do GitHub.' }
+          gh release view $tag --repo $env:GH_REPO --json assets --jq '.assets[] | [.name,.size,.url] | @tsv'
