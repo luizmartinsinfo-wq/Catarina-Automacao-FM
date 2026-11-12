@@ -5,6 +5,10 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Catarina.Native.Models;
+using Catarina.Native.Services;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Catarina.TtsCenter;
 using Catarina.TtsCenter.Wpf;
 
@@ -46,7 +50,7 @@ public partial class MainWindow
             if (gate.ShowDialog() != true ||
                 gate.Authorization?.CanEditTtsConfiguration != true) return;
             var window = new TtsCenterAdminWindow(new TtsCatalogueRepository(),
-                gate.Authorization) { Owner = this };
+                gate.Authorization, PublishTtsCenterFixedCommand) { Owner = this };
             window.Show();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
@@ -56,6 +60,68 @@ public partial class MainWindow
             MessageBox.Show(this, "O cadastro TTS não pode ser aberto com segurança: " +
                 ex.Message, "Central TTS", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    private void PublishTtsCenterFixedCommand(NativeTtsCommandDraft draft)
+    {
+        // This is an explicit *administrator* action from the new editor.
+        // Only validated fixed text can be sent to native TtsCommandStore.
+        // Never write, import or update the playlist or the official TXT.
+        var stateFile = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "CatarinaNative", "tts-commands.json");
+        var command = new TtsCommand(draft.Code, draft.Name, draft.Provider,
+            draft.Model, draft.Voice, draft.Instruction, draft.Text,
+            draft.BackgroundTrackPath);
+
+        byte[]? originalBytes = null;
+        TtsCommand? previous = null;
+        if (File.Exists(stateFile))
+        {
+            originalBytes = File.ReadAllBytes(stateFile);
+            // The legacy load method treats invalid JSON as empty; that is
+            // unacceptable for an admin migration. Fail instead of clearing.
+            var existing = JsonSerializer.Deserialize<System.Collections.Generic.List<TtsCommand>>(
+                originalBytes) ?? throw new InvalidDataException(
+                "O arquivo de comandos TTS está vazio ou inválido. Nada foi sobrescrito.");
+            if (existing.Any(c => string.IsNullOrWhiteSpace(c.Code)) ||
+                existing.GroupBy(c => c.Code, StringComparer.OrdinalIgnoreCase).Any(g=>g.Count()>1))
+                throw new InvalidDataException("Há comandos duplicados ou sem código no cadastro TTS; revisão necessária.");
+            previous = existing.FirstOrDefault(c =>
+                string.Equals(c.Code,command.Code,StringComparison.OrdinalIgnoreCase));
+            if (Equals(previous,command)) return;
+        }
+
+        if (previous is not null && MessageBox.Show(this,
+                "O código " + command.Code + " já está cadastrado no Estúdio TTS. " +
+                "Confirma substituir a voz e o texto anteriores? " +
+                "Será feita uma cópia de segurança antes de gravar.",
+                "Substituir comando TTS existente?",
+                MessageBoxButton.YesNo,MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            throw new InvalidOperationException("Publicação cancelada; o comando antigo foi preservado.");
+
+        var latest = File.Exists(stateFile) ? File.ReadAllBytes(stateFile) : null;
+        var unchanged = originalBytes is null
+            ? latest is null
+            : latest is not null && CryptographicOperations.FixedTimeEquals(
+                SHA256.HashData(originalBytes),SHA256.HashData(latest));
+        if (!unchanged)
+            throw new InvalidOperationException("O cadastro TTS mudou em outra janela. Recarregue antes de publicar.");
+        Directory.CreateDirectory(Path.GetDirectoryName(stateFile)!);
+        if (originalBytes is not null)
+        {
+            var backup=stateFile+".backup-"+DateTime.Now.ToString("yyyyMMdd-HHmmssfff");
+            using var stream=new FileStream(backup,FileMode.CreateNew,FileAccess.Write,FileShare.None);
+            stream.Write(originalBytes);
+            stream.Flush(flushToDisk:true);
+        }
+        TtsCommandStore.Save(command);
+        var check=TtsCommandStore.Load();
+        if(!check.TryGetValue(command.Code,out var saved) || !Equals(command,saved))
+            throw new InvalidDataException(
+                "Não foi possível confirmar a gravação do comando TTS. Verifique o backup.");
+        SetStatus("TTS fixo cadastrado: " + command.Code +
+            ". Para executar automaticamente, insira o código em um bloco TXT.");
     }
 
     private void OpenTtsCenterOperator()
