@@ -118,3 +118,4 @@ Check(!TopTenCueComposer.Prepare(c, new TopTenCueRequest(badRun,
     TopTenCue.Opening, [])).Ready, "identidade duplicada na pauta bloqueada");
 
 Console.WriteLine("CATARINA_TTS_TOP10_ACCEPTANCE_OK");
+TtsCatalogueAndProductionAcceptance.Run();
