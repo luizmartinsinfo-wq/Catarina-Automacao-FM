@@ -108,6 +108,13 @@ jobs:
           dotnet build 'playlist-v2-studio-pilot/main/Catarina.Native.csproj' -c Release -p:EnableWindowsTargeting=true
           if ($LASTEXITCODE -ne 0) { throw 'Falha compilando Studio V2/ETA real: NAO GERAR EXE' }
           Write-Host 'STUDIO_V2_ETA_COMPILE_OK - XAML ORIGINAL PRESERVADO - NO EXE'
+      - name: Testar edicoes reais V2 no journal do Studio WPF (sem EXE publicado)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet run --project playlist-v2/tests/PlaylistCoreV2.StudioJournalAcceptance/PlaylistCoreV2.StudioJournalAcceptance.csproj -c Release -p:EnableWindowsTargeting=true
+          if ($LASTEXITCODE -ne 0) { throw 'Falhou exclusao/insercao/restart/conflito do Studio V2' }
+          Write-Host 'STUDIO_V2_JOURNAL_INTEGRATION_ACCEPTANCE_OK - NO EXE RELEASED'
       - name: Testar adaptador somente leitura com restante real do motor de AR
         shell: pwsh
         run: |
