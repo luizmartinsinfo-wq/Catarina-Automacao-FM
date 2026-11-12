@@ -15,6 +15,30 @@ internal static class TtsDialogueAcceptance
             "Bom Dia 87 tem diálogo de previsão com Carlos");
         Check(c.Dialogues.Any(x=>x.ProgramId=="bomdia87" && x.GuestPresetId=="bd87_horoscopo_julia"),
             "horóscopo tem Júlia como voz convidada");
+        var original=TtsProductionCatalogue.CreateTopTenStarter();
+        original.Dialogues.Clear();
+        original.Presets.RemoveAll(p=>p.ProgramId=="bomdia87");
+        original.Programs.RemoveAll(p=>p.Id=="bomdia87");
+        var originalSerialized=TtsProductionCatalogue.ExportJson(original);
+        var merged=TtsDialogueCatalogueBootstrap.WithOptionalDemoDialogues(original);
+        Check(merged.Dialogues.Count==3 &&
+            merged.Presets.Count(p=>p.ProgramId=="bomdia87")==3,
+            "catálogo antigo recebe exemplos de diálogo para teste");
+        Check(TtsProductionCatalogue.ExportJson(original)==originalSerialized,
+            "exemplos não alteram os cadastros originais");
+        var mergedTwice=TtsDialogueCatalogueBootstrap.WithOptionalDemoDialogues(merged);
+        Check(mergedTwice.Dialogues.Count==3,
+            "reabrir exemplos não duplica diálogos");
+        var clash=TtsProductionCatalogue.ImportJson(TtsProductionCatalogue.ExportJson(original));
+        clash.Dialogues.Add(new TtsDialogueTemplate(
+            "bd87_previsao","top10","Outro diálogo","Apresentador",
+            "top10_abertura","Chamada","Volta","Exemplo de fala"));
+        var conflictBlocked=false;
+        try { _=TtsDialogueCatalogueBootstrap.WithOptionalDemoDialogues(clash); }
+        catch(TtsProductionBlockedException){ conflictBlocked=true; }
+        Check(conflictBlocked,
+            "ID de diálogo incompatível nunca sobrescreve configurações existentes");
+
         var now=new DateTimeOffset(2026,11,12,8,0,0,TimeSpan.FromHours(-3));
         var req=new TtsDialogueRequest("bd87_previsao","bd87-2026-11-12",now,
             new Dictionary<string,string> {["FONTE"]="Boletim meteorológico validado" },
