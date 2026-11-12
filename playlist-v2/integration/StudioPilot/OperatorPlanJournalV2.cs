@@ -32,7 +32,7 @@ public sealed class OperatorPlanJournalV2
     {
         StateFile = stateFile ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "CatarinaNative", "playlist-v2.json");
+            "CatarinaNative", "playlist-v2-pilot.json");
         _legacy = new OperatorPlanJournal(legacyFile);
         _store = new PlaylistStore(StateFile);
         try { _cache = _store.Read(); RememberStamp(); }
@@ -186,6 +186,30 @@ public sealed class OperatorPlanJournalV2
     /// <summary>Stable V2 UI click identity. If the WPF row is stale or
     /// a repeated code no longer matches this occurrence, fail closed.
     /// This is a lookup only; never use it to delete another position.</summary>
+    public IReadOnlyDictionary<string,Guid> StableCardKeys(
+        IReadOnlyList<OperationalScheduleRow> rows)
+    {
+        lock(_gate)
+        {
+            var result=new Dictionary<string,Guid>(StringComparer.OrdinalIgnoreCase);
+            if (IsReadOnly) return result;
+            RefreshCache();
+            var blocks=_cache.Blocks.ToDictionary(b=>b.Id);
+            foreach(var row in rows)
+            {
+                if (row.QueuedItem is not null || row.PlannedItem is not { } planned ||
+                    planned.Position<1 || !blocks.TryGetValue(Identity(planned.Block),out var block) ||
+                    planned.Position>block.Items.Count) continue;
+                var item=block.Items[planned.Position-1];
+                if (!string.Equals(item.Code,planned.Code,StringComparison.OrdinalIgnoreCase)) continue;
+                if (!string.IsNullOrWhiteSpace(item.PinnedPath) &&
+                    !string.Equals(item.PinnedPath,planned.AudioPath,StringComparison.OrdinalIgnoreCase)) continue;
+                result[row.Key]=item.Id;
+            }
+            return result;
+        }
+    }
+
     public Guid? TryResolveExactItemId(PlannedAudioRow row)
     {
         lock(_gate)
