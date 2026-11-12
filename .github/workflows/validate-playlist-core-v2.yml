@@ -47,6 +47,30 @@ jobs:
           $ErrorActionPreference = 'Stop'
           dotnet build playlist-v2/src/PlaylistCoreV2/PlaylistCoreV2.csproj -c Release
           if ($LASTEXITCODE -ne 0) { throw 'Compilacao do nucleo V2 falhou' }
+      - name: Conferir sintaxe do interpretador TXT original da revisao 8.5
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'Catarina_V40_Rev8_5_Fonte_Playlist_Plano_WPF.zip'
+          Expand-Archive -LiteralPath $zip -DestinationPath 'playlist-v2-original' -Force
+          $reader = 'playlist-v2-original/main/Services/ReadOnlyTxtPlanReader.cs'
+          if (-not (Test-Path $reader)) { throw 'Interpretador TXT original nao encontrado' }
+          $baseline = (Get-FileHash -Algorithm SHA256 $reader).Hash
+          $copy = (Get-FileHash -Algorithm SHA256 'playlist-v2/reference/ReadOnlyTxtPlanReader.cs').Hash
+          if ($baseline -ne $copy) { throw 'REF TXT READER DIVERGENTE: nao validar contra parser diferente do Estudio' }
+          Write-Host 'PRODUCTION_TXT_READER_IDENTICAL_OK'
+      - name: Compilar comparador somente leitura (parser de TXT real)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build playlist-v2/integration/PlaylistCoreV2.ShadowBridge/PlaylistCoreV2.ShadowBridge.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Falha do comparador do Estudio' }
+      - name: Testar leitura TXT real, fila observada e ambiguidade
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet run --project playlist-v2/tests/PlaylistCoreV2.ShadowAcceptance/PlaylistCoreV2.ShadowAcceptance.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Falha de integracao observacional - NAO CONECTAR AO AR' }
       - name: Testes de integridade, Maker, Mapa e concorrencia entre processos
         shell: pwsh
         run: |
