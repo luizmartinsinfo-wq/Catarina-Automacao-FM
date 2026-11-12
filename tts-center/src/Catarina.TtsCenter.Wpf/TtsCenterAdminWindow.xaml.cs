@@ -197,7 +197,7 @@ public partial class TtsCenterAdminWindow : Window
             TextField("bed_fixed", "Nome do MP3/WAV escolhido (quando modo Fixed)",
                 bed.FixedTrackFileName);
             CheckField("bed_loop", "Repetir trilha em loop enquanto houver locução", bed.Loop);
-            TextField("bed_volume", "Volume da trilha (0 a 100%)",
+            TextField("bed_volume", "Volume (0 a 100%; -1 = usar padrão geral)",
                 bed.VolumePercent.ToString());
             TextField("bed_fade_in", "Fade de entrada (ms)",
                 bed.FadeInMilliseconds.ToString());
