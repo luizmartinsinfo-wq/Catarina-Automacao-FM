@@ -21,6 +21,7 @@ public partial class TtsCenterAdminWindow : Window
     private sealed record ItemRow(string Id, string Primary, string Secondary);
     private readonly TtsCatalogueRepository _repository;
     private readonly ITtsEditorAuthorization _access;
+    private readonly Action<NativeTtsCommandDraft>? _publishFixed;
     private readonly ObservableCollection<ItemRow> _rows = [];
     private readonly Dictionary<string, Control> _editors = [];
     private TtsCatalogueSnapshot _snapshot;
@@ -30,11 +31,13 @@ public partial class TtsCenterAdminWindow : Window
     private bool _updatingSelection;
 
     public TtsCenterAdminWindow(TtsCatalogueRepository repository,
-        ITtsEditorAuthorization? authorization = null)
+        ITtsEditorAuthorization? authorization = null,
+        Action<NativeTtsCommandDraft>? publishFixed = null)
     {
         InitializeComponent();
         _repository = repository ?? throw new ArgumentNullException(nameof(repository));
         _access = authorization ?? new DenyEditor();
+        _publishFixed = publishFixed;
         // Invalid storage must fail closed. Do not destroy saved presets.
         _snapshot = _repository.Read();
         RecordsList.ItemsSource = _rows;
@@ -280,6 +283,12 @@ public partial class TtsCenterAdminWindow : Window
         SaveButton.IsEnabled = _access.CanEditTtsConfiguration && editing;
         RemoveButton.IsEnabled = _access.CanEditTtsConfiguration && !_newItem &&
                                  _selectedId is not null;
+        PublishFixedButton.IsEnabled = _access.CanEditTtsConfiguration &&
+            _publishFixed is not null && _section == "presets" && !_newItem &&
+            _selectedId is not null && _snapshot.Catalogue.Presets.Any(p =>
+                string.Equals(p.Id,_selectedId,StringComparison.OrdinalIgnoreCase) &&
+                p.ScriptSource == ScriptSource.FixedText &&
+                p.AutomationMode != AutomationMode.Manual && !p.RequiresVerifiedContext);
     }
 
     private void SaveButton_Click(object sender, RoutedEventArgs e)
@@ -339,6 +348,35 @@ public partial class TtsCenterAdminWindow : Window
             MessageBox.Show(this, ex.Message, "Cadastro TTS não foi salvo",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             StatusText.Text = "Nenhuma alteração gravada: " + ex.Message;
+        }
+    }
+
+    private void PublishFixedButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_access.CanEditTtsConfiguration || _publishFixed is null ||
+            _section != "presets" || _selectedId is null || _newItem) return;
+        try
+        {
+            var draft = NativeTtsCommandDraftFactory.ForFixedRecurringCommand(
+                _snapshot.Catalogue, _selectedId);
+            if (MessageBox.Show(this,
+                "Deseja disponibilizar o comando " + draft.Code +
+                " para blocos TXT recorrentes?\n\nSomente o texto FIXO já salvo será usado. " +
+                "Alterações ainda não salvas na janela não entram.\n\n" +
+                draft.Text,
+                "Confirmar TTS recorrente",
+                MessageBoxButton.YesNo,MessageBoxImage.Question)
+                != MessageBoxResult.Yes) return;
+            _publishFixed(draft);
+            StatusText.Text = "Comando " + draft.Code +
+                " registrado no TTS. Para usá-lo automaticamente, ainda é preciso programá-lo no TXT.";
+        }
+        catch(Exception ex) when(ex is InvalidOperationException or InvalidDataException or
+            IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            MessageBox.Show(this,ex.Message,"Comando TTS não publicado",
+                MessageBoxButton.OK,MessageBoxImage.Warning);
+            StatusText.Text = "Comando não publicado: " + ex.Message;
         }
     }
 
