@@ -69,8 +69,15 @@ jobs:
              if (-not (Test-Path -LiteralPath $file)) { throw "Parte da correcao ausente: $file" }
           }
           $code = Get-Content 'rev8-5-6-source/main/MainWindow.xaml.cs' -Raw
-          if (-not $code.Contains('InsertAudioIntoFutureBlock') -or
-              -not $code.Contains('PAUSA não inserida: o cartão futuro')) { throw 'Insercao na fila ainda pode confundir destino futuro' }
+          if (-not $code.Contains('TryInsertFuturePause') -or
+              -not $code.Contains('BuildOperationalBrowseProjection') -or
+              -not $code.Contains('PAUSA não inserida: selecione um cartão futuro')) {
+            throw 'Roteamento de PAUSA futura e consulta de fila ainda incompletos'
+          }
+          foreach ($file in @('rev8-5-6-source/main/Services/OperationalBrowseQueueFilter.cs',
+                             'rev8-5-6-source/main/MainWindow.Rev856Browse.cs')) {
+            if (-not (Test-Path -LiteralPath $file)) { throw "Falha de reconciliacao do calendario: $file" }
+          }
           if (-not $code.Contains('_preparedKeys.Remove(key)')) { throw 'Porta do bloco futuro continua bloqueada apos edicao' }
       - name: Testes das transacoes operacionais
         shell: pwsh
