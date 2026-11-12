@@ -77,6 +77,12 @@ jobs:
           $ErrorActionPreference = 'Stop'
           dotnet run --project playlist-v2/tests/PlaylistCoreV2.PresentationAcceptance/PlaylistCoreV2.PresentationAcceptance.csproj -c Release
           if ($LASTEXITCODE -ne 0) { throw 'Falha em cartoes estaveis da playlist: NAO INTEGRAR WPF' }
+      - name: Testar ETA de 49h, PAUSA, LEITURA, hard clocks e transicoes reais
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet run --project playlist-v2/tests/PlaylistCoreV2.EtaAcceptance/PlaylistCoreV2.EtaAcceptance.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Falha na previsao real de horario: NAO INTEGRAR AO AR' }
       - name: Testes de integridade, Maker, Mapa e concorrencia entre processos
         shell: pwsh
         run: |
