@@ -237,3 +237,48 @@ e recuperação de histórico. Um resultado verde comprova apenas
    motor existente sem modificar a playlist aprovada.
 6. Somente depois da homologação e **com autorização explícita do
    responsável**, preparar novo executável experimental.
+
+
+## Identificação TTS obrigatória nos cartões da grade (solicitado em 12/11/2026)
+
+Para cada **ocorrência** TTS da grade, e não apenas para o código
+`@TTS_...`, mostrar informação distinta dos áudios convencionais:
+
+- Fundo/contorno dedicado à **LOCUÇÃO TTS**.
+- **Azul pulsante** com símbolo de geração quando o áudio estiver sendo
+  criado; sem esconder os comandos normais do cartão.
+- **Verde**, símbolo ✓ e duração real somente depois de confirmar um
+  arquivo gerado válido; áudio recuperado do cache também identificado.
+- **Amarelo** para esperando dados reais ou horário de pré-geração.
+- **Vermelho** para falha da API, áudio ausente, ou geração não verificável.
+- Campos separados: programa, tipo/nome da fala, locutor identificado,
+  código TTS, estado e duração depois de medida.
+- **Área de altura própria** na parte inferior do cartão, em linha(s) do
+  layout, com `TextWrapping` e sem `Canvas`, `Absolute` ou controles
+  sobrepostos. A altura deve se adaptar às informações.
+- **V41 intacta no núcleo**: jamais alterar a lógica da grade, ordem,
+  editor, player, centralização automática, prioridades ou tempo de áudio.
+- Status deve ser **por identidade da ocorrência e assinatura da edição**.
+  Não apresentar como pronto um segundo uso de `@TTS_...` apenas
+  porque outro uso foi gerado anteriormente.
+
+Implementação inicial concluída em código isolado:
+`TtsGradeCardPresenter.cs` determina a apresentação e confere
+a identidade exata, existência do arquivo e duração.
+`TtsGradeCardIndicator.xaml[.cs]` fornece uma faixa WPF com 3 linhas
+Auto e espaço reservado, cor por status e pulsação visual suave apenas
+enquanto o texto/voz são gerados. Testes em
+`TtsGradeCardTests.cs` verificam os casos de arquivo ausente,
+status divergente, áudio pronto, geração e falha.
+
+**Ainda pendente:** vincular `TtsGradeCardIndicator` à
+`OperationalScheduleGrid` **com correspondência exata do item
+e do job**, respeitando a virtualização/reutilização dos cartões
+e validando no Windows que não alterou a rolagem/centralização.
+A nova faixa não pode aparecer errada no cartão de música ou
+de outra execução, nem provocar troca da ordem dos cartões.
+
+**Autorização EXE atualizada**: o responsável autorizou a partir desta
+etapa gerar futuros EXEs de teste quando estiverem prontos,
+**sem nova pergunta**. Manter builds de teste isolados, nunca
+substituir a V41 estável automaticamente.
