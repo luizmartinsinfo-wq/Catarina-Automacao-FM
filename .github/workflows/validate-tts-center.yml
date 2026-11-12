@@ -41,6 +41,45 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - name: Inspecionar interface legada TTS e eventos reais do AR (somente leitura)
+        shell: pwsh
+        run: |
+          $zip = 'Catarina_V40_Rev8_5_Fonte_Playlist_Plano_WPF.zip'
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '42b662f74046494c4ca5d833b3c9c201028930c9da6b08d6c74a585d324516ee') { throw 'Fonte legado sem hash confiavel' }
+          Expand-Archive -LiteralPath $zip -DestinationPath 'audit-legacy' -Force
+          $env:PYTHONIOENCODING = 'utf-8'
+          @'
+          from pathlib import Path
+          import re
+          root=Path('audit-legacy/main')
+          for name, ranges in {
+             'Services/TtsCommandStore.cs': [(1,150)],
+             'TtsStudioWindow.xaml.cs': [(140,202)],
+             'MainWindow.xaml.cs': [(1625,1660)],
+          }.items():
+             p=root/name
+             if not p.exists(): print('AUDIT_MISSING',name);continue
+             lines=p.read_text(encoding='utf-8-sig').splitlines()
+             print('AUDIT_FILE',name,'LINES',len(lines))
+             for lo,hi in ranges:
+               for ix in range(lo-1,min(hi,len(lines))):
+                 print('AUDIT_CODE',f'{name}:{ix+1}',lines[ix][:350])
+          print('AUDIT_SCAN_TYPES_AND_EVENTS')
+          kinds=[r'\\b(class|record|struct)\\s+QueueEntry\\b', r'_playedHistory\\b',r'CurrentEntrySnapshot\\(',r'QueueSnapshot\\(',r'OnTrackCompleted',r'PlaybackCompleted']
+          count=0
+          for p in sorted(root.rglob('*.cs')):
+             if any(t in ('bin','obj') for t in p.parts): continue
+             try: lines=p.read_text(encoding='utf-8-sig').splitlines()
+             except:continue
+             for ix,line in enumerate(lines):
+               if not any(re.search(x,line) for x in kinds):continue
+               print('AUDIT_MATCH',f'{p.relative_to(root)}:{ix+1}',line.strip()[:300])
+               count+=1
+               if count>=100:break
+             if count>=100: break
+          print('TTS_LEGACY_AR_READONLY_AUDIT_OK',count)
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'Fonte legado impossivel de auditar' }
       - name: Compilar dominio do TTS sem alterar Studio
         shell: pwsh
         run: |
