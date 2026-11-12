@@ -46,6 +46,11 @@ jobs:
         run: |
           dotnet build tts-center/src/Catarina.TtsCenter/Catarina.TtsCenter.csproj -c Release
           if ($LASTEXITCODE -ne 0) { throw 'Falha compilando dominio TTS' }
+      - name: Compilar interface WPF da Central TTS como DLL (sem EXE)
+        shell: pwsh
+        run: |
+          dotnet build tts-center/src/Catarina.TtsCenter.Wpf/Catarina.TtsCenter.Wpf.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Falha compilando interface WPF TTS' }
       - name: Testar Top 10 com dados do AR simulados e verificaveis
         shell: pwsh
         run: |
