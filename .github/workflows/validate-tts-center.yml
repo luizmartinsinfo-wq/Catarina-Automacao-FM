@@ -1,0 +1,65 @@
+name: Catarina TTS Center - Inspecao e testes sem EXE
+
+on:
+  push:
+    branches: ['feature/tts-production-center-v1']
+    paths:
+      - 'tts-center/**'
+      - '.github/workflows/validate-tts-center.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspecionar:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Preparar fonte de referencia isolada
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip='Catarina_V40_Rev8_5_Fonte_Playlist_Plano_WPF.zip'
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '42b662f74046494c4ca5d833b3c9c201028930c9da6b08d6c74a585d324516ee') { throw 'Fonte nao verificado' }
+          Expand-Archive $zip -DestinationPath 'stage-tts' -Force
+          foreach ($patch in @('rev8_5_1_hotfix.py','rev8_5_2_delete_hotfix.py','rev8_5_3_instant_edit.py','rev8_5_4_stale_card.py','rev8_5_4_empty_block.py','rev8_5_5_safe_cache_rebuild.py','rev8_5_6_future_pause_integrity.py')) {
+            python "tools/$patch" 'stage-tts'
+            if ($LASTEXITCODE -ne 0) { throw "Falha $patch" }
+          }
+      - name: Listar pontos de integracao TTS e comandos para implementacao
+        shell: pwsh
+        run: |
+          $env:PYTHONIOENCODING='utf-8'
+          @'
+          from pathlib import Path
+          import re,sys
+          root=Path('stage-tts/main')
+          names=['TtsStudioWindow.xaml','TtsStudioWindow.xaml.cs','IntelligentTtsProfileEditorWindow.cs',
+            'Services/TtsCommandStore.cs','Services/IntelligentTtsProfileStore.cs',
+            'Services/TtsGateway.cs','Services/TtsTemplateResolver.cs',
+            'Services/OperationalScheduleProjection.cs','Services/PlanDraftEditor.cs']
+          for name in names:
+            p=root/name
+            if not p.exists():print('FILE_MISSING',name);continue
+            lines=p.read_text(encoding='utf-8-sig').splitlines()
+            print(f'===== FILE {name} LINES {len(lines)} =====')
+            lim=200 if name not in ['Services/TtsGateway.cs','Services/TtsTemplateResolver.cs'] else 90
+            for i,line in enumerate(lines[:lim],1):
+              print(f'{i}: {line[:330]}')
+          for name,sections in {'MainWindow.xaml.cs':[(1625,1655),(4050,4095),(4525,4580),(4590,4650)],
+              'MainWindow.Features.cs':[(350,400)],
+              'MainWindow.Settings.cs':[(588,620)]}.items():
+            p=root/name
+            if not p.exists():continue
+            lines=p.read_text(encoding='utf-8-sig').splitlines()
+            for lo,hi in sections:
+              print(f'===== FILE {name} LINES {lo}-{hi} =====')
+              for i in range(lo-1,min(len(lines),hi)):print(f'{i+1}: {lines[i][:330]}')
+          print('TTS_INSPECTION_OK')
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'Inspecao TTS falhou' }
