@@ -55,21 +55,21 @@ jobs:
           Expand-Archive -LiteralPath $zip -DestinationPath 'playlist-v2-original' -Force
           $reader = 'playlist-v2-original/main/Services/ReadOnlyTxtPlanReader.cs'
           if (-not (Test-Path $reader)) { throw 'Interpretador TXT original nao encontrado' }
-          $baseline = (Get-FileHash -Algorithm SHA256 $reader).Hash
-          $copy = (Get-FileHash -Algorithm SHA256 'playlist-v2/reference/ReadOnlyTxtPlanReader.cs').Hash
-          if ($baseline -ne $copy) { throw 'REF TXT READER DIVERGENTE: nao validar contra parser diferente do Estudio' }
-          Write-Host 'PRODUCTION_TXT_READER_IDENTICAL_OK'
+          $hash = (Get-FileHash -Algorithm SHA256 $reader).Hash
+          Write-Host "OFFICIAL_TXT_READER_SELECTED_OK: $hash; path=$reader"
       - name: Compilar comparador somente leitura (parser de TXT real)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          dotnet build playlist-v2/integration/PlaylistCoreV2.ShadowBridge/PlaylistCoreV2.ShadowBridge.csproj -c Release
+          $reader = (Resolve-Path 'playlist-v2-original/main/Services/ReadOnlyTxtPlanReader.cs').Path
+          dotnet build playlist-v2/integration/PlaylistCoreV2.ShadowBridge/PlaylistCoreV2.ShadowBridge.csproj -c Release -p:OriginalTxtReader="$reader"
           if ($LASTEXITCODE -ne 0) { throw 'Falha do comparador do Estudio' }
       - name: Testar leitura TXT real, fila observada e ambiguidade
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          dotnet run --project playlist-v2/tests/PlaylistCoreV2.ShadowAcceptance/PlaylistCoreV2.ShadowAcceptance.csproj -c Release
+          $reader = (Resolve-Path 'playlist-v2-original/main/Services/ReadOnlyTxtPlanReader.cs').Path
+          dotnet run --project playlist-v2/tests/PlaylistCoreV2.ShadowAcceptance/PlaylistCoreV2.ShadowAcceptance.csproj -c Release -p:OriginalTxtReader="$reader"
           if ($LASTEXITCODE -ne 0) { throw 'Falha de integracao observacional - NAO CONECTAR AO AR' }
       - name: Validar identidade estavel dos cartoes e revisoes assincronas
         shell: pwsh
