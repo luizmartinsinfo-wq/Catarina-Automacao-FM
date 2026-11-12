@@ -172,8 +172,19 @@ public sealed class OperatorPlanJournalV2
                 block = _cache.Blocks.Single(b=>b.Id==id);
             }
 
+            // A divergent Grade/Mapa TXT is a CONFLICT, not the published
+            // sequence. Returning raw.Codes here would visually resurrect
+            // deliberately removed audio (including an empty tombstone).
+            // Display the persisted operator sequence even while blocking
+            // further writes until the source conflict is resolved.
             if (block.PendingSourceFingerprint is not null)
-                return raw with { OperatorConflict=true, OriginalCodes=raw.Codes };
+                return raw with {
+                    Codes=string.Join(" ",block.Items.Select(i=>i.Code)),
+                    OriginalCodes=raw.Codes,
+                    IsOperatorEdited=block.OperatorEdited,
+                    OperatorConflict=true,
+                    PinnedAudioPaths=block.Items.Select(i=>i.PinnedPath ?? "").ToArray()
+                };
             if (!block.OperatorEdited) return raw;
             return raw with {
                 Codes=string.Join(" ",block.Items.Select(i=>i.Code)),
