@@ -135,7 +135,7 @@ try
             $"step {step}: deleted audio spontaneously returned");
 
         // Old card from previous edit must never overwrite the committed result.
-        if (step % 11 == 0 && before.Count > 0)
+        if (step % 11 == 0 && before.Length > 0 && !before.SequenceEqual(next))
         {
             var attempted = before.Concat(new[] { $"S{step:00000}" }).ToArray();
             var accepted = false;
