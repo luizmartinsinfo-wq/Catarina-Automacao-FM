@@ -19,7 +19,7 @@ public sealed record TtsProgramBackgroundSettings(
     TtsBackgroundSelection Selection = TtsBackgroundSelection.Rotate,
     string FixedTrackFileName = "",
     bool Loop = true,
-    int VolumePercent = 18,
+    int VolumePercent = -1,
     int FadeInMilliseconds = 100,
     int FadeOutMilliseconds = 350);
 
@@ -62,8 +62,8 @@ public static class TtsBackgroundTrackPlanner
         general ??= new();
         bed ??= new();
         if (general.DefaultVolumePercent is < 0 or > 100 ||
-            bed.VolumePercent is < 0 or > 100)
-            errors.Add("Volume da trilha deve estar entre 0 e 100%.");
+            bed.VolumePercent is < -1 or > 100)
+            errors.Add("Volume da trilha deve ser de 0 a 100% (ou -1 para herdar o volume geral).");
         if (bed.FadeInMilliseconds is < 0 or > 15000 ||
             bed.FadeOutMilliseconds is < 0 or > 15000)
             errors.Add("Fade das trilhas deve estar entre 0 e 15000 milissegundos.");
@@ -148,7 +148,8 @@ public static class TtsBackgroundTrackPlanner
             selected=eligible[RandomNumberGenerator.GetInt32(eligible.Length)];
         }
         return new(true,
-            new(program.Id,selected,label,bed.Loop,bed.VolumePercent,
+            new(program.Id,selected,label,bed.Loop,
+                bed.VolumePercent == -1 ? general.DefaultVolumePercent : bed.VolumePercent,
                 bed.FadeInMilliseconds,bed.FadeOutMilliseconds),
             "Trilha selecionada. O mixer iniciará e encerrará junto da fala.");
     }
