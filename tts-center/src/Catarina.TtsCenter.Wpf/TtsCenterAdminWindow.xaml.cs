@@ -55,6 +55,7 @@ public partial class TtsCenterAdminWindow : Window
     private void VoicesButton_Click(object sender, RoutedEventArgs e) => ShowSection("voices");
     private void ProgramsButton_Click(object sender, RoutedEventArgs e) => ShowSection("programs");
     private void PresetsButton_Click(object sender, RoutedEventArgs e) => ShowSection("presets");
+    private void RecipesButton_Click(object sender, RoutedEventArgs e) => ShowSection("recipes");
     private void GeneralTracksButton_Click(object sender, RoutedEventArgs e) => ShowSection("general-bed");
 
     private void ShowSection(string section)
@@ -66,6 +67,7 @@ public partial class TtsCenterAdminWindow : Window
         {
             "voices" => "Locutores",
             "programs" => "Programas",
+            "recipes" => "Rotinas e códigos",
             "general-bed" => "Trilhas gerais",
             _ => "Prompts e falas"
         };
@@ -93,6 +95,9 @@ public partial class TtsCenterAdminWindow : Window
                 new ItemRow(p.Id, p.Name, "Locutor: " + p.DefaultVoiceId)),
             "general-bed" => new[] { new ItemRow("general", "Biblioteca geral",
                 "Pasta padrão para programas sem trilha exclusiva") },
+            "recipes" => _snapshot.Catalogue.Recipes.Select(r =>
+                new ItemRow(r.Id,r.Title,r.Code+" · "+r.Trigger+" · "+
+                    (r.Enabled ? "HABILITADO" : "DESATIVADO"))),
             _ => _snapshot.Catalogue.Presets.Select(p =>
                 new ItemRow(p.Id, p.Name, p.ProgramId + " · " + p.Kind + " · " +
                     CommandCode.ForPreset(p.Id)))
@@ -160,6 +165,49 @@ public partial class TtsCenterAdminWindow : Window
                 Text = "Cada programa pode usar esta pasta, uma pasta exclusiva ou a própria pasta com fallback geral. O loop encerra junto da locução.",
                 Foreground = Brushes.LightGray, TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0,8,0,18)
+            });
+        }
+        else if (_section == "recipes")
+        {
+            var r=c.Recipes.FirstOrDefault(x=>x.Id==_selectedId);
+            TextField("id","Identificação interna da rotina",r?.Id??"");
+            TextField("name","Nome exibido no acervo",r?.Title??"");
+            TextField("code","Código na grade (ex.: @TTS_HOROS_A)",
+                r?.Code??"@TTS_");
+            ChoiceField("program","Programa",
+                c.Programs.Select(x=>x.Id).ToArray(),
+                r?.ProgramId??c.Programs.FirstOrDefault()?.Id??"");
+            ChoiceField("preset","Prompt e locutor que serão usados",
+                c.Presets.Select(x=>x.Id).ToArray(),
+                r?.PresetId??c.Presets.FirstOrDefault()?.Id??"");
+            ChoiceField("trigger","Como iniciar a rotina",
+                Enum.GetNames<TtsRecipeTrigger>(),
+                (r?.Trigger??TtsRecipeTrigger.Manual).ToString());
+            ChoiceField("content","Origem do texto",
+                Enum.GetNames<TtsRecipeContent>(),
+                (r?.Content??TtsRecipeContent.OpenAiCurrentResearch).ToString());
+            ChoiceField("output","Produzir",
+                Enum.GetNames<TtsRecipeOutput>(),
+                (r?.Output??TtsRecipeOutput.VoiceOnly).ToString());
+            CheckField("enabled","Habilitar rotina (não inicia o AR)",r?.Enabled??false);
+            TextField("hour","Hora do programa (0 a 23)",
+                (r?.Hour??8).ToString());
+            TextField("minute","Minuto do programa (0 a 59)",
+                (r?.Minute??0).ToString());
+            TextField("pre_minutes","Antecedência para preparar, em minutos",
+                (r?.PreGenerationMinutes??40).ToString());
+            TextField("research","Orientações de pesquisa e conteúdo",
+                r?.ResearchInstructions??"",multiline:true);
+            TextField("fixed_text","Texto fixo (se escolher FixedScript)",
+                r?.FixedText??"",multiline:true);
+            EditorForm.Children.Add(new TextBlock
+            {
+                Text="Um código identifica apenas um quadro. O cadastro não "+
+                     "insere nada no TXT, não dispara o áudio e não ativa a "+
+                     "automação da grade sem homologação. Hora certa e anúncios "+
+                     "musicais exigem informações reais no instante de execução.",
+                Foreground=Brushes.LightGray,TextWrapping=TextWrapping.Wrap,
+                Margin=new Thickness(0,8,0,15)
             });
         }
         else if (_section == "voices")
@@ -400,6 +448,22 @@ public partial class TtsCenterAdminWindow : Window
                 c.GeneralBackground = new TtsGeneralBackgroundSettings(
                     Field("general_folder"),IntegerField("general_volume"));
             }
+            else if (_section == "recipes")
+            {
+                if(!Enum.TryParse<TtsRecipeTrigger>(Field("trigger"),out var trigger) ||
+                   !Enum.TryParse<TtsRecipeContent>(Field("content"),out var contentType) ||
+                   !Enum.TryParse<TtsRecipeOutput>(Field("output"),out var output))
+                    throw new InvalidDataException("Tipo de rotina inválido.");
+                var recipe=new TtsProductionRecipe(
+                    id,Field("program"),Field("preset"),
+                    Field("code").ToUpperInvariant(),Field("name"),
+                    trigger,contentType,output,BoolField("enabled"),
+                    IntegerField("hour"),IntegerField("minute"),
+                    IntegerField("pre_minutes"),Field("research"),Field("fixed_text"));
+                if(_selectedId is not null)
+                    c.Recipes.RemoveAll(x=>x.Id==_selectedId);
+                c.Recipes.Add(recipe);
+            }
             else if (_section == "voices")
             {
                 var v = new TtsVoiceProfile(id, Field("name"), Field("provider"),
@@ -498,6 +562,8 @@ public partial class TtsCenterAdminWindow : Window
             {
                 case "voices": c.Voices.RemoveAll(x => x.Id == _selectedId); break;
                 case "programs": c.Programs.RemoveAll(x => x.Id == _selectedId); break;
+                case "recipes": c.Recipes.RemoveAll(x => x.Id == _selectedId); break;
+                case "general-bed": return;
                 default: c.Presets.RemoveAll(x => x.Id == _selectedId); break;
             }
             _snapshot = _repository.Save(c, _snapshot.Revision, _access);
