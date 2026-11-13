@@ -165,6 +165,8 @@
                                     Style="{StaticResource Action}"/>
                             <Button Content="COPIAR PARA LEITURA" Click="CopyText_Click"
                                     Style="{StaticResource Action}"/>
+                            <Button Content="ABRIR ROTEIRO AO VIVO"
+                                    Click="Prompter_Click" Style="{StaticResource Action}"/>
                         </WrapPanel>
                     </StackPanel>
                     <WrapPanel Grid.Row="4" Margin="0,2,0,6">
