@@ -328,7 +328,7 @@ public partial class TtsProgrammeProductionWindow : Window
             var edited=string.IsNullOrWhiteSpace(newText)
                 ? block.Edition with
                 {
-                    Script="",ScriptHash=null,ApprovedScriptHash=null,
+                    Script=null,ScriptHash=null,ApprovedScriptHash=null,
                     Audio=null,AudioSha256=null,Sources=null,
                     Phase=TtsEditionPhase.WaitingForText
                 }
