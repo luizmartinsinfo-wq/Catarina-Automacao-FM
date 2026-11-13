@@ -75,6 +75,7 @@ public sealed class TtsProductionCatalogue
     public List<TtsProgramProfile> Programs { get; set; } = [];
     public List<TtsSpeechPreset> Presets { get; set; } = [];
     public List<TtsDialogueTemplate> Dialogues { get; set; } = [];
+    public List<TtsProductionRecipe> Recipes { get; set; } = [];
     public TtsGeneralBackgroundSettings GeneralBackground { get; set; } = new();
 
     public IReadOnlyList<string> Validate()
@@ -136,6 +137,7 @@ public sealed class TtsProductionCatalogue
         if (Presets.GroupBy(p => CommandCode.ForPreset(p.Id), StringComparer.OrdinalIgnoreCase)
             .Any(g => g.Count() > 1))
             errors.Add("Dois prompts diferentes geram o mesmo código @TTS_");
+        errors.AddRange(TtsRecipeRules.Validate(this));
         return errors;
     }
 
@@ -227,6 +229,38 @@ public sealed class TtsProductionCatalogue
                 "Repórter: Bom dia, Luiz! [INFORMAÇÕES CONFIRMADAS]. Volto com você!\n" +
                 "Luiz: Obrigado pelas informações.")
         ]);
+        c.Presets.AddRange([
+            new("bd87_horos_a","bomdia87","Horóscopo A · Áries a Câncer",
+                SpeechKind.Horoscope,"julia-matos",
+                "Fale somente de Áries, Touro, Gêmeos e Câncer. Conteúdo leve de entretenimento, evitando repetir outras partes.",
+                "Voz natural e alegre da Júlia Matos, com ritmo de rádio.",
+                "Bom dia, Luiz! Começamos com Áries, Touro, Gêmeos e Câncer. Com você, Luiz!"),
+            new("bd87_horos_b","bomdia87","Horóscopo B · Leão a Escorpião",
+                SpeechKind.Horoscope,"julia-matos",
+                "Fale somente de Leão, Virgem, Libra e Escorpião. Conteúdo leve de entretenimento, evitando repetir outras partes.",
+                "Voz natural e alegre da Júlia Matos, com ritmo de rádio.",
+                "Vamos seguir com Leão, Virgem, Libra e Escorpião! Com você, Luiz!"),
+            new("bd87_horos_c","bomdia87","Horóscopo C · Sagitário a Peixes",
+                SpeechKind.Horoscope,"julia-matos",
+                "Fale somente de Sagitário, Capricórnio, Aquário e Peixes. Conteúdo leve de entretenimento, evitando repetir outras partes.",
+                "Voz natural e alegre da Júlia Matos, com ritmo de rádio.",
+                "Agora é a vez de Sagitário, Capricórnio, Aquário e Peixes! Com você, Luiz!"),
+            new("bd87_hora_certa","bomdia87","Hora certa",
+                SpeechKind.Clock,"carlos-souza",
+                "Diga o horário real fornecido pelo mecanismo AR no instante de geração; nunca o estime pelo TXT.",
+                "Voz clara e curta.",
+                "A hora certa na Catarina FM: [HORA ATUAL].",
+                RequiresVerifiedContext:true),
+            new("bd87_proxima_musica","bomdia87","Chamada da próxima música",
+                SpeechKind.BeforeMusic,"carlos-souza",
+                "Anuncie apenas a próxima música confirmada pela execução real da grade e um teaser de refrão se houver áudio disponível.",
+                "Entusiasmado, curto e natural.",
+                "Daqui a pouquinho você vai ouvir [MÚSICA] com [ARTISTA]! Confira um pedacinho!",
+                RequiresVerifiedContext:true)
+        ]);
+        // Demonstration recipes start DISABLED. Do not start AR, schedule
+        // jobs or insert codes without explicit operator enablement.
+        c.Recipes.AddRange(TtsRecipeExamples.BomDia87());
         return c;
     }
 
