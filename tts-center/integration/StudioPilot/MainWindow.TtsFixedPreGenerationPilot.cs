@@ -44,7 +44,8 @@ public partial class MainWindow
     private void CheckFixedTtsPreparationWindows()
     {
         if(_loading || _operationalDragging || Dispatcher.HasShutdownStarted ||
-           _v2EtaPublished.Count==0)return;
+           _v2EtaPublished.Count==0 ||
+           _v2EtaPublishedSignature!=_v2EtaRequestedSignature)return;
         // The projected grade itself provides the item identity. The V2 ETA
         // (NOT a nominal TXT hour) supplies the only accepted deadline.
         TtsProductionCatalogue catalogue;
@@ -71,7 +72,10 @@ public partial class MainWindow
                !row.Key.StartsWith("V2|",StringComparison.OrdinalIgnoreCase) ||
                !Guid.TryParse(row.Key[3..],out var itemId) ||
                !_v2EtaPublished.TryGetValue(row.Key,out var label) ||
-               label.ActualEta is null)
+               label.ActualEta is null ||
+               string.IsNullOrWhiteSpace(row.V2EtaCaption) ||
+               !string.Equals(row.V2EtaCaption,label.Caption,
+                   StringComparison.Ordinal))
                 continue;
             if(!TtsGradeCommandGate.TryAuthorize(catalogue,row.Code,
                 out var offer,out _) || offer is null)
