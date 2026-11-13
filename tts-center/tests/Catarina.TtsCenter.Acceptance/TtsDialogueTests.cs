@@ -19,6 +19,7 @@ internal static class TtsDialogueAcceptance
         original.Dialogues.Clear();
         original.Presets.RemoveAll(p=>p.ProgramId=="bomdia87");
         original.Programs.RemoveAll(p=>p.Id=="bomdia87");
+        original.Recipes.RemoveAll(r=>r.ProgramId=="bomdia87");
         var originalSerialized=TtsProductionCatalogue.ExportJson(original);
         var merged=TtsDialogueCatalogueBootstrap.WithOptionalDemoDialogues(original);
         Check(merged.Dialogues.Count==3 &&
