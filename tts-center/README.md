@@ -644,3 +644,63 @@ ainda não está conectado ao motor nativo; a trilha de fundo por programa
 ainda não foi misturada nesse caminho de produção em lote; e a
 compilação/executável Windows desta revisão não foi homologada. A
 versão estável da V41 e o XAML da grade não foram modificados.
+
+## Integração experimental: acervo → grade nativa → pré-geração
+
+Este piloto **não altera MainWindow.xaml, o motor AR nem o fluxo legado de
+edição da V41**. Instala dois handlers WPF no `PreviewDragOver` e
+`PreviewDrop` da própria `OperationalScheduleGrid`. Isso permite
+reconhecer `Catarina.TtsCenter.Command.V1` sem deixar o handler de
+áudio legado consumir o comando como caminho de MP3.
+
+- **Na Central**: `ACERVO · COMANDOS TTS` abre a janela de códigos.
+  Atalhos manuais continuam na produção; só rotinas `PlaylistCode`
+  habilitadas aparecem como elegíveis para arrastar.
+- **No cadastro**: salvar uma receita de texto FIXO, habilitada e com
+  locutor Google ativo, sincroniza o **mesmo código**, texto e voz com
+  o cadastro nativo, usando cópia de segurança e verificação já existentes.
+  Neste teste de operador único não há senha adicional; as credenciais
+  Google/OpenAI continuam no Gerenciador de Credenciais do Windows.
+- **No bloco futuro da GRADE**: o drop valida receita, arquivo de
+  cadastro e chave Google; insere o código na posição do mouse
+  usando `FutureAudioPinPolicy.Current` +
+  `TryCommitFutureCodes` (diário transacional aprovado).
+  Mantém os MP3 fixados de vizinhos e nunca escreve no TXT oficial.
+- **Na fila já carregada**: um código sem áudio validado é recusado.
+  Áudios já produzidos podem ser arrastados como arquivos MP3/WAV pelo
+  mecanismo nativo existente. O piloto não coloca item vazio no AR.
+- **Preparo antecipado de texto fixo**: um timer leve acompanha a
+  **ETA real publicada pela PlaylistV2**. `PreGenerationMinutes`
+  significa *pronto até T−5 ou T−10*, e o início começa até 3 minutos
+  antes dessa meta (T−8/T−13), em melhor esforço.
+  A síntese usa a API protegida Google + cache original do
+  `TtsCommandStore`, fora da thread de UI/AR, com uma tarefa de
+  cada vez, verificação da mídia e status no monitor TTS.
+- **Dados dinâmicos**: hora certa, clima atual, música tocando
+  e próxima música não são pré-gerados como texto fixo e ainda não
+  são aceitos como áudio na grade. A política
+  `TtsDynamicDispatchPolicy` implementa rejeição de minuto vencido,
+  medição meteorológica antiga e mudança da música/ordem antes de tocar,
+  mas **ainda precisa de um adaptador de dados reais e de execução no AR**.
+
+### Teste de aceitação no Windows — ainda obrigatório
+
+1. Trabalhar na pasta de teste, com a V41 oficial preservada.
+2. Conferir importações/compilação C#, WPF e testes de aceitação.
+3. Configurar a chave Google **somente nas configurações protegidas**.
+4. Criar um programa de teste, locutor Google, rotina fixa
+   `PlaylistCode` habilitada, com fala bem curta e nome distinto.
+5. Confirmar que o mesmo código aparece no acervo e na grade futura
+   após arrastar. Reabrir o programa e confirmar a posição/áudios fixados.
+6. Movimentar item e rolar a playlist várias vezes; não podem reaparecer
+   áudios ou comandos excluídos.
+7. Medir previsão real, hora de início de geração, estado PRONTO e
+   duração da voz; verificar cache sem cobranças repetidas.
+8. Testar falha de internet, retirada da chave, exclusão da mídia e
+   desativação do comando. Nenhuma falha pode travar o AR.
+9. Manter os comandos dinâmicos bloqueados até validar origem atual,
+   expiração e novo texto/voz por ocorrência com o disparador nativo.
+
+O script `verify_tts_native_pilot.py` valida os ganchos esperados no ZIP
+histórico antes de qualquer publicação. A validação estática não
+substitui o teste real no Windows. **Não habilitar no ar sem homologação.**
