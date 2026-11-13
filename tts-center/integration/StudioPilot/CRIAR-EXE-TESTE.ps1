@@ -69,12 +69,14 @@ try {
     "SHA256: $((Get-FileHash $exe -Algorithm SHA256).Hash)" |
         Out-File (Join-Path $dist 'SHA256-EXE.txt') -Encoding ascii
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-    $package = Join-Path $root ("Catarina_V41_TTS_Dialogo_TESTE_WIN64_$stamp.zip")
+    $package = Join-Path $root ("Catarina_V41_Central_Operacoes_TTS_TESTE_WIN64_$stamp.zip")
     Compress-Archive -Path (Join-Path $dist '*') -DestinationPath $package -Force
     Write-Host ''
     Write-Host 'PACOTE DE TESTE GERADO COM SUCESSO:' -ForegroundColor Green
     Write-Host $package -ForegroundColor Green
     Write-Host 'NAO USE NO AR. TESTE EM OUTRO PERFIL/COMPUTADOR WINDOWS.'
+    Write-Host 'Abra Catarina.Native.exe e depois CENTRAL DE OPERACOES TTS.'
+    Write-Host 'OpenAI escreve, Google gera a voz; PLAY manual no teste usa a saida padrao do Windows.'
 }
 finally {
     if (Test-Path $stage) {
