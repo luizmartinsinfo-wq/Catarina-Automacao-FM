@@ -49,6 +49,18 @@ public static class TtsOnAirClockPlanner
         return new(program.Id,voice.Id,code,minute,minute.AddMinutes(1),speech);
     }
 
+    public static string ClockSpeech(int hour,int minute)
+    {
+        if(hour is <0 or >23 || minute is <0 or >59)
+            throw new ArgumentOutOfRangeException(nameof(hour));
+        var hh=hour==1 ? "uma hora" : hour==0 ? "meia-noite" :
+            hour==12 ? "meio-dia" : hour+" horas";
+        var mm=minute==0 ? " em ponto" :
+            " e "+minute+(minute==1?" minuto":" minutos");
+        var verb=hour is 0 or 12 ? "é " : "são ";
+        return "Agora, na Catarina FM, "+verb+hh+mm+".";
+    }
+
     public static bool CanDispatch(TtsProductionCatalogue catalogue,
         TtsOnAirClockCue cue,DateTimeOffset actualStationTime)
     {
