@@ -462,3 +462,39 @@ O registro `TtsProgramAirtime` faz parte do catálogo de programas,
 e a Central de Produção permite editar início/fim da escala. Outras
 vozes, blocos, notícias, horóscopo e chamadas musicais continuam
 independentes por programa e por código.
+
+## Central de Operações visual — laboratório
+
+Tela inicial única `TtsOperationsCenterWindow.xaml`, acessível por
+**✦ CENTRAL DE OPERAÇÕES · TTS** no estúdio de testes. Ela apresenta,
+sem poluir a grade, um resumo dos quadros cadastrados, quantos estão
+habilitados, filtro por programa, busca por código, locutor e tipo de
+produção. No painel lateral, detalhes do quadro selecionado.
+
+Os botões dão acesso a **Produzir agora**, **Produzir diálogo**,
+**Painel do locutor**, **Acompanhamento**, **Programas/vozes/rotinas** e
+**Chaves de IA**. O botão **Atualizar** recarrega o catálogo salvo,
+sem necessidade de reiniciar o software.
+
+**Importante:** os estados `CONFIGURADO`, `DINÂMICO` e
+`DESATIVADO` significam *cadastro*, não áudio efetivamente gerado
+ou liberado para o ar. O painel nunca marca um roteiro como pronto
+sem mídia validada; a conexão com o AR e a geração diária autônoma
+ainda estão em desenvolvimento. Isso é intencional para impedir
+falsa prontidão no estúdio.
+
+Essa mudança substitui os múltiplos botões de piloto da barra
+principal por um só ponto de entrada. A V41 estável, sua grade,
+reprodução, TXT e saídas de áudio não foram modificadas.
+
+### Atualizar a cópia experimental no Windows
+
+Colocar `ATUALIZAR-CENTRAL-IA.cmd` na pasta
+`tts-center/integration/StudioPilot` e executar. O atualizador
+busca os arquivos de UI e a integração correspondente, com backup
+das versões anteriores. Em seguida executar
+`CRIAR-EXE-TESTE.cmd` para verificar compilação/testes e gerar
+novo ZIP experimental.
+
+O build, o uso com chaves reais e a saída de áudio devem ser
+validados no Windows antes de usar no ar.
