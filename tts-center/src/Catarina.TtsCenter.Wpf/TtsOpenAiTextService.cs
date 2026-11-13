@@ -77,7 +77,7 @@ public static class TtsOpenAiTextService
         {
             model="gpt-5.4-mini",
             store=false,
-            max_output_tokens=760,
+            max_output_tokens=1200,
             instructions=systemInstructions,
             input=prompt,
             tools=requireSearch
