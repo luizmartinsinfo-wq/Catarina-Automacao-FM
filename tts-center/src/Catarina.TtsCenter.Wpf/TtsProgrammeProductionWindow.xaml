@@ -81,6 +81,8 @@
                                     Click="AddBlock_Click"/>
                             <Button Content="+ PROGRAMA INTEIRO" Style="{StaticResource Action}"
                                     Background="#176E62" Click="AddEntire_Click"/>
+                            <Button Content="↻ ABRIR EDIÇÃO SALVA"
+                                    Style="{StaticResource Action}" Click="LoadSaved_Click"/>
                         </WrapPanel>
                         <TextBlock Text="Cada bloco recebe seu próprio texto e código, mesmo quando a fala se repete."
                                    Style="{StaticResource Caption}" Margin="0,6,0,13"/>
