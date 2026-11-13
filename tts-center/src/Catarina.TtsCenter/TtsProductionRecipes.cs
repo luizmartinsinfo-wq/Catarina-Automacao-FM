@@ -176,6 +176,20 @@ public static class TtsRecipeRules
 /// </summary>
 public static class TtsRecipeExamples
 {
+    public static IReadOnlyList<TtsProductionRecipe> AcordaCatarina()
+    {
+        // 05:00–08:00 is assigned to Carlos at the programme level.
+        // No voice is rendered ahead of the actual minute, and the TXT
+        // editor/AR is not modified by registering this example.
+        return [
+            new("acorda_hora","acorda_catarina","ac_hora_certa",
+                "@TTS_AC_HORA","Hora certa · Carlos Souza · Acorda Catarina",
+                TtsRecipeTrigger.PlaylistCode,TtsRecipeContent.CurrentClock,
+                TtsRecipeOutput.VoiceOnly,false,0,0,0,
+                "Usar a hora real no instante da chamada. Nunca usar a hora do bloco.")
+        ];
+    }
+
     public static IReadOnlyList<TtsProductionRecipe> BomDia87()
     {
         static TtsProductionRecipe Horoscope(
