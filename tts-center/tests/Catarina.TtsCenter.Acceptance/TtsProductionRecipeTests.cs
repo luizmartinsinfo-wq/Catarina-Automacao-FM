@@ -87,7 +87,7 @@ internal static class TtsProductionRecipeAcceptance
             TimeSpan.FromHours(-3));
         var cue=TtsOnAirClockPlanner.Prepare(c,"@TTS_AC_HORA",localTime);
         Check(cue is not null && cue.VoiceId=="carlos-souza" &&
-              cue.Text.Contains("6 horas e 12 minutos") &&
+              cue.Text.Contains("seis horas e doze minutos") &&
               TtsOnAirClockPlanner.CanDispatch(c,cue,localTime.AddSeconds(25)),
             "hora certa usa Carlos e horário real do instante do disparo");
         Check(!TtsOnAirClockPlanner.CanDispatch(c,cue!,localTime.AddMinutes(1)),
