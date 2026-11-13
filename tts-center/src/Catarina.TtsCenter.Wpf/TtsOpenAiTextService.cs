@@ -76,7 +76,7 @@ public static class TtsOpenAiTextService
 
         var payload=new
         {
-            model="gpt-6-luna",
+            model="gpt-4.1-mini",
             store=false,
             max_output_tokens=1200,
             instructions=systemInstructions,
