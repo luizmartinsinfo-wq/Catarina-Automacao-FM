@@ -141,3 +141,4 @@ await TtsPlaylistAutoPreparationAcceptance.RunAsync();
 TtsEditorialEditionAcceptance.Run();
 TtsGradeCommandGateAcceptance.Run();
 TtsNativeDropAcceptance.Run();
+TtsDynamicDispatchAcceptance.Run();
