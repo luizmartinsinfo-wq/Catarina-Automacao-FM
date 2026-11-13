@@ -505,11 +505,14 @@ Objetivo operacional definido pelo locutor:
 
 - Arrastar um **código TTS** para qualquer posição permitida da grade.
 - O cartão do código entra como **PROGRAMADO**, sem tentar gerar voz imediatamente.
-- Quando a **ETA de execução real** do cartão cair na janela configurada,
-  por padrão **5 minutos**, opcionalmente **10 minutos**, um *worker*
+- Quando a **ETA de execução real** do cartão se aproximar, um *worker*
   isolado prepara **OpenAI (texto)** e **Google (voz)**; nunca é o thread AR
-  que aguarda a API. Ex.: cartão previsto para 07h25, janela de 5 minutos
-  abre às 07h20; se mover para 09h, recalcula a abertura da janela.
+  que aguarda a API. A configuração **5 ou 10 minutos** significa a meta
+  de **áudio pronto** nessa antecedência, NÃO o início da geração. Para
+  locuções comuns há margem inicial de 3 minutos: cartão previsto para
+  07h25 com meta PRONTO ÀS 07h20 começa a tentar gerar às **07h17**.
+  Trata-se de meta, não garantia caso as APIs/Internet falhem.
+  Se mover o cartão para 09h, recalcula a janela.
 - Se áudio válido já estiver pronto e ainda corresponder à edição e
   ao item da playlist, não repete a cobrança de geração.
 - Se o cartão for removido, desaparecer da playlist ou pertencer à
@@ -521,10 +524,12 @@ Objetivo operacional definido pelo locutor:
   disparo. Dependendo da latência da voz TTS, será necessário cache
   de candidatos/trechos ou outra estratégia homologada para resposta
   instantânea.
-- **TEMPERATURA AGORA** pode consultar dados pouco antes, desde que
-  a fonte informe data/hora da medição. Dados com mais de **5 minutos**
-  no momento do disparo são considerados antigos e exigem atualização
-  ou omissão. Não inventar valores.
+- **TEMPERATURA AGORA** abre preparação perto de **3 minutos antes**
+  da execução prevista, desde que a fonte informe data/hora da medição.
+  Dados com mais de **5 minutos** no momento do disparo são considerados
+  antigos e exigem atualização ou omissão. Não inventar valores. Este
+  quadro não pode prometer ficar pronto 10 minutos antes e continuar
+  afirmando que a temperatura é a de "agora".
 - **MÚSICA TOCANDO AGORA** aguarda confirmação do ID real do arquivo
   no motor AR; não pode confiar apenas no nome da próxima música no TXT.
 - O operador pode, além disso, gerar manualmente qualquer texto que
