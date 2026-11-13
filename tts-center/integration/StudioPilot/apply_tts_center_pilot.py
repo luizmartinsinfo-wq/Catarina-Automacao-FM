@@ -75,7 +75,7 @@ dest=stage/"tts-center"/"src"
 if dest.exists():
     raise RuntimeError("TTS center destination already exists")
 shutil.copytree(source,dest,ignore=shutil.ignore_patterns("bin","obj"))
-for name in ("MainWindow.TtsCenterPilot.cs","MainWindow.TtsGradeDropPilot.cs","TtsStudioWindow.TtsCenterPilot.cs"):
+for name in ("MainWindow.TtsCenterPilot.cs","MainWindow.TtsGradeDropPilot.cs","MainWindow.TtsFixedPreGenerationPilot.cs","TtsStudioWindow.TtsCenterPilot.cs"):
     src=bridge/name
     dst=studio/name
     if dst.exists():
