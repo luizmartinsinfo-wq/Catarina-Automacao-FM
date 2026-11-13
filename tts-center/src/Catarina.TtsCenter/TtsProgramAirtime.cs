@@ -45,8 +45,7 @@ public static class TtsOnAirClockPlanner
         var minute=new DateTimeOffset(stationLocalNow.Year,stationLocalNow.Month,
             stationLocalNow.Day,stationLocalNow.Hour,stationLocalNow.Minute,
             0,stationLocalNow.Offset);
-        var speech="Agora, na Catarina FM, são "+stationLocalNow.Hour+
-            " horas e "+stationLocalNow.Minute+" minutos.";
+        var speech=ClockSpeech(stationLocalNow.Hour,stationLocalNow.Minute);
         return new(program.Id,voice.Id,code,minute,minute.AddMinutes(1),speech);
     }
 
