@@ -130,3 +130,6 @@ TtsGradeCardAcceptance.Run();
 TtsBackgroundTrackAcceptance.Run();
 
 TtsDialogueAcceptance.Run();
+
+TtsProductionRecipeAcceptance.Run();
+TtsPublishedDialogueAcceptance.Run();
