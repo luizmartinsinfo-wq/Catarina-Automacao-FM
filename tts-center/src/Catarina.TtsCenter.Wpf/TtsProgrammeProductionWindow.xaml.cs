@@ -182,6 +182,7 @@ public partial class TtsProgrammeProductionWindow : Window
 
     private void AddBlock_Click(object sender,RoutedEventArgs e)
     {
+        if(_busy)return;
         try
         {
             if(PresetPicker.SelectedItem is not TtsSpeechPreset preset)
@@ -369,6 +370,17 @@ public partial class TtsProgrammeProductionWindow : Window
         Update(block,updated,refreshEditor:false);
     }
 
+    private void SetBusy(bool busy)
+    {
+        _busy=busy;
+        ProgramPicker.IsEnabled=!busy;
+        RunIdBox.IsEnabled=!busy;
+        DeliveryPicker.IsEnabled=!busy;
+        PresetPicker.IsEnabled=!busy;
+        ScriptBox.IsReadOnly=busy;
+        NotesBox.IsReadOnly=busy;
+    }
+
     private async Task GenerateTextForAsync(ProductionBlock block)
     {
         if(block.Edition.Phase==TtsEditionPhase.WaitingForLiveFacts)
@@ -413,7 +425,7 @@ public partial class TtsProgrammeProductionWindow : Window
     private async void GenerateText_Click(object sender,RoutedEventArgs e)
     {
         if(_busy || SelectedBlock is not ProductionBlock block)return;
-        _busy=true;
+        SetBusy(true);
         try
         {
             Status.Text="OpenAI preparando o texto do quadro...";
@@ -426,7 +438,7 @@ public partial class TtsProgrammeProductionWindow : Window
         {
             Status.Text="Não foi possível gerar: "+ex.Message;
         }
-        finally{_busy=false;}
+        finally{SetBusy(false);}
     }
 
     private async void GenerateAll_Click(object sender,RoutedEventArgs e)
@@ -443,7 +455,7 @@ public partial class TtsProgrammeProductionWindow : Window
             " textos pela OpenAI? Cada fala pode consumir uma chamada da API.",
             "Gerar textos do programa",MessageBoxButton.YesNo,MessageBoxImage.Question)
             !=MessageBoxResult.Yes)return;
-        _busy=true;
+        SetBusy(true);
         int success=0,failed=0;
         try
         {
@@ -470,7 +482,7 @@ public partial class TtsProgrammeProductionWindow : Window
         {
             BatchStatus.Text="Geração cancelada. Blocos já salvos permanecem disponíveis.";
         }
-        finally{_busy=false;}
+        finally{SetBusy(false);}
     }
 
     private void Approve_Click(object sender,RoutedEventArgs e)
@@ -537,7 +549,7 @@ public partial class TtsProgrammeProductionWindow : Window
     private async void GenerateVoice_Click(object sender,RoutedEventArgs e)
     {
         if(_busy || SelectedBlock is not ProductionBlock block)return;
-        _busy=true;
+        SetBusy(true);
         try
         {
             Status.Text="Solicitando voz ao Google AI Studio...";
@@ -549,7 +561,7 @@ public partial class TtsProgrammeProductionWindow : Window
         {
             Status.Text="Falha na produção da voz: "+ex.Message;
         }
-        finally{_busy=false;}
+        finally{SetBusy(false);}
     }
 
     private async void GenerateAllVoice_Click(object sender,RoutedEventArgs e)
@@ -566,7 +578,7 @@ public partial class TtsProgrammeProductionWindow : Window
             " vozes Google agora? Haverá consumo da API.",
             "Gerar vozes do programa",MessageBoxButton.YesNo,MessageBoxImage.Question)
             !=MessageBoxResult.Yes)return;
-        _busy=true;
+        SetBusy(true);
         int succeeded=0,failed=0;
         try
         {
@@ -589,7 +601,7 @@ public partial class TtsProgrammeProductionWindow : Window
         {
             BatchStatus.Text="Geração cancelada. Áudios já gerados foram preservados.";
         }
-        finally{_busy=false;}
+        finally{SetBusy(false);}
     }
 
     private void CopyText_Click(object sender,RoutedEventArgs e)
