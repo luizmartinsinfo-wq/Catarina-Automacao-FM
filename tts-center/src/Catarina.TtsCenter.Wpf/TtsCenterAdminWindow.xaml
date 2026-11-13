@@ -86,6 +86,11 @@
                             Click="PresetsButton_Click" Style="{StaticResource NavButton}"/>
                     <Button x:Name="RecipesButton" Content="Rotinas e códigos"
                             Click="RecipesButton_Click" Style="{StaticResource NavButton}"/>
+                    <Button x:Name="ImportExamplesButton"
+                            Content="+ Modelos iniciais"
+                            Click="ImportExamples_Click"
+                            Style="{StaticResource NavButton}"
+                            ToolTip="Inclui exemplos desativados sem substituir cadastros existentes."/>
                     <Button x:Name="GeneralTracksButton" Content="Trilhas gerais"
                             Click="GeneralTracksButton_Click" Style="{StaticResource NavButton}"/>
                     <Separator Background="#344A55" Margin="3,18,3,20"/>
