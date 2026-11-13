@@ -235,6 +235,12 @@ public partial class TtsCenterAdminWindow : Window
             TextField("identity", "Identidade, formato e regras do programa",
                 p?.ProgramIdentityPrompt ?? "", multiline: true);
             TextField("description", "Descrição adicional", p?.Description ?? "", multiline: true);
+            var air = p?.Airtime ?? new TtsProgramAirtime();
+            CheckField("air_enabled", "Usar horário de atuação deste programa",air.Enabled);
+            TextField("air_start_h","Começa às (hora 0–23)",air.StartHour.ToString());
+            TextField("air_start_m","Começa aos (minuto 0–59)",air.StartMinute.ToString());
+            TextField("air_end_h","Termina às (hora 0–23; limite exclusivo)",air.EndHour.ToString());
+            TextField("air_end_m","Termina aos (minuto 0–59)",air.EndMinute.ToString());
             var bed = p?.Background ?? new TtsProgramBackgroundSettings();
             ChoiceField("bed_source", "Origem da trilha do programa",
                 Enum.GetNames<TtsBackgroundSource>(), bed.Source.ToString());
@@ -482,8 +488,11 @@ public partial class TtsCenterAdminWindow : Window
                     source, Field("bed_folder"),choice,Field("bed_fixed"),
                     BoolField("bed_loop"),IntegerField("bed_volume"),
                     IntegerField("bed_fade_in"),IntegerField("bed_fade_out"));
+                var air=new TtsProgramAirtime(BoolField("air_enabled"),
+                    IntegerField("air_start_h"),IntegerField("air_start_m"),
+                    IntegerField("air_end_h"),IntegerField("air_end_m"));
                 var p = new TtsProgramProfile(id, Field("name"), Field("voice"),
-                    Field("identity"), Field("description"),bed);
+                    Field("identity"), Field("description"),bed,air);
                 if (_selectedId is not null)
                     c.Programs.RemoveAll(x => x.Id == _selectedId);
                 c.Programs.Add(p);
