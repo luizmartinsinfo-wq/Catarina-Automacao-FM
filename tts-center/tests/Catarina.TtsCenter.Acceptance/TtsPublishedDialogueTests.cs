@@ -50,7 +50,8 @@ internal static class TtsPublishedDialogueAcceptance
             catch(InvalidDataException){blocked=true;}
             Check(blocked,"painel antigo não pode tocar após nova publicação");
             store.AssertPlayable(second);
-            File.AppendAllBytes(wav,new byte[100]); // edit after publication
+            using(var stream=new FileStream(wav,FileMode.Append,FileAccess.Write,FileShare.None))
+                stream.Write(new byte[100]); // edit after publication
             blocked=false;
             try {store.AssertPlayable(second);}
             catch(InvalidDataException){blocked=true;}
