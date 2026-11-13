@@ -4,6 +4,18 @@ $ErrorActionPreference='Stop'
 $root=(Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $branch='feature/tts-production-center-v1'
 $files=@(
+    'tts-center/src/Catarina.TtsCenter/Models.cs',
+    'tts-center/src/Catarina.TtsCenter/TtsProductionRecipes.cs',
+    'tts-center/src/Catarina.TtsCenter/TtsProgramAirtime.cs',
+    'tts-center/src/Catarina.TtsCenter/TtsPublishedDialogueStore.cs',
+    'tts-center/src/Catarina.TtsCenter.Wpf/TtsCenterAdminWindow.xaml',
+    'tts-center/src/Catarina.TtsCenter.Wpf/TtsCenterAdminWindow.xaml.cs',
+    'tts-center/src/Catarina.TtsCenter.Wpf/TtsLiveDialogueWindow.xaml',
+    'tts-center/src/Catarina.TtsCenter.Wpf/TtsLiveDialogueWindow.xaml.cs',
+    'tts-center/tests/Catarina.TtsCenter.Acceptance/TtsProductionRecipeTests.cs',
+    'tts-center/tests/Catarina.TtsCenter.Acceptance/TtsPublishedDialogueTests.cs',
+    'tts-center/tests/Catarina.TtsCenter.Acceptance/TtsDialogueTests.cs',
+    'tts-center/tests/Catarina.TtsCenter.Acceptance/Program.cs',
     'tts-center/src/Catarina.TtsCenter.Wpf/TtsDialogueWindow.xaml',
     'tts-center/src/Catarina.TtsCenter.Wpf/TtsDialogueWindow.xaml.cs',
     'tts-center/src/Catarina.TtsCenter.Wpf/TtsProviderCredentialVault.cs',
