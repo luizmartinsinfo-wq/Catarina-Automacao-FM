@@ -19,7 +19,9 @@ public sealed record TtsAcervoShortcut(
     string Subtitle,
     string Program,
     string Locutor,
-    AutomationMode Mode);
+    AutomationMode Mode,
+    bool GradeCode = false,
+    bool Enabled = true);
 
 public sealed class TtsCommandInsertRequestedEventArgs(TtsAcervoShortcut shortcut)
     : EventArgs
@@ -54,7 +56,7 @@ public partial class TtsAcervoControl : UserControl
             throw new InvalidDataException("Catálogo TTS inválido: " + string.Join("; ", errors));
         var programs = catalogue.Programs.ToDictionary(x=>x.Id,StringComparer.OrdinalIgnoreCase);
         var voices = catalogue.Voices.ToDictionary(x=>x.Id,StringComparer.OrdinalIgnoreCase);
-        _all = catalogue.Presets
+        var presetShortcuts = catalogue.Presets
             .Where(p => p.AutomationMode != AutomationMode.Scheduled)
             .Select(p => new TtsAcervoShortcut(
                 p.Id,
@@ -65,6 +67,23 @@ public partial class TtsAcervoControl : UserControl
                 programs[p.ProgramId].Name,
                 voices[p.VoiceId].StageName,
                 p.AutomationMode))
+            .ToArray();
+        var recipeShortcuts = catalogue.Recipes
+            .Where(r=>r.Trigger==TtsRecipeTrigger.PlaylistCode)
+            .Select(r=>
+            {
+                var preset=catalogue.Presets.Single(p=>
+                    p.Id.Equals(r.PresetId,StringComparison.OrdinalIgnoreCase));
+                var program=programs[r.ProgramId];
+                var voice=voices[preset.VoiceId];
+                return new TtsAcervoShortcut(
+                    preset.Id,r.Code,r.Title,
+                    program.Name+" · "+voice.StageName+" · "+
+                    (r.Enabled?"COMANDO DA GRADE":"DESATIVADO"),
+                    program.Name,voice.StageName,preset.AutomationMode,
+                    GradeCode:true,Enabled:r.Enabled);
+            });
+        _all = recipeShortcuts.Concat(presetShortcuts)
             .OrderBy(p=>p.Program,StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(p=>p.Title,StringComparer.CurrentCultureIgnoreCase)
             .ToList();
@@ -105,6 +124,13 @@ public partial class TtsAcervoControl : UserControl
     {
         if (ShortcutList.SelectedItem is TtsAcervoShortcut selected)
         {
+            if(selected.GradeCode)
+            {
+                StatusText.Text=selected.Enabled
+                    ? "Comando cadastrado. Use arrastar/soltar quando a integração da grade for homologada."
+                    : "Comando desativado; não pode ser inserido na grade.";
+                return;
+            }
             InsertRequested?.Invoke(this,new TtsCommandInsertRequestedEventArgs(selected));
             // The real Studio is responsible for reporting success/failure.
         }
@@ -122,6 +148,13 @@ public partial class TtsAcervoControl : UserControl
             Math.Abs(pos.Y-_dragStart.Y) < SystemParameters.MinimumVerticalDragDistance)
             return;
 
+        if(!selected.GradeCode || !selected.Enabled)
+        {
+            StatusText.Text=selected.GradeCode
+                ? "O código está desativado; habilite-o antes de arrastar."
+                : "Este atalho é de produção manual; clique INSERIR para abrir a voz.";
+            return;
+        }
         // No DataFormats.Text: a TXT/audio drop target must never mistake an
         // @TTS command for a physical file path.
         var data=new DataObject(DragDataFormat,selected.Command);
