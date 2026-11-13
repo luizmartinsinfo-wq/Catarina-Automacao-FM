@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
+using System.Net.Http;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -243,12 +244,26 @@ public partial class TtsProgrammeProductionWindow : Window
         finally {_loading=false;}
     }
 
-    private void Update(ProductionBlock block,TtsEditorialEdition edition)
+    private void Update(ProductionBlock block,TtsEditorialEdition edition,
+        bool refreshEditor=true)
     {
         _store.Save(edition);
         block.Replace(edition);
         if(ReferenceEquals(block,SelectedBlock))
-            DisplaySelected();
+        {
+            if(refreshEditor) DisplaySelected();
+            else
+            {
+                SelectedInfo.Text=block.Code+" · "+block.StateLabel;
+                AudioDragText.Text=edition.IsReadyToPlay
+                    ? "✓ ÁUDIO PRONTO · ARRASTE DAQUI PARA A GRADE"
+                    : "Áudio ainda não preparado ou texto pendente de aprovação";
+                SourcesText.Text=edition.Sources is {Count:>0} sources
+                    ? "FONTES: "+string.Join(" · ",
+                        sources.Take(4).Select(x=>x.Title+" "+x.Url))
+                    : "Fontes: nenhuma nesta edição.";
+            }
+        }
     }
 
     private void ScriptBox_TextChanged(object sender,TextChangedEventArgs e)
@@ -259,9 +274,16 @@ public partial class TtsProgrammeProductionWindow : Window
             var newText=ScriptBox.Text;
             if(string.Equals(newText,block.Edition.Script,StringComparison.Ordinal))
                 return;
-            var edited=TtsEditorialWorkflow.SetGeneratedOrEditedText(
-                block.Edition,newText);
-            Update(block,edited);
+            var edited=string.IsNullOrWhiteSpace(newText)
+                ? block.Edition with
+                {
+                    Script="",ScriptHash=null,ApprovedScriptHash=null,
+                    Audio=null,AudioSha256=null,Sources=null,
+                    Phase=TtsEditionPhase.WaitingForText
+                }
+                : TtsEditorialWorkflow.SetGeneratedOrEditedText(
+                    block.Edition,newText);
+            Update(block,edited,refreshEditor:false);
             Status.Text="Texto editado. Aprovação anterior e áudio antigo invalidados.";
         }
         catch(InvalidDataException)
@@ -288,11 +310,12 @@ public partial class TtsProgrammeProductionWindow : Window
             Audio=null,
             ApprovedScriptHash=null,
             Sources=null,
+            AudioSha256=null,
             Phase=block.Edition.DependsOnLiveData
                 ? TtsEditionPhase.WaitingForLiveFacts
                 : TtsEditionPhase.WaitingForText
         };
-        Update(block,updated);
+        Update(block,updated,refreshEditor:false);
     }
 
     private async Task GenerateTextForAsync(ProductionBlock block)
@@ -311,6 +334,11 @@ public partial class TtsProgrammeProductionWindow : Window
         if(preset.ScriptSource==ScriptSource.FixedText)
         {
             text=preset.FixedSpeech??throw new InvalidDataException("Texto fixo ausente.");
+        }
+        else if(preset.ScriptSource==ScriptSource.TemplateWithVariables)
+        {
+            text=TtsScriptVariables.ResolveStatic(
+                preset.VariableTemplate??"",program.Name,DateTimeOffset.Now);
         }
         else
         {
