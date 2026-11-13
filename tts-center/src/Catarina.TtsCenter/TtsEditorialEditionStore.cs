@@ -54,6 +54,7 @@ public sealed class TtsEditorialEditionStore
         }
         if(!string.Equals(edition.EditionId,editionId,StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("A identidade da edição não corresponde ao arquivo.");
+        VerifyScriptIdentity(edition);
         if(edition.Phase==TtsEditionPhase.AudioReady)
         {
             // Filename and old READY state are not proof that the media exists.
@@ -73,6 +74,28 @@ public sealed class TtsEditorialEditionStore
                 };
         }
         return edition;
+    }
+
+    private static void VerifyScriptIdentity(TtsEditorialEdition edition)
+    {
+        if(edition.Script is { } text)
+        {
+            var hash=Convert.ToHexString(SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(text)));
+            if(!string.Equals(edition.ScriptHash,hash,
+                StringComparison.Ordinal))
+                throw new InvalidDataException(
+                    "O texto salvo não corresponde à identidade da edição. "+
+                    "Preserve o arquivo para recuperação.");
+        }
+        else if(edition.ScriptHash is not null)
+            throw new InvalidDataException(
+                "Edição contém hash de texto sem um roteiro correspondente.");
+        if(edition.ApprovedScriptHash is not null &&
+           !string.Equals(edition.ApprovedScriptHash,edition.ScriptHash,
+               StringComparison.Ordinal))
+            throw new InvalidDataException(
+                "A aprovação pertence a outro texto; não permitir leitura ou voz.");
     }
 
     private static bool MatchesHash(string path,string expected)
@@ -120,6 +143,7 @@ public sealed class TtsEditorialEditionStore
         if(edition.Script is { Length:>20000 } ||
            edition.ScriptHash!=null && edition.Script==null)
             throw new InvalidDataException("Texto editorial inválido.");
+        VerifyScriptIdentity(edition);
         Directory.CreateDirectory(_folder);
         var tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
         try
