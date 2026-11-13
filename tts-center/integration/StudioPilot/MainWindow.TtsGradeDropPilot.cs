@@ -28,6 +28,7 @@ public partial class MainWindow
             UIElement.PreviewDropEvent,
             new DragEventHandler(TtsGrade_PreviewDrop),true);
         _ttsGradeDropHooksInstalled=true;
+        StartTtsFixedPreparationPilot();
     }
 
     private static bool IsTtsDrag(DragEventArgs e) =>
