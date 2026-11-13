@@ -212,6 +212,10 @@
                         Background="#166E69" Click="Manual_Click"/>
                 <Button Content="🎙 PRODUZIR DIÁLOGO" Style="{StaticResource Action}"
                         Click="Dialogue_Click"/>
+                <Button Content="✥ ACERVO · COMANDOS TTS"
+                        Style="{StaticResource Action}" Background="#285568"
+                        Click="Acervo_Click"
+                        ToolTip="Abrir atalhos TTS. A inserção real depende da confirmação da grade nativa."/>
                 <Button Content="▶ PAINEL DO LOCUTOR" Style="{StaticResource Action}"
                         Background="#2D624D" Click="Live_Click"/>
                 <Button Content="◷ ACOMPANHAMENTO" Style="{StaticResource Action}"
