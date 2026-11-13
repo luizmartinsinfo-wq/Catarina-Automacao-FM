@@ -37,6 +37,8 @@ if ((Get-FileHash $sourceZip -Algorithm SHA256).Hash.ToLowerInvariant() -ne $exp
     throw 'ZIP fonte da V41 nao corresponde a base aprovada. Abortado.'
 }
 
+Write-Host 'CATARINA TTS: auditando ganchos do motor nativo sem modificá-lo...'
+RunPython 'tts-center/integration/StudioPilot/verify_tts_native_pilot.py' @($root)
 Write-Host 'CATARINA TTS: executando testes antes de gerar EXE...'
 dotnet run --project 'tts-center/tests/Catarina.TtsCenter.Acceptance/Catarina.TtsCenter.Acceptance.csproj' -c Release
 if ($LASTEXITCODE -ne 0) { throw 'Testes da Central TTS falharam. Nao foi criado EXE.' }
