@@ -139,3 +139,4 @@ TtsPlaylistPreparationAcceptance.Run();
 await TtsPlaylistAutoPreparationAcceptance.RunAsync();
 
 TtsEditorialEditionAcceptance.Run();
+TtsGradeCommandGateAcceptance.Run();
