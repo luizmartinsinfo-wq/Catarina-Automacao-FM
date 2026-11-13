@@ -51,7 +51,9 @@ public partial class MainWindow
                 OpenTtsLiveOperator,
                 OpenTtsPreparationMonitor,
                 OpenTtsCenterAdmin,
-                OpenTtsProviderSettings)
+                OpenTtsProviderSettings,
+                () => TtsDialogueCatalogueBootstrap.WithOptionalDemoDialogues(
+                    new TtsCatalogueRepository().Read().Catalogue))
             {
                 Owner=this
             };
