@@ -35,7 +35,8 @@ public sealed record TtsProgramProfile(
     string DefaultVoiceId,
     string ProgramIdentityPrompt,
     string? Description = null,
-    TtsProgramBackgroundSettings? Background = null);
+    TtsProgramBackgroundSettings? Background = null,
+    TtsProgramAirtime? Airtime = null);
 
 public sealed record TtsSpeechPreset(
     string Id,
@@ -98,6 +99,8 @@ public sealed class TtsProductionCatalogue
 
         foreach (var program in Programs)
         {
+            if (program.Airtime is { Valid: false })
+                errors.Add($"Programa {program.Name}: janela de horário inválida");
             if (!Voices.Any(v => v.Enabled && string.Equals(v.Id, program.DefaultVoiceId,
                     StringComparison.OrdinalIgnoreCase)))
                 errors.Add($"Programa {program.Id}: locutor principal inexistente/inativo");
@@ -181,6 +184,18 @@ public sealed class TtsProductionCatalogue
                 "Feche a edição apenas após confirmação das dez músicas tocadas, citando a primeira colocada.",
                 "Chegamos ao topo do Top 10! Obrigada pela companhia, e a música número um de hoje foi [MÚSICA]!")
         ]);
+        c.Programs.Add(new("acorda_catarina", "Acorda Catarina", "carlos-souza",
+            "Programa das 5h às 8h da Catarina FM, comandado pela voz de Carlos Souza. " +
+            "As locuções e a hora certa devem usar a identidade e a escala do programa.",
+            "Roteiro do programa matinal; hora certa obtida do relógio real, não do bloco TXT.",
+            Airtime:new TtsProgramAirtime(true,5,0,8,0)));
+        c.Presets.Add(new("ac_hora_certa", "acorda_catarina", "Hora certa do Acorda Catarina",
+            SpeechKind.Clock,"carlos-souza",
+            "Anuncie o horário REAL no instante de tocar, sem usar a hora programada no TXT.",
+            "Voz animada e rápida do Carlos Souza. Duração curta.",
+            "Agora na Catarina FM, são seis horas e quinze minutos.",
+            ScriptSource.GenerateFromVerifiedContext,AutomationMode.Both,true));
+        c.Recipes.AddRange(TtsRecipeExamples.AcordaCatarina());
         c.Programs.Add(new("bomdia87", "Bom Dia 87", "carlos-souza",
             "Programa matinal da Catarina FM com apresentação ao vivo de Luiz Antônio Martins, " +
             "textos curtos e diálogo manual com repórteres/locutores convidados."));
