@@ -24,6 +24,14 @@ internal static class TtsNativeDropAcceptance
                 Output=TtsRecipeOutput.VoiceOnly,
                 Trigger=TtsRecipeTrigger.PlaylistCode
             };
+        var index=catalog.Recipes.FindIndex(r=>r.Id==recipe.Id);
+        catalog.Recipes[index]=recipe;
+        var native=TtsNativeRecipePublisher.ForEnabledFixedRecipe(
+            catalog,recipe.Id);
+        Check(native.Code==recipe.Code &&
+              native.Text==recipe.FixedText &&
+              native.Provider=="Google",
+            "salvar rotina de texto fixo publica o mesmo código para o motor nativo");
         var offer=new TtsGradeCommandOffer(recipe.Code,recipe.Id,
             recipe.ProgramId,recipe.PresetId,recipe.Output,false);
         var allowed=TtsNativeDropPolicy.Decide(
@@ -38,6 +46,12 @@ internal static class TtsNativeDropAcceptance
             "fila próxima ao AR não recebe marcador sem mídia");
 
         var live=recipe with {Content=TtsRecipeContent.CurrentClock};
+        catalog.Recipes[index]=live;
+        bool refused=false;
+        try{TtsNativeRecipePublisher.ForEnabledFixedRecipe(catalog,recipe.Id);}
+        catch(InvalidOperationException){refused=true;}
+        Check(refused,"hora certa nunca pode ser publicada como fala estática");
+        catalog.Recipes[index]=recipe;
         Check(!TtsNativeDropPolicy.Decide(
             live,offer,true,false,true,true,null).Allowed,
             "hora certa exige mecanismo dinâmico validado no instante real");
