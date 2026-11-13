@@ -5,6 +5,7 @@ $root=(Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $branch='feature/tts-production-center-v1'
 $files=@(
     'tts-center/src/Catarina.TtsCenter/Models.cs',
+    'tts-center/src/Catarina.TtsCenter/TtsDialogueCatalogueBootstrap.cs',
     'tts-center/src/Catarina.TtsCenter/TtsProductionRecipes.cs',
     'tts-center/src/Catarina.TtsCenter/TtsProgramAirtime.cs',
     'tts-center/src/Catarina.TtsCenter/TtsPublishedDialogueStore.cs',
