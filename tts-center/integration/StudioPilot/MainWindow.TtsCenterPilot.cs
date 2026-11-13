@@ -20,6 +20,7 @@ public partial class MainWindow
 {
     private void AppendTtsCenterPilotButtons()
     {
+        InstallTtsGradeDropHooks();
         if (IntelligentTtsSummaryPanel is null) return;
         // One entry point in the native studio instead of six unrelated
         // buttons crowding the operator's on-air screen.
