@@ -62,14 +62,30 @@ public sealed class TtsEditorialEditionStore
                !Path.IsPathFullyQualified(edition.Audio.Path) ||
                !File.Exists(edition.Audio.Path) ||
                new FileInfo(edition.Audio.Path).Length<128 ||
-               edition.Audio.Duration<=TimeSpan.Zero)
+               edition.Audio.Duration<=TimeSpan.Zero ||
+               string.IsNullOrWhiteSpace(edition.AudioSha256) ||
+               !MatchesHash(edition.Audio.Path,edition.AudioSha256))
                 return edition with
                 {
-                    Audio=null,Phase=TtsEditionPhase.TextApproved,
-                    Error="Arquivo de voz indisponível. Gere novamente."
+                    Audio=null,AudioSha256=null,
+                    Phase=TtsEditionPhase.TextApproved,
+                    Error="Arquivo de voz ausente ou alterado. Gere novamente."
                 };
         }
         return edition;
+    }
+
+    private static bool MatchesHash(string path,string expected)
+    {
+        try
+        {
+            using var file=File.Open(path,FileMode.Open,FileAccess.Read,
+                FileShare.Read);
+            return string.Equals(Convert.ToHexString(SHA256.HashData(file)),
+                expected,StringComparison.OrdinalIgnoreCase);
+        }
+        catch(IOException){return false;}
+        catch(UnauthorizedAccessException){return false;}
     }
 
     public void Save(TtsEditorialEdition edition)
