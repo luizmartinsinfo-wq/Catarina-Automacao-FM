@@ -208,7 +208,7 @@
                 <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <WrapPanel Grid.Row="0">
-                <Button Content="✦ PRODUZIR AGORA" Style="{StaticResource Action}"
+                <Button Content="✦ PRODUÇÃO · TEXTO E VOZ" Style="{StaticResource Action}"
                         Background="#166E69" Click="Manual_Click"/>
                 <Button Content="🎙 PRODUZIR DIÁLOGO" Style="{StaticResource Action}"
                         Click="Dialogue_Click"/>
