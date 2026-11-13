@@ -30,12 +30,19 @@ public static class TtsDialogueCatalogueBootstrap
                 StringComparison.OrdinalIgnoreCase)))
                 candidate.Voices.Add(template);
         }
-        var program=demo.Programs.Single(p=>p.Id=="bomdia87");
-        if(!candidate.Programs.Any(p=>p.Id.Equals(program.Id,
-            StringComparison.OrdinalIgnoreCase)))
-            candidate.Programs.Add(program);
+        // Existing catalogues saved before the operations center may not
+        // contain the programme window, presets or disabled code recipes.
+        // Overlay ONLY missing identities; never overwrite an operator edit.
+        foreach(var program in demo.Programs.Where(p=>
+            p.Id is "bomdia87" or "acorda_catarina"))
+        {
+            if(!candidate.Programs.Any(p=>p.Id.Equals(program.Id,
+                StringComparison.OrdinalIgnoreCase)))
+                candidate.Programs.Add(program);
+        }
 
-        foreach(var template in demo.Presets.Where(p=>p.ProgramId=="bomdia87"))
+        foreach(var template in demo.Presets.Where(p=>
+            p.ProgramId is "bomdia87" or "acorda_catarina"))
         {
             var existing=candidate.Presets.FirstOrDefault(p=>p.Id.Equals(
                 template.Id,StringComparison.OrdinalIgnoreCase));
@@ -64,6 +71,15 @@ public static class TtsDialogueCatalogueBootstrap
                 continue;
             }
             candidate.Dialogues.Add(template);
+        }
+        foreach(var template in demo.Recipes)
+        {
+            var existing=candidate.Recipes.FirstOrDefault(r=>r.Id.Equals(
+                template.Id,StringComparison.OrdinalIgnoreCase));
+            if(existing is not null) continue; // never reset existing state
+            if(candidate.Recipes.Any(r=>r.Code.Equals(template.Code,
+                StringComparison.OrdinalIgnoreCase))) continue; // owner uses code
+            candidate.Recipes.Add(template);
         }
         var errors=candidate.Validate();
         if(errors.Count!=0)
