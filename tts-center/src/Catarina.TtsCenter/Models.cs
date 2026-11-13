@@ -212,7 +212,7 @@ public sealed class TtsProductionCatalogue
                 "Apresente o roteiro editorial de horóscopo fornecido, em tom leve, e devolva a palavra ao Luiz.",
                 "Tom leve, sorridente, natural e ágil.",
                 "Bom dia, Luiz! Vamos acompanhar o horóscopo de hoje! ... Com você, Luiz!",
-                ScriptSource.GenerateFromVerifiedContext, AutomationMode.Both, true),
+                ScriptSource.GenerateFromVerifiedContext, AutomationMode.Both, false),
             new("bd87_reportagem_convidado", "bomdia87", "Repórter convidado",
                 SpeechKind.News, "carlos-souza",
                 "Relate somente fatos confirmados e devidamente atribuídos; não invente estar no local. " +
@@ -235,7 +235,7 @@ public sealed class TtsProductionCatalogue
                 "Agradeça e siga com a programação.",
                 "Luiz: Hora do horóscopo! Bom dia, Júlia!\n" +
                 "Júlia: Bom dia, Luiz! [ROTEIRO PREPARADO]. Com você, Luiz!\n" +
-                "Luiz: Obrigado, Júlia!"),
+                "Luiz: Obrigado, Júlia!", RequiresVerifiedContext:false),
             new("bd87_reportagem", "bomdia87", "Boletim com repórter convidado",
                 "Luiz Antônio", "bd87_reportagem_convidado",
                 "Apresente a notícia verificada e chame o repórter pelo nome.",
