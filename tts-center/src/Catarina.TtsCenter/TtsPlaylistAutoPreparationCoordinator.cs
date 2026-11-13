@@ -59,7 +59,7 @@ public sealed class TtsPlaylistAutoPreparationCoordinator(
                     "Dados confirmados indisponíveis; nada foi gerado.");
             if(recipe.Content==TtsRecipeContent.CurrentWeather &&
                !TtsPlaylistPreparationPlanner.CurrentWeatherIsFresh(
-                    context.ObservedAt,DateTimeOffset.Now))
+                    context.ObservedAt,now))
                 return new(decision,
                     worker.ReportMissingFacts(recipe.Code,recipe.ProgramId,
                         recipe.Title,recipe.PresetId,forecast.ProgramRunId,
