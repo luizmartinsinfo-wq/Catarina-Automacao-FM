@@ -605,6 +605,21 @@ public partial class TtsProgrammeProductionWindow : Window
         Status.Text="Roteiro aprovado copiado para leitura do locutor ao vivo.";
     }
 
+    private void Prompter_Click(object sender,RoutedEventArgs e)
+    {
+        var block=SelectedBlock;
+        if(block is null ||
+           block.Edition.ScriptHash!=block.Edition.ApprovedScriptHash ||
+           string.IsNullOrWhiteSpace(block.Edition.Script))
+        {
+            Status.Text="Aprove o texto antes de abri-lo para locução ao vivo.";
+            return;
+        }
+        var reader=new TtsLiveTextWindow(_store,
+            block.Edition.EditionId,block.Title) {Owner=this};
+        reader.Show();
+    }
+
     private void Native_Click(object sender,RoutedEventArgs e)
     {
         if(SelectedBlock is not ProductionBlock block ||
