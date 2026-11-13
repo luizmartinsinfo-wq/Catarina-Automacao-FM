@@ -69,6 +69,36 @@ internal static class TtsProductionRecipeAcceptance
               roundTrip.Recipes.Single(x=>x.Code=="@TTS_HOROS_A")
                   .ResearchInstructions!.Contains("Gêmeos"),
             "códigos e instruções persistem no JSON sem exigir novo cadastro");
+        var ac=c.Programs.Single(p=>p.Id=="acorda_catarina");
+        Check(ac.DefaultVoiceId=="carlos-souza" &&
+              ac.Airtime?.Contains(new DateTimeOffset(2026,11,13,5,0,0,
+                  TimeSpan.FromHours(-3)))==true &&
+              ac.Airtime?.Contains(new DateTimeOffset(2026,11,13,7,59,0,
+                  TimeSpan.FromHours(-3)))==true &&
+              ac.Airtime?.Contains(new DateTimeOffset(2026,11,13,8,0,0,
+                  TimeSpan.FromHours(-3)))==false,
+            "Carlos Souza comanda Acorda Catarina das 05h inclusive às 08h exclusive");
+        var acClock=c.Recipes.Single(r=>r.Code=="@TTS_AC_HORA");
+        Check(!acClock.Enabled && acClock.ProgramId=="acorda_catarina",
+            "comando de hora certa do Acorda cadastrado e desativado para homologação");
+        var acIndex=c.Recipes.FindIndex(r=>r.Id==acClock.Id);
+        c.Recipes[acIndex]=acClock with {Enabled=true};
+        var localTime=new DateTimeOffset(2026,11,13,6,12,0,
+            TimeSpan.FromHours(-3));
+        var cue=TtsOnAirClockPlanner.Prepare(c,"@TTS_AC_HORA",localTime);
+        Check(cue is not null && cue.VoiceId=="carlos-souza" &&
+              cue.Text.Contains("6 horas e 12 minutos") &&
+              TtsOnAirClockPlanner.CanDispatch(c,cue,localTime.AddSeconds(25)),
+            "hora certa usa Carlos e horário real do instante do disparo");
+        Check(!TtsOnAirClockPlanner.CanDispatch(c,cue!,localTime.AddMinutes(1)),
+            "não reproduz hora antiga se a grade atrasar um minuto");
+        Check(TtsOnAirClockPlanner.Prepare(c,"@TTS_AC_HORA",
+            new DateTimeOffset(2026,11,13,4,59,0,TimeSpan.FromHours(-3)))==null &&
+              TtsOnAirClockPlanner.Prepare(c,"@TTS_AC_HORA",
+            new DateTimeOffset(2026,11,13,8,0,0,TimeSpan.FromHours(-3)))==null,
+            "hora do Acorda não invade programas anteriores ou posteriores");
+        Check(c.Validate().Count==0,
+            "habilitar a receita de hora certa não altera a grade nem invalida o catálogo");
         Console.WriteLine("TTS_PRODUCTION_RECIPE_ACCEPTANCE_OK");
     }
 }
