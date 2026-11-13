@@ -53,10 +53,11 @@ public static class TtsOnAirClockPlanner
     {
         if(hour is <0 or >23 || minute is <0 or >59)
             throw new ArgumentOutOfRangeException(nameof(hour));
-        var hh=hour==1 ? "uma hora" : hour==0 ? "meia-noite" :
-            hour==12 ? "meio-dia" : hour+" horas";
+        var hh=hour switch {0=>"meia-noite",12=>"meio-dia",
+            1=>"uma hora",2=>"duas horas",21=>"vinte e uma horas",
+            22=>"vinte e duas horas",_=>Words(hour)+" horas"};
         var mm=minute==0 ? " em ponto" :
-            " e "+minute+(minute==1?" minuto":" minutos");
+            " e "+Words(minute)+(minute==1?" minuto":" minutos");
         var verb=hour is 0 or 12 ? "é " : "são ";
         return "Agora, na Catarina FM, "+verb+hh+mm+".";
     }
