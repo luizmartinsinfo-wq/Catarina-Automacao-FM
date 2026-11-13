@@ -55,7 +55,7 @@ public partial class MainWindow
             p.Id.Equals(recipe.PresetId,StringComparison.OrdinalIgnoreCase));
         var voice=catalogue.Voices.SingleOrDefault(v=>
             v.Id.Equals(preset?.VoiceId,StringComparison.OrdinalIgnoreCase));
-        return voice is not null &&
+        return voice is not null && native.Text is {Length:>0} &&
             string.Equals(voice.Provider,"Google",StringComparison.OrdinalIgnoreCase) &&
             string.Equals(native.Code,recipe.Code,StringComparison.OrdinalIgnoreCase) &&
             string.Equals(native.Provider,voice.Provider,StringComparison.OrdinalIgnoreCase) &&
@@ -96,13 +96,19 @@ public partial class MainWindow
         {
             var target=TtsDropTarget(e,out var visual);
             var code=e.Data.GetData(TtsAcervoControl.DragDataFormat) as string;
-            if(!string.IsNullOrWhiteSpace(code) &&
-               TtsDropPreflight(code,target).Decision.Allowed)
-            {
-                e.Effects=DragDropEffects.Copy;
-                HighlightOperationalDropRow(visual);
-            }
-            else HighlightOperationalDropRow(null);
+            // No JSON, credential vault, filesystem or API work during
+            // MouseMove/DragOver. The actual Drop rechecks ALL permissions.
+            var seemsValidCode=!string.IsNullOrWhiteSpace(code) &&
+                code.StartsWith("@TTS_",StringComparison.OrdinalIgnoreCase) &&
+                code.Length<=45;
+            var inFuture=target?.CanEditFuture==true &&
+                target.PlannedItem is not null && target.QueuedItem is null &&
+                string.Equals(target.PlannedItem.Block.Source,"GRADE",
+                    StringComparison.OrdinalIgnoreCase);
+            e.Effects=seemsValidCode && inFuture
+                ? DragDropEffects.Copy : DragDropEffects.None;
+            HighlightOperationalDropRow(
+                e.Effects==DragDropEffects.Copy?visual:null);
         }
         catch(Exception ex) when(ex is IOException or InvalidDataException or
             InvalidOperationException or UnauthorizedAccessException)
@@ -118,7 +124,6 @@ public partial class MainWindow
         e.Effects=DragDropEffects.None;
         var target=TtsDropTarget(e,out var displayRow);
         HighlightOperationalDropRow(null);
-        KeepOperationalPositionWhileEditing(target);
         try
         {
             var code=e.Data.GetData(TtsAcervoControl.DragDataFormat) as string;
@@ -146,6 +151,7 @@ public partial class MainWindow
                     "nas configurações antes de usar o comando na grade.",true);
                 return;
             }
+            KeepOperationalPositionWhileEditing(target);
             var block=planned.Block;
             var key=ManualBatchPreparationPlanner.Key(block);
             var sameBlock=_mainAllRows.Any(row=>string.Equals(
