@@ -58,7 +58,7 @@ public static class TtsOnAirClockPlanner
             22=>"vinte e duas horas",_=>Words(hour)+" horas"};
         var mm=minute==0 ? " em ponto" :
             " e "+Words(minute)+(minute==1?" minuto":" minutos");
-        var verb=hour is 0 or 12 ? "é " : "são ";
+        var verb=hour is 0 or 1 or 12 ? "é " : "são ";
         return "Agora, na Catarina FM, "+verb+hh+mm+".";
     }
 
