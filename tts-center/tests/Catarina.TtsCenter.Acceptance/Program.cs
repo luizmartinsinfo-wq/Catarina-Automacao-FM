@@ -133,3 +133,5 @@ TtsDialogueAcceptance.Run();
 
 TtsProductionRecipeAcceptance.Run();
 TtsPublishedDialogueAcceptance.Run();
+
+TtsPlaylistPreparationAcceptance.Run();
