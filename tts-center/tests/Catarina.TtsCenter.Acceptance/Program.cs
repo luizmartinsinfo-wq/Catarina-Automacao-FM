@@ -135,3 +135,5 @@ TtsProductionRecipeAcceptance.Run();
 TtsPublishedDialogueAcceptance.Run();
 
 TtsPlaylistPreparationAcceptance.Run();
+
+await TtsPlaylistAutoPreparationAcceptance.RunAsync();
