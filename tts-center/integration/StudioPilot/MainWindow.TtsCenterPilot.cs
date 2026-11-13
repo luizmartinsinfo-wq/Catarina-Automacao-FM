@@ -57,6 +57,36 @@ public partial class MainWindow
         };
         dialogue.Click += (_, _) => OpenTtsDialoguePilot();
         IntelligentTtsSummaryPanel.Children.Add(dialogue);
+        var credentials = new Button
+        {
+            Content = "⚙ CONFIGURAR CHAVES IA · OPENAI / GOOGLE",
+            Padding = new Thickness(13,9,13,9),
+            Margin = new Thickness(4),
+            ToolTip = "Cadastrar com segurança as chaves de texto OpenAI e voz Google no Gerenciador de Credenciais do Windows."
+        };
+        credentials.Click += (_,_) => OpenTtsProviderSettings();
+        IntelligentTtsSummaryPanel.Children.Add(credentials);
+    }
+
+    private void OpenTtsProviderSettings()
+    {
+        try
+        {
+            var gate = new TtsAdminAccessWindow(new TtsAdminAccessStore())
+            {
+                Owner = this
+            };
+            if(gate.ShowDialog()!=true ||
+               gate.Authorization?.CanEditTtsConfiguration!=true) return;
+            new TtsProviderSettingsWindow { Owner=this }.ShowDialog();
+        }
+        catch(Exception ex) when(ex is InvalidOperationException or IOException or
+            UnauthorizedAccessException)
+        {
+            MessageBox.Show(this,
+                "Não foi possível abrir o cadastro protegido de chaves de IA.",
+                "Credenciais de IA",MessageBoxButton.OK,MessageBoxImage.Warning);
+        }
     }
 
     private void OpenTtsDialoguePilot()
@@ -84,7 +114,7 @@ public partial class MainWindow
     }
 
     private static async Task<TtsReadyAudio> GenerateDialogueGuestAsync(
-        TtsProductionWorkOrder work,string sessionKey)
+        TtsProductionWorkOrder work,string unusedManualKey)
     {
         if(work.ReadyToSpeakText is null ||
            work.ReadyToSpeakText.Contains("{{",StringComparison.Ordinal))
@@ -92,7 +122,11 @@ public partial class MainWindow
                 "Somente o texto final conferido pode ser convertido em áudio.");
         // The API is called only by the operator pressing GERAR RESPOSTA TTS,
         // not by a timer, the host playlist or a TTS background process.
-        var result=await TtsGateway.GenerateAsync(work.Provider,sessionKey,work.Model,
+        if(!string.Equals(work.Provider,"Google",StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(
+                "O diálogo usa Google AI Studio TTS. Configure uma voz Google para este quadro.");
+        var googleKey=TtsProviderCredentialVault.ReadForRequest("Google");
+        var result=await TtsGateway.GenerateAsync("Google",googleKey,work.Model,
             work.ProviderVoiceId,work.DeliveryInstruction,work.ReadyToSpeakText);
         return TtsReadyAudio.FromVerifiedOutput(work,result.Path,
             GetDialogueAudioDuration(result.Path),DateTimeOffset.Now);
