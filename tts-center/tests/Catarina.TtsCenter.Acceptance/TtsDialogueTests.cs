@@ -23,7 +23,8 @@ internal static class TtsDialogueAcceptance
         var originalSerialized=TtsProductionCatalogue.ExportJson(original);
         var merged=TtsDialogueCatalogueBootstrap.WithOptionalDemoDialogues(original);
         Check(merged.Dialogues.Count==3 &&
-            merged.Presets.Count(p=>p.ProgramId=="bomdia87")==3,
+            merged.Presets.Count(p=>p.ProgramId=="bomdia87")==
+            c.Presets.Count(p=>p.ProgramId=="bomdia87"),
             "catálogo antigo recebe exemplos de diálogo para teste");
         Check(TtsProductionCatalogue.ExportJson(original)==originalSerialized,
             "exemplos não alteram os cadastros originais");
