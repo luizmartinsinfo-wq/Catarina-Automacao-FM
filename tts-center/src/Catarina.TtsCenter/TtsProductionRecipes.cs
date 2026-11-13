@@ -26,7 +26,9 @@ public enum TtsRecipeContent
     OperatorText,      // Paste text; DO NOT send it to OpenAI automatically
     FixedScript,
     CurrentClock,      // Calculate time at trigger; NEVER prepare hours ahead
-    NextConfirmedSong  // Depends on the real AR playlist, never guessed
+    NextConfirmedSong, // Depends on the real AR playlist, never guessed
+    CurrentWeather,    // 'agora' conditions: timestamp freshness check
+    PlayingSong        // Song actually confirmed on AR, not forecast
 }
 
 public sealed record TtsProductionRecipe(
@@ -41,13 +43,15 @@ public sealed record TtsProductionRecipe(
     bool Enabled = false,
     int Hour = 0,
     int Minute = 0,
-    int PreGenerationMinutes = 40,
+    int PreGenerationMinutes = 5,
     string? ResearchInstructions = null,
     string? FixedText = null)
 {
-    public bool NeedsCurrentArState => Content == TtsRecipeContent.NextConfirmedSong;
+    public bool NeedsCurrentArState => Content is
+        TtsRecipeContent.NextConfirmedSong or TtsRecipeContent.PlayingSong;
     public bool NeedsExactClock => Content == TtsRecipeContent.CurrentClock;
-    public bool IsLiveDynamic => NeedsExactClock || NeedsCurrentArState;
+    public bool IsLiveDynamic => NeedsExactClock || NeedsCurrentArState ||
+        Content == TtsRecipeContent.CurrentWeather;
 }
 
 public sealed record TtsPlannedRecipeEdition(
@@ -113,14 +117,19 @@ public static class TtsRecipeRules
                recipe.PreGenerationMinutes is <0 or >2880)
                 errors.Add("Horário/horizonte inválido: "+recipe.Id);
             if(recipe.Trigger==TtsRecipeTrigger.EveryDay && recipe.IsLiveDynamic)
-                errors.Add("Hora certa e chamadas da próxima música precisam de"+
-                    " disparo atual/confirmado, não áudio fixo pré-gerado.");
+                errors.Add("Hora certa, condições atuais e chamadas musicais precisam de"+
+                    " verificação no disparo real, não áudio diário fixo.");
             if(recipe.Content==TtsRecipeContent.FixedScript &&
                string.IsNullOrWhiteSpace(recipe.FixedText))
                 errors.Add("Texto fixo ausente: "+recipe.Id);
             if(recipe.Content==TtsRecipeContent.OperatorText &&
                recipe.Trigger==TtsRecipeTrigger.EveryDay)
                 errors.Add("Texto colado manualmente não pode disparar em rotina diária.");
+            if(recipe.Content is TtsRecipeContent.CurrentClock or
+                TtsRecipeContent.CurrentWeather or TtsRecipeContent.PlayingSong &&
+                recipe.Trigger==TtsRecipeTrigger.Manual &&
+                recipe.PreGenerationMinutes>5)
+                errors.Add("Conteúdo atual não pode ser preparado com mais de 5 minutos de antecipação.");
             if(recipe.Output==TtsRecipeOutput.ScriptOnly &&
                recipe.Content==TtsRecipeContent.CurrentClock &&
                recipe.Trigger==TtsRecipeTrigger.PlaylistCode)
