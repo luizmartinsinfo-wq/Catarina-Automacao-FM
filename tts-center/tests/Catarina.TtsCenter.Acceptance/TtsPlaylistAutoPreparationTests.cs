@@ -82,11 +82,11 @@ internal static class TtsPlaylistAutoPreparationAcceptance
                 "nenhuma API acionada quando faltam 20 minutos");
 
             var near=await coordinator.ProcessForecastAsync(
-                catalogue,recipe,card,now.AddMinutes(15));
+                catalogue,recipe,card,now.AddMinutes(12));
             Check(near.Preparation?.State==TtsPreparationState.Ready &&
                   voice.Count==1 && text.Count==0 && researchCount==0 &&
                   File.Exists(near.Preparation.ReadyFile),
-                "ao faltar 5 minutos prepara a voz sem clique manual");
+                "geração inicia 8 minutos antes visando áudio pronto 5 minutos antes");
 
             var repeated=await coordinator.ProcessForecastAsync(
                 catalogue,recipe,card,now.AddMinutes(16));
@@ -128,7 +128,7 @@ internal static class TtsPlaylistAutoPreparationAcceptance
                      ["TEMPERATURA"]="25 graus"},
                     now.AddMinutes(8))));
             var stale=await staleCoordinator.ProcessForecastAsync(
-                catalogue,weather,current,now.AddMinutes(15));
+                catalogue,weather,current,now.AddMinutes(17));
             Check(stale.Preparation?.State==TtsPreparationState.WaitingForFacts &&
                 voice.Count==1,
                 "não grava temperatura AGORA com medição velha");
@@ -138,9 +138,9 @@ internal static class TtsPlaylistAutoPreparationAcceptance
                     new(new Dictionary<string,string>
                     {["LOCAL"]="São João do Sul",
                      ["TEMPERATURA"]="25 graus"},
-                    now.AddMinutes(14))));
+                    now.AddMinutes(16))));
             var fresh=await freshCoordinator.ProcessForecastAsync(
-                catalogue,weather,current,now.AddMinutes(15));
+                catalogue,weather,current,now.AddMinutes(17));
             Check(fresh.Preparation?.State==TtsPreparationState.Ready &&
                 voice.Count==2 && text.Count==1,
                 "condição atual confirmada prepara texto e voz perto do ar");
