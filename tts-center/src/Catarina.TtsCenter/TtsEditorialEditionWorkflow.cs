@@ -50,7 +50,8 @@ public sealed record TtsEditorialEdition(
     TtsReadyAudio? Audio = null,
     string? Error = null,
     IReadOnlyList<TtsEditionSource>? Sources = null,
-    string? OperatorNotes = null)
+    string? OperatorNotes = null,
+    string? AudioSha256 = null)
 {
     public bool IsReadyToRead => Delivery==TtsEditionDelivery.LivePresenterText &&
         Phase==TtsEditionPhase.ReadyForPresenter &&
@@ -108,6 +109,34 @@ public static class TtsScriptVariables
         !string.IsNullOrWhiteSpace(scriptOrTemplate) &&
         LiveTokens.Any(token=>scriptOrTemplate.Contains(token,
             StringComparison.OrdinalIgnoreCase));
+
+    public static string ResolveStatic(string template,
+        string programName,DateTimeOffset localNow)
+    {
+        ArgumentNullException.ThrowIfNull(template);
+        if(NeedsLiveResolution(template))
+            throw new InvalidOperationException(
+                "Modelo depende de informações do AR, relógio ou clima agora.");
+        var culture=new System.Globalization.CultureInfo("pt-BR");
+        var facts=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["{{RADIO}}"]="Catarina FM",
+            ["{{PROGRAMA}}"]=programName,
+            ["{{DATA}}"]=localNow.ToString("dd/MM/yyyy",culture),
+            ["{{DIA_SEMANA}}"]=localNow.ToString("dddd",culture)
+        };
+        var result=template;
+        foreach(var fact in facts)
+            result=System.Text.RegularExpressions.Regex.Replace(result,
+                System.Text.RegularExpressions.Regex.Escape(fact.Key),
+                _=>fact.Value,
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if(result.Contains("{{",StringComparison.Ordinal) ||
+           result.Contains("}}",StringComparison.Ordinal))
+            throw new InvalidDataException(
+                "Variável do modelo não reconhecida. Confira as dicas do editor.");
+        return result;
+    }
 }
 
 /// <summary>
@@ -213,6 +242,7 @@ public static class TtsEditorialWorkflow
             ScriptHash=digest,
             ApprovedScriptHash=auto ? digest : null,
             Audio=null,
+            AudioSha256=null,
             Sources=null,
             Error=null,
             Phase=auto ? TtsEditionPhase.TextApproved :
@@ -264,6 +294,12 @@ public static class TtsEditorialWorkflow
            new FileInfo(audio.Path).Length<128 ||
            audio.Duration<=TimeSpan.Zero)
             throw new InvalidDataException("Áudio não validado ou incompleto.");
-        return edition with {Audio=audio,Phase=TtsEditionPhase.AudioReady};
+        using var file=File.Open(audio.Path,FileMode.Open,FileAccess.Read,FileShare.Read);
+        var hash=Convert.ToHexString(SHA256.HashData(file));
+        return edition with
+        {
+            Audio=audio,AudioSha256=hash,
+            Phase=TtsEditionPhase.AudioReady
+        };
     }
 }
