@@ -127,24 +127,30 @@ public partial class MainWindow
             TtsPreparationState.GeneratingVoice,now);
         try
         {
-            _ttsFixedMonitor.Put(status);
-            // Ensure keys come from Credential Manager, not a new "activate
-            // for this session" input. Only the native generator receives it.
-            var key=TtsProviderCredentialVault.ReadForRequest(native.Provider);
-            TtsCommandStore.SetSessionKey(native.Provider,key);
-            var output=await TtsCommandStore.PrepareCodesAsync(
-                recipe.Code,permitApiCalls:true,block);
-            if(!output.TryGetValue(recipe.Code,out var path) ||
-               !Path.IsPathFullyQualified(path) || !File.Exists(path) ||
-               new FileInfo(path).Length<128)
-                throw new InvalidDataException(
-                    "A geração terminou sem áudio válido para o comando.");
-            TimeSpan duration;
-            using(var reader=new AudioFileReader(path))
-                duration=reader.TotalTime;
-            if(duration<=TimeSpan.Zero || duration>TimeSpan.FromHours(3))
-                throw new InvalidDataException(
-                    "Duração de áudio TTS inválida para reprodução.");
+            // Run every disk, Credential Manager, HTTP and audio decoding
+            // operation on a worker. Never block Dispatcher or AR callbacks.
+            var media=await Task.Run(async () =>
+            {
+                _ttsFixedMonitor.Put(status);
+                var key=TtsProviderCredentialVault.ReadForRequest(native.Provider);
+                TtsCommandStore.SetSessionKey(native.Provider,key);
+                var output=await TtsCommandStore.PrepareCodesAsync(
+                    recipe.Code,permitApiCalls:true,block).ConfigureAwait(false);
+                if(!output.TryGetValue(recipe.Code,out var path) ||
+                   !Path.IsPathFullyQualified(path) || !File.Exists(path) ||
+                   new FileInfo(path).Length<128)
+                    throw new InvalidDataException(
+                        "A geração terminou sem áudio válido para o comando.");
+                TimeSpan duration;
+                using(var reader=new AudioFileReader(path))
+                    duration=reader.TotalTime;
+                if(duration<=TimeSpan.Zero || duration>TimeSpan.FromHours(3))
+                    throw new InvalidDataException(
+                        "Duração de áudio TTS inválida para reprodução.");
+                return (Path:path,Duration:duration);
+            });
+            var path=media.Path;
+            var duration=media.Duration;
             // The cache is keyed by the genuine native block. If the card
             // was removed while generating, no new queue item is inserted.
             _ttsFixedMonitor.Put(status with
@@ -159,7 +165,9 @@ public partial class MainWindow
         }
         catch(Exception ex) when(ex is IOException or InvalidDataException or
             InvalidOperationException or UnauthorizedAccessException or
-            System.Net.Http.HttpRequestException or TimeoutException)
+            System.Net.Http.HttpRequestException or TimeoutException or
+            NotSupportedException or ArgumentException or
+            System.Text.Json.JsonException)
         {
             _ttsFixedFailures[fingerprint]=DateTimeOffset.Now.AddMinutes(2);
             try
