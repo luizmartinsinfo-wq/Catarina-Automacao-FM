@@ -56,6 +56,7 @@ public partial class MainWindow
         var voice=catalogue.Voices.SingleOrDefault(v=>
             v.Id.Equals(preset?.VoiceId,StringComparison.OrdinalIgnoreCase));
         return voice is not null &&
+            string.Equals(voice.Provider,"Google",StringComparison.OrdinalIgnoreCase) &&
             string.Equals(native.Code,recipe.Code,StringComparison.OrdinalIgnoreCase) &&
             string.Equals(native.Provider,voice.Provider,StringComparison.OrdinalIgnoreCase) &&
             string.Equals(native.Model,voice.Model,StringComparison.OrdinalIgnoreCase) &&
@@ -133,6 +134,16 @@ public partial class MainWindow
                target?.PlannedItem is not { } planned)
             {
                 SetStatus("TTS não inserido: áudio ainda não pronto para a fila.",true);
+                return;
+            }
+            var native=TtsCommandStore.Load();
+            if(!native.TryGetValue(recipe.Code,out var registered) ||
+               !string.Equals(registered.Provider,"Google",
+                   StringComparison.OrdinalIgnoreCase) ||
+               !TtsProviderCredentialVault.HasKey("Google"))
+            {
+                SetStatus("TTS não inserido: cadastre a chave Google "+
+                    "nas configurações antes de usar o comando na grade.",true);
                 return;
             }
             var block=planned.Block;
