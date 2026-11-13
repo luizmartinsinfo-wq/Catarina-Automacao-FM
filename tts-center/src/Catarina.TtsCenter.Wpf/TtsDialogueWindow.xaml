@@ -41,23 +41,27 @@
             <TextBlock Text="TESTE OFF-AIR: a pré-escuta desta janela usa a saída padrão do Windows, NÃO a saída AR do Catarina."
                        Foreground="#F5C68B" FontSize="12" Margin="0,8,0,0"/>
         </StackPanel>
-        <Grid Grid.Row="1" Margin="0,0,0,14">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0" Margin="0,0,12,0">
-                <TextBlock Text="Diálogo do programa" FontWeight="SemiBold" Margin="0,0,0,7"/>
-                <ComboBox x:Name="DialoguePicker" Height="36" Background="#D8EEF4"
-                          Foreground="#17242F" DisplayMemberPath="Title"
-                          SelectionChanged="DialoguePicker_SelectionChanged"/>
-            </StackPanel>
-            <StackPanel Grid.Column="1">
-                <TextBlock Text="Fonte e informações verificadas (obrigatório)" FontWeight="SemiBold" Margin="0,0,0,7"/>
-                <TextBox x:Name="VerifiedContext" Height="36"
-                         AcceptsReturn="False" VerticalContentAlignment="Center"
-                         ToolTip="Cole informações verificadas. Não gere notícias ou previsão sem dados reais."/>
-            </StackPanel>
-        </Grid>
+        <StackPanel Grid.Row="1" Margin="0,0,0,12">
+            <TextBlock Text="Quadro / convidado" FontWeight="SemiBold" Margin="0,0,0,5"/>
+            <ComboBox x:Name="DialoguePicker" Height="36" Background="#D8EEF4"
+                      Foreground="#17242F" DisplayMemberPath="Title"
+                      SelectionChanged="DialoguePicker_SelectionChanged"/>
+            <WrapPanel Margin="0,10,0,4">
+                <Button x:Name="PrepareAllButton"
+                        Content="✦ PREPARAR TEXTO + VOZ (OPENAI → GOOGLE)"
+                        Click="PrepareAll_Click" Background="#146F74" FontWeight="Bold"/>
+                <Button x:Name="GenerateTextButton" Content="GERAR / REFAZER TEXTO OPENAI"
+                        Click="GenerateText_Click"/>
+            </WrapPanel>
+            <Expander Header="Informações extras para orientar a pesquisa (opcional)"
+                      Foreground="#C5D8E3" Margin="0,6,0,0">
+                <TextBox x:Name="VerifiedContext" MinHeight="56" Margin="0,7,0,0"
+                         VerticalScrollBarVisibility="Auto"
+                         ToolTip="Opcional. A previsão automática usa pesquisa web; para notícia específica, informe assunto ou link."/>
+            </Expander>
+            <TextBlock x:Name="ApiConnectionsState" Foreground="#B9D4DF"
+                       Margin="4,8,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
             <StackPanel>
                 <Border Background="#173E49" CornerRadius="10" Padding="16" Margin="0,0,0,12">
@@ -78,20 +82,14 @@
                                    Foreground="#CFD4E9" Margin="0,6,0,8"/>
                         <TextBox x:Name="GuestResponse" MinHeight="132" MaxHeight="320"
                                  VerticalScrollBarVisibility="Auto"/>
-                        <TextBlock x:Name="GuestStyle" Foreground="#B7C7EE"
-                                   FontSize="11" Margin="0,8,0,4"/>
-                        <Grid Margin="0,5,0,5">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="Chave da API nesta sessão"
-                                       VerticalAlignment="Center" Margin="0,0,12,0"
-                                       Foreground="#C8D9F2"/>
-                            <PasswordBox x:Name="ApiKey" Grid.Column="1" Height="34"
-                                         Padding="7" Background="#E3EFF3" Foreground="#142431"/>
-                        </Grid>
+                        <Expander Header="Regras de estilo do convidado (consulta)" Foreground="#CBD9F4" Margin="0,7,0,3">
+                            <TextBlock x:Name="GuestStyle" Foreground="#B7C7EE"
+                                       FontSize="11" Margin="0,7,0,7"/>
+                        </Expander>
+                        <TextBlock x:Name="SourceLinks" TextWrapping="Wrap"
+                                   Foreground="#C7E2FF" Margin="0,9,0,3"/>
                         <WrapPanel>
-                            <Button x:Name="GenerateButton" Content="✦ GERAR RESPOSTA TTS"
+                            <Button x:Name="GenerateButton" Content="GERAR / REFAZER VOZ GOOGLE"
                                     Click="Generate_Click" Background="#176F75"/>
                             <Button Content="Carregar WAV/MP3 pronto"
                                     Click="ImportAudio_Click"/>
