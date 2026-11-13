@@ -92,7 +92,13 @@ public partial class TtsCenterAdminWindow : Window
             "voices" => _snapshot.Catalogue.Voices.Select(v =>
                 new ItemRow(v.Id, v.StageName, v.Provider + " · " + v.ProviderVoiceId)),
             "programs" => _snapshot.Catalogue.Programs.Select(p =>
-                new ItemRow(p.Id, p.Name, "Locutor: " + p.DefaultVoiceId)),
+                new ItemRow(p.Id, p.Name, "Locutor: " + p.DefaultVoiceId +
+                    (p.Airtime is {Enabled:true} a
+                        ? " · " + a.StartHour.ToString("00") + ":" +
+                            a.StartMinute.ToString("00") + "–" +
+                            a.EndHour.ToString("00") + ":" +
+                            a.EndMinute.ToString("00")
+                        : " · sem faixa horária definida"))),
             "general-bed" => new[] { new ItemRow("general", "Biblioteca geral",
                 "Pasta padrão para programas sem trilha exclusiva") },
             "recipes" => _snapshot.Catalogue.Recipes.Select(r =>
