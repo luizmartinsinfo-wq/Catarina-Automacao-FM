@@ -22,6 +22,8 @@ public partial class TtsDialogueWindow : Window
     private readonly Func<string,TimeSpan> _probe;
     private readonly MediaPlayer _player = new();
     private TtsDialogueManualSession? _session;
+    private TtsDialogueScript? _preparedScript;
+    private readonly TtsPublishedDialogueStore _publicationStore=new();
     private bool _choosing;
     private long _editVersion;
     private IReadOnlyList<TtsOpenAiSource> _sources=[];
@@ -109,6 +111,8 @@ public partial class TtsDialogueWindow : Window
         _editVersion++;
         StopPreview();
         _session=null;
+        _preparedScript=null;
+        PublishButton.IsEnabled=false;
         GuestStateText.Text="Aguardando preparação do áudio da resposta.";
         PlayButton.IsEnabled=false;
         StopButton.IsEnabled=false;
@@ -256,15 +260,18 @@ public partial class TtsDialogueWindow : Window
             }
             pending.SetRenderedGuestAudio(audio);
             _session=pending;
+            _preparedScript=plan;
+            PublishButton.IsEnabled=true;
             GuestStateText.Text="✓ ÁUDIO GOOGLE PRONTO · "+audio.Duration.ToString(@"mm\:ss")+
-                " · clique PLAY quando terminar a chamada ao vivo.";
-            PlayButton.IsEnabled=true;
-            Status.Text="Resposta pronta para o locutor dar PLAY MANUAL.";
+                " · confira o roteiro e clique PUBLICAR PARA O LOCUTOR.";
+            Status.Text="Áudio pronto na PRODUÇÃO, ainda não enviado ao painel do locutor.";
         }
         catch(Exception ex) when(ex is InvalidOperationException or
             IOException or UnauthorizedAccessException or HttpRequestException)
         {
             _session=null;
+            _preparedScript=null;
+            PublishButton.IsEnabled=false;
             GuestStateText.Text="! VOZ NÃO DISPONÍVEL · "+ex.Message;
             Status.Text="Nenhum áudio foi disparado.";
         }
@@ -299,16 +306,46 @@ public partial class TtsDialogueWindow : Window
             session.SetRenderedGuestAudio(audio);
             StopPreview();
             _session=session;
-            PlayButton.IsEnabled=true;
+            _preparedScript=plan;
+            PublishButton.IsEnabled=true;
             GuestStateText.Text="✓ ARQUIVO PRONTO · "+length.ToString(@"mm\:ss")+
-                " · reproduz somente após PLAY MANUAL.";
-            Status.Text="Áudio importado para ensaio no dispositivo padrão do Windows.";
+                " · confira e publique para o painel do locutor.";
+            Status.Text="Arquivo importado na produção. Não foi reproduzido.";
         }
         catch(Exception ex) when(ex is InvalidDataException or
             IOException or InvalidOperationException or UnauthorizedAccessException or
             ArgumentException)
         {
             GuestStateText.Text="! Não foi possível preparar: "+ex.Message;
+        }
+    }
+
+    private void Publish_Click(object sender,RoutedEventArgs e)
+    {
+        try
+        {
+            if(_preparedScript is null || _session?.ReadyAudio is not TtsReadyAudio audio)
+                throw new InvalidDataException(
+                    "Prepare primeiro um áudio válido para esta edição.");
+            var current=PrepareScript();
+            if(!string.Equals(current.GuestTtsKey,_preparedScript.GuestTtsKey,
+                   StringComparison.Ordinal) ||
+               !string.Equals(current.PresenterOpening,_preparedScript.PresenterOpening,
+                   StringComparison.Ordinal) ||
+               !string.Equals(current.PresenterReturn,_preparedScript.PresenterReturn,
+                   StringComparison.Ordinal))
+                throw new InvalidDataException(
+                    "O roteiro mudou. Gere a resposta novamente antes de publicar.");
+            var publication=_publicationStore.Publish(_preparedScript,audio);
+            GuestStateText.Text="✓ PUBLICADO PARA O LOCUTOR · "+
+                publication.Audio.Duration.ToString(@"mm\:ss")+
+                " · áudio pronto para PLAY MANUAL no painel separado.";
+            Status.Text="A produção terminou. Abra PAINEL DO LOCUTOR e atualize o quadro.";
+        }
+        catch(Exception ex) when(ex is InvalidOperationException or IOException or
+            UnauthorizedAccessException or ArgumentException)
+        {
+            GuestStateText.Text="! NÃO PUBLICADO · "+ex.Message;
         }
     }
 
