@@ -10,6 +10,8 @@ $files=@(
     'tts-center/src/Catarina.TtsCenter/TtsPublishedDialogueStore.cs',
     'tts-center/src/Catarina.TtsCenter.Wpf/TtsCenterAdminWindow.xaml',
     'tts-center/src/Catarina.TtsCenter.Wpf/TtsCenterAdminWindow.xaml.cs',
+    'tts-center/src/Catarina.TtsCenter.Wpf/TtsOperationsCenterWindow.xaml',
+    'tts-center/src/Catarina.TtsCenter.Wpf/TtsOperationsCenterWindow.xaml.cs',
     'tts-center/src/Catarina.TtsCenter.Wpf/TtsLiveDialogueWindow.xaml',
     'tts-center/src/Catarina.TtsCenter.Wpf/TtsLiveDialogueWindow.xaml.cs',
     'tts-center/tests/Catarina.TtsCenter.Acceptance/TtsProductionRecipeTests.cs',
