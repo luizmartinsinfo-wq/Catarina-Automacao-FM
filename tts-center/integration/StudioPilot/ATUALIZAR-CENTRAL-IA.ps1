@@ -22,7 +22,7 @@ try {
         $temp=Join-Path $staging ($relative.Replace('/','\'))
         New-Item -ItemType Directory -Force -Path (Split-Path $temp -Parent) | Out-Null
         & curl.exe -fLsS --retry 2 --connect-timeout 12 -o $temp $url
-        if($LASTEXITCODE -ne 0 -or !(Test-Path $temp) -or
+        if($LASTEXITCODE -ne 0 -or -not (Test-Path $temp) -or
            (Get-Item $temp).Length -lt 200) {
             throw 'Falha no download de '+$relative+'; arquivos atuais preservados.'
         }
