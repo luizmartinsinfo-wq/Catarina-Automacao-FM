@@ -35,8 +35,9 @@ public static class TtsOpenAiTextService
             throw new InvalidOperationException("O quadro não corresponde ao programa escolhido.");
 
         var key=TtsProviderCredentialVault.ReadForRequest("OpenAI");
-        var requireSearch=preset.Kind is SpeechKind.Weather or
-            SpeechKind.News or SpeechKind.Horoscope;
+        // Horoscope is an entertainment segment: it does not need a
+        // cited live-source search; weather and news do.
+        var requireSearch=preset.Kind is SpeechKind.Weather or SpeechKind.News;
         var now=DateTimeOffset.Now;
         var systemInstructions=
             "Você é redator da Rádio Catarina FM 87,9 de São João do Sul/SC. "+
