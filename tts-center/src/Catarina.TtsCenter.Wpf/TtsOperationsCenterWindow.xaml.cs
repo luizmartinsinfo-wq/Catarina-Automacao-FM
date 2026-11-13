@@ -26,6 +26,7 @@ public partial class TtsOperationsCenterWindow : Window
     private TtsProductionCatalogue _catalogue;
     private readonly Func<TtsProductionCatalogue> _reload;
     private readonly Action _manual;
+    private readonly Action _acervo;
     private readonly Action _dialogue;
     private readonly Action _live;
     private readonly Action _monitor;
@@ -38,7 +39,7 @@ public partial class TtsOperationsCenterWindow : Window
 
     public TtsOperationsCenterWindow(
         TtsProductionCatalogue catalogue,Action manual,
-        Action dialogue,Action live,Action monitor,
+        Action acervo,Action dialogue,Action live,Action monitor,
         Action settings,Action keys,
         Func<TtsProductionCatalogue> reload)
     {
@@ -46,6 +47,7 @@ public partial class TtsOperationsCenterWindow : Window
         _catalogue=catalogue ?? throw new ArgumentNullException(nameof(catalogue));
         _reload=reload??throw new ArgumentNullException(nameof(reload));
         _manual=manual??throw new ArgumentNullException(nameof(manual));
+        _acervo=acervo??throw new ArgumentNullException(nameof(acervo));
         _dialogue=dialogue??throw new ArgumentNullException(nameof(dialogue));
         _live=live??throw new ArgumentNullException(nameof(live));
         _monitor=monitor??throw new ArgumentNullException(nameof(monitor));
@@ -203,6 +205,7 @@ public partial class TtsOperationsCenterWindow : Window
         };
 
     private void Manual_Click(object sender,RoutedEventArgs e) => _manual();
+    private void Acervo_Click(object sender,RoutedEventArgs e) => _acervo();
     private void Dialogue_Click(object sender,RoutedEventArgs e) => _dialogue();
     private void Live_Click(object sender,RoutedEventArgs e) => _live();
     private void Monitor_Click(object sender,RoutedEventArgs e) => _monitor();
