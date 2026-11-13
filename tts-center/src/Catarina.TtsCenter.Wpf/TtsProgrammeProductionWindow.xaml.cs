@@ -218,6 +218,57 @@ public partial class TtsProgrammeProductionWindow : Window
             " falas no programa. Comandos dinâmicos ficam aguardando dados reais.";
     }
 
+    private void LoadSaved_Click(object sender,RoutedEventArgs e)
+    {
+        if(_busy)return;
+        var program=SelectedProgram;
+        if(program is null)return;
+        var run=RunIdBox.Text.Trim();
+        try
+        {
+            var saved=_store.ReadProgramme(program.Id,run);
+            if(saved.Count==0)
+            {
+                BatchStatus.Text="Não há falas salvas para esta edição.";
+                return;
+            }
+            if(_blocks.Count>0 && MessageBox.Show(this,
+                "Substituir apenas a lista desta janela pelos "+
+                saved.Count+" blocos salvos? Nenhum arquivo de áudio será apagado.",
+                "Reabrir programa",MessageBoxButton.YesNo,
+                MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+            _blocks.Clear();
+            int missing=0;
+            foreach(var item in saved)
+            {
+                var preset=_catalogue.Recipes
+                    .Where(r=>r.Code.Equals(item.RecipeCode,
+                        StringComparison.OrdinalIgnoreCase))
+                    .Select(r=>_catalogue.Presets.FirstOrDefault(p=>p.Id==r.PresetId))
+                    .FirstOrDefault(p=>p is not null)
+                    ??_catalogue.Presets.FirstOrDefault(p=>
+                        CommandCode.ForPreset(p.Id).Equals(item.RecipeCode,
+                            StringComparison.OrdinalIgnoreCase));
+                if(preset is null || preset.ProgramId!=program.Id)
+                {
+                    missing++;
+                    continue;
+                }
+                _blocks.Add(new ProductionBlock(preset,item.RecipeCode,
+                    (_blocks.Count+1).ToString("00")+" · "+preset.Name,item));
+            }
+            BlocksList.SelectedIndex=0;
+            BatchStatus.Text=_blocks.Count+" falas recuperadas; "+
+                missing+" códigos não encontrados no cadastro atual.";
+        }
+        catch(Exception ex) when(ex is InvalidOperationException or
+            InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            BatchStatus.Text="Falha ao reabrir: "+ex.Message+
+                ". Os registros originais foram preservados.";
+        }
+    }
+
     private void BlocksList_SelectionChanged(object sender,SelectionChangedEventArgs e)
         => DisplaySelected();
 
