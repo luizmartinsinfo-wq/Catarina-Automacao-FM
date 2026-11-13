@@ -72,10 +72,11 @@ public sealed class TtsPlaylistAutoPreparationCoordinator(
             forecast.PlaylistItemId.ToString("N");
         var req=new TtsProductionRequest(recipe.PresetId,uniqueRun,
             TtsTrigger.Scheduled,now,context?.Facts);
+        var preparationHorizon=
+            forecast.EstimatedExecution!.Value-decision.PreparationOpensAt!.Value;
         var prepared=await worker.PrepareAsync(catalogue,req,
             forecast.EstimatedExecution,now,
-            TimeSpan.FromMinutes(recipe.PreGenerationMinutes),
-            cancellationToken).ConfigureAwait(false);
+            preparationHorizon,cancellationToken).ConfigureAwait(false);
         return new(decision,prepared,
             prepared.State is TtsPreparationState.Ready or
                 TtsPreparationState.Reused
