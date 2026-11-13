@@ -88,6 +88,31 @@ public sealed class TtsEditorialEditionStore
         catch(UnauthorizedAccessException){return false;}
     }
 
+    public IReadOnlyList<TtsEditorialEdition> ReadProgramme(
+        string programId,string runId)
+    {
+        if(string.IsNullOrWhiteSpace(programId) ||
+           string.IsNullOrWhiteSpace(runId))
+            throw new ArgumentException("Informe o programa e a edição.");
+        if(!Directory.Exists(_folder))
+            return [];
+        var result=new List<TtsEditorialEdition>();
+        foreach(var path in Directory.EnumerateFiles(_folder,"*.json"))
+        {
+            var id=Path.GetFileNameWithoutExtension(path);
+            if(id.Length!=64 || id.Any(c=>!Uri.IsHexDigit(c)))
+                continue;
+            var edition=Read(id);
+            if(edition is not null &&
+               string.Equals(edition.ProgramId,programId,
+                   StringComparison.OrdinalIgnoreCase) &&
+               string.Equals(edition.ProgramRunId,runId,
+                   StringComparison.Ordinal))
+                result.Add(edition);
+        }
+        return result.OrderBy(x=>x.BlockId,StringComparer.Ordinal).ToArray();
+    }
+
     public void Save(TtsEditorialEdition edition)
     {
         ArgumentNullException.ThrowIfNull(edition);
