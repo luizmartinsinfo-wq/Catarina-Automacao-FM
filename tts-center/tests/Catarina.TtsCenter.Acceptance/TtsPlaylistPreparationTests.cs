@@ -23,23 +23,24 @@ internal static class TtsPlaylistPreparationAcceptance
         var far=TtsPlaylistPreparationPlanner.Evaluate(
             weatherRecipe,item,time);
         Check(far.Action==TtsPlaylistPreparationAction.WaitingForWindow &&
-              far.PreparationOpensAt==time.AddMinutes(15),
-            "comando na grade aguarda 5 minutos antes da execução REAL");
+              far.PreparationOpensAt==time.AddMinutes(12) &&
+              far.DesiredReadyBy==time.AddMinutes(15),
+            "comando espera até T-8 para tentar ficar pronto em T-5");
 
         var justBefore=TtsPlaylistPreparationPlanner.Evaluate(
-            weatherRecipe,item,time.AddMinutes(14).AddSeconds(59));
+            weatherRecipe,item,time.AddMinutes(11).AddSeconds(59));
         Check(justBefore.Action==TtsPlaylistPreparationAction.WaitingForWindow,
-            "não começa geração antecipada por arredondamento da ETA");
+            "não começa antes do buffer necessário para entregar em T-5");
 
         var close=TtsPlaylistPreparationPlanner.Evaluate(
-            weatherRecipe,item,time.AddMinutes(15));
+            weatherRecipe,item,time.AddMinutes(12));
         Check(close.ShouldPrepareNow,
-            "ao alcançar 5 minutos dispara preparação fora do AR");
+            "aos 8 minutos abre geração para buscar prontidão aos 5");
 
         var ten=weatherRecipe with { PreGenerationMinutes=10 };
         Check(TtsPlaylistPreparationPlanner.Evaluate(
-            ten,item,time.AddMinutes(10)).ShouldPrepareNow,
-            "antecedência configurada em 10 minutos também funciona");
+            ten,item,time.AddMinutes(7)).ShouldPrepareNow,
+            "meta de áudio pronto T-10 inicia produção T-13");
 
         var moved=item with {EstimatedExecution=time.AddHours(2)};
         Check(TtsPlaylistPreparationPlanner.Evaluate(
@@ -83,8 +84,8 @@ internal static class TtsPlaylistPreparationAcceptance
             time.AddMinutes(10)).Action==
             TtsPlaylistPreparationAction.WaitingForWindow &&
             TtsPlaylistPreparationPlanner.Evaluate(weatherNow,item,
-                time.AddMinutes(15)).ShouldPrepareNow,
-            "temperatura AGORA reduz janela a no máximo 5 minutos");
+                time.AddMinutes(17)).ShouldPrepareNow,
+            "temperatura AGORA abre janela curta de 3 minutos");
 
         Check(TtsPlaylistPreparationPlanner.CurrentWeatherIsFresh(
             time,time.AddMinutes(4)) &&
