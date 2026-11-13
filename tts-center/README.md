@@ -597,3 +597,50 @@ teleprompter, geração em lote ou disparo no AR**. As telas de produção
 e de operação ainda precisam chamar essas interfaces, persistir os
 estados e executar testes reais no Windows. Não declarar o fluxo pronto
 para transmissão apenas porque o modelo e seus testes foram adicionados.
+
+## Editor visual de programas e roteiro ao vivo — em teste
+
+O botão principal `PRODUÇÃO · TEXTO E VOZ` abre
+`TtsProgrammeProductionWindow`, independente do motor de reprodução
+V41. A janela oferece:
+
+- Escolha do programa, locutor/código e identificador da edição;
+- Inclusão individual de falas, ou **PROGRAMA INTEIRO** para carregar
+  todas as falas cadastradas daquele programa;
+- Modos **Somente texto · locutor ao vivo** e
+  **Revisar texto e depois gerar voz**;
+- Geração pela OpenAI via `TtsOpenAiProgrammeTextService`, com busca
+  web e exigência de fontes identificadas para notícias/previsões;
+- Texto editável e aprovação explícita antes de solicitar o Google TTS;
+- Geração sequencial de vários textos e, depois da aprovação, várias
+  vozes Google, com status independente por bloco;
+- Pré-escuta **na saída padrão do Windows, fora do AR**; pode-se abrir
+  o roteiro aprovado no Estúdio TTS nativo;
+- Superfície de arraste de áudio real via formato Windows `FileDrop`.
+  **Ainda é necessário homologar o alvo de soltura da playlist nativa**;
+- **ABRIR EDIÇÃO SALVA** para recuperar textos, notas, aprovações e
+  referências a áudios já produzidos, sem fazer novas chamadas API;
+- **ABRIR ROTEIRO AO VIVO** para o apresentador ler texto aprovado em
+  letras grandes. O roteiro é revalidado periodicamente e deixa de
+  ser exibido como aprovado se o texto for editado.
+
+Cada ocorrência do mesmo comando recebe identidade de bloco própria;
+a edição de um texto cancela o estado de áudio pronto só desse bloco.
+O texto aprovado tem SHA-256 e a integridade do arquivo de áudio é
+reverificada ao reabrir. O sistema não mostra PRONTO se a mídia sumiu
+ou mudou. Chaves OpenAI/Google permanecem no Gerenciador de Credenciais,
+não nos roteiros.
+
+As variáveis estáticas `{{RADIO}}`, `{{PROGRAMA}}`, `{{DATA}}` e
+`{{DIA_SEMANA}}` podem ser resolvidas localmente, sem gastos de IA.
+Já `{{HORA}}`, `{{TEMPERATURA}}`, `{{SENSACAO}}` e músicas ligadas
+à execução real NÃO são resolvidas no editor antecipadamente.
+Esses blocos aguardam o adaptador de dados dinâmicos do AR.
+
+**Limites que ainda precisam de teste/implementação:** o formato
+`FileDrop` precisa de aceitação no destino de grade do Estúdio; o
+mecanismo recorrente que cria uma nova fala por bloco na execução real
+ainda não está conectado ao motor nativo; a trilha de fundo por programa
+ainda não foi misturada nesse caminho de produção em lote; e a
+compilação/executável Windows desta revisão não foi homologada. A
+versão estável da V41 e o XAML da grade não foram modificados.
