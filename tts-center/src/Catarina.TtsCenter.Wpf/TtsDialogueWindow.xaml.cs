@@ -1,5 +1,7 @@
 using System.IO;
 using System.Net.Http;
+using System.Diagnostics;
+using System.Windows.Documents;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -21,6 +23,8 @@ public partial class TtsDialogueWindow : Window
     private readonly MediaPlayer _player = new();
     private TtsDialogueManualSession? _session;
     private bool _choosing;
+    private long _editVersion;
+    private IReadOnlyList<TtsOpenAiSource> _sources=[];
 
     public TtsDialogueWindow(TtsProductionCatalogue catalogue,
         Func<TtsProductionWorkOrder,string,Task<TtsReadyAudio>> generate,
@@ -43,6 +47,26 @@ public partial class TtsDialogueWindow : Window
             x.Id=="bd87_previsao");
         if(DialoguePicker.SelectedIndex<0 && _catalogue.Dialogues.Count>0)
             DialoguePicker.SelectedIndex=0;
+        RefreshCredentialIndicators();
+    }
+
+    private void RefreshCredentialIndicators()
+    {
+        try
+        {
+            ApiConnectionsState.Text=
+                (TtsProviderCredentialVault.HasKey("OpenAI")
+                    ? "✓ OpenAI texto: configurada"
+                    : "⚠ OpenAI texto: configure em AJUSTES → CHAVES IA")+
+                "    |    "+
+                (TtsProviderCredentialVault.HasKey("Google")
+                    ? "✓ Google TTS: configurada"
+                    : "⚠ Google TTS: configure em AJUSTES → CHAVES IA");
+        }
+        catch(InvalidOperationException)
+        {
+            ApiConnectionsState.Text="Não foi possível consultar as chaves do Windows.";
+        }
     }
 
     private void DialoguePicker_SelectionChanged(object sender,SelectionChangedEventArgs e)
@@ -62,13 +86,15 @@ public partial class TtsDialogueWindow : Window
             GuestResponse.Text="";
             HostReturn.Text=example.Length>2 ? Unlabel(example[^1]) : "";
             VerifiedContext.Text="";
+            _sources=[];
+            RenderSourceLinks();
             var guest=_catalogue.Presets.FirstOrDefault(p=>p.Id==item.GuestPresetId);
             var voice=_catalogue.Voices.FirstOrDefault(v=>v.Id==guest?.VoiceId);
             GuestLabel.Text="2 · "+(voice?.StageName ?? "CONVIDADO")+" · TTS GRAVADO";
             GuestStyle.Text="Objetivo: "+(guest?.ScriptPrompt ?? "")+
                 "\nExemplo de como o convidado responde (não é texto gerado): "+
                 (guest?.ExampleSpeech ?? "");
-            Status.Text="Roteiro carregado. Revise a chamada e escreva a resposta TTS final.";
+            Status.Text="Escolha PREPARAR TEXTO + VOZ. Você dá PLAY somente depois da chamada ao vivo.";
         }
         finally
         {
@@ -80,9 +106,10 @@ public partial class TtsDialogueWindow : Window
     private void InvalidatePreparedVoice()
     {
         if(_choosing)return;
+        _editVersion++;
         StopPreview();
         _session=null;
-        GuestStateText.Text="Resposta editada ou dados alterados — gere novamente ou escolha o arquivo correto.";
+        GuestStateText.Text="Aguardando preparação do áudio da resposta.";
         PlayButton.IsEnabled=false;
         StopButton.IsEnabled=false;
         DoneButton.IsEnabled=false;
@@ -96,8 +123,11 @@ public partial class TtsDialogueWindow : Window
             throw new TtsProductionBlockedException(
                 "Escreva ou cole o texto FINAL da resposta do convidado antes de gerar a voz.");
         var facts=new Dictionary<string,string>();
-        if(!string.IsNullOrWhiteSpace(VerifiedContext.Text))
-            facts["ROTEIRO_CONFERIDO"]=VerifiedContext.Text.Trim();
+        if(_sources.Count>0)
+            facts["FONTES_PESQUISA_OPENAI"]=string.Join("; ",_sources.Select(s=>s.Url));
+        // Notes alone are NOT considered verified current weather/news.
+        if(!string.IsNullOrWhiteSpace(VerifiedContext.Text) && _sources.Count>0)
+            facts["OBSERVACOES_OPERADOR"]=VerifiedContext.Text.Trim();
         var edition="dialogue-"+DateTime.Now.ToString("yyyy-MM-dd")+
                     "-"+d.Id;
         return TtsDialoguePlanner.Prepare(_catalogue,
@@ -105,31 +135,144 @@ public partial class TtsDialogueWindow : Window
                 HostOpening.Text,GuestResponse.Text,HostReturn.Text));
     }
 
+    private TtsSpeechPreset SelectedPreset()
+    {
+        if(DialoguePicker.SelectedItem is not TtsDialogueTemplate dialogue)
+            throw new InvalidOperationException("Selecione o quadro.");
+        return _catalogue.Presets.Single(x=>string.Equals(x.Id,
+            dialogue.GuestPresetId,StringComparison.OrdinalIgnoreCase));
+    }
+
+    private void RenderSourceLinks()
+    {
+        SourceLinks.Inlines.Clear();
+        if(_sources.Count==0)return;
+        SourceLinks.Inlines.Add(new Run("FONTES CONSULTADAS (confira antes de ir ao ar): "));
+        foreach(var src in _sources.Take(5))
+        {
+            if(!Uri.TryCreate(src.Url,UriKind.Absolute,out var uri))continue;
+            var link=new Hyperlink(new Run("["+src.Title+"]"))
+            {
+                NavigateUri=uri,
+                Foreground=System.Windows.Media.Brushes.LightSkyBlue
+            };
+            link.RequestNavigate+=(_,e)=>
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri)
+                    {
+                        UseShellExecute=true
+                    });
+                }
+                catch(System.ComponentModel.Win32Exception)
+                {
+                    // Browsers are optional in isolated broadcast test machines.
+                }
+                e.Handled=true;
+            };
+            SourceLinks.Inlines.Add(link);
+            SourceLinks.Inlines.Add(new Run("  "));
+        }
+    }
+
+    private async Task<bool> GenerateTextAsync()
+    {
+        if(DialoguePicker.SelectedItem is not TtsDialogueTemplate dialogue)
+            return false;
+        var version=_editVersion;
+        try
+        {
+            GenerateTextButton.IsEnabled=false;
+            GuestStateText.Text="◌ OPENAI PESQUISANDO E ESCREVENDO TEXTO...";
+            Status.Text="Pesquisando informações atuais e preparando a resposta para o locutor.";
+            var draft=await TtsOpenAiTextService.GenerateAsync(
+                dialogue,SelectedPreset(),VerifiedContext.Text);
+            if(version!=_editVersion ||
+               !ReferenceEquals(DialoguePicker.SelectedItem,dialogue))
+            {
+                Status.Text="O quadro foi alterado durante a pesquisa. Texto antigo descartado.";
+                return false;
+            }
+            _sources=draft.Sources;
+            GuestResponse.Text=draft.Speech;
+            RenderSourceLinks();
+            GuestStateText.Text="✓ TEXTO OPENAI PRONTO · revise antes de gerar a voz Google.";
+            Status.Text="Texto preparado para revisão. Fontes da pesquisa disponíveis abaixo.";
+            return true;
+        }
+        catch(Exception ex) when(ex is InvalidOperationException or InvalidDataException or
+            HttpRequestException or TaskCanceledException)
+        {
+            GuestStateText.Text="! TEXTO NÃO GERADO · "+ex.Message;
+            Status.Text="Nenhuma voz foi gerada, nenhum áudio foi disparado.";
+            return false;
+        }
+        finally
+        {
+            GenerateTextButton.IsEnabled=true;
+            RefreshCredentialIndicators();
+        }
+    }
+
+    private async void GenerateText_Click(object sender,RoutedEventArgs e)
+    {
+        await GenerateTextAsync();
+    }
+
+    private async void PrepareAll_Click(object sender,RoutedEventArgs e)
+    {
+        PrepareAllButton.IsEnabled=false;
+        try
+        {
+            if(await GenerateTextAsync())
+                await GenerateVoiceAsync();
+        }
+        finally { PrepareAllButton.IsEnabled=true; }
+    }
+
     private async void Generate_Click(object sender,RoutedEventArgs e)
     {
+        await GenerateVoiceAsync();
+    }
+
+    private async Task GenerateVoiceAsync()
+    {
+        var version=_editVersion;
         try
         {
             var plan=PrepareScript();
             GenerateButton.IsEnabled=false;
             PlayButton.IsEnabled=false;
-            GuestStateText.Text="◌ GERANDO VOZ · resposta ainda não disponível.";
-            Status.Text="A geração acontece fora da reprodução da grade. Sem PLAY automático.";
-            _session=new TtsDialogueManualSession(plan);
-            var audio=await _generate(plan.GuestWork,ApiKey.Password);
-            _session.SetRenderedGuestAudio(audio);
-            GuestStateText.Text="✓ ÁUDIO PRONTO · "+audio.Duration.ToString(@"mm\:ss")+
-                " · clique PLAY MANUAL quando terminar de chamar o convidado.";
+            GuestStateText.Text="◌ GOOGLE GERANDO VOZ · resposta ainda não disponível.";
+            Status.Text="Preparando áudio sem tocar na grade. O PLAY continua manual.";
+            var pending=new TtsDialogueManualSession(plan);
+            var audio=await _generate(plan.GuestWork,"");
+            if(version!=_editVersion)
+            {
+                Status.Text="O roteiro foi alterado durante a geração. Áudio antigo descartado.";
+                GuestStateText.Text="! RESPOSTA ALTERADA · gere novamente antes do PLAY.";
+                return;
+            }
+            pending.SetRenderedGuestAudio(audio);
+            _session=pending;
+            GuestStateText.Text="✓ ÁUDIO GOOGLE PRONTO · "+audio.Duration.ToString(@"mm\:ss")+
+                " · clique PLAY quando terminar a chamada ao vivo.";
             PlayButton.IsEnabled=true;
-            Status.Text="Resposta preparada. A voz só tocará por comando do locutor.";
+            Status.Text="Resposta pronta para o locutor dar PLAY MANUAL.";
         }
         catch(Exception ex) when(ex is InvalidOperationException or
             IOException or UnauthorizedAccessException or HttpRequestException)
         {
             _session=null;
-            GuestStateText.Text="! ÁUDIO NÃO DISPONÍVEL · "+ex.Message;
+            GuestStateText.Text="! VOZ NÃO DISPONÍVEL · "+ex.Message;
             Status.Text="Nenhum áudio foi disparado.";
         }
-        finally { GenerateButton.IsEnabled=true; }
+        finally
+        {
+            GenerateButton.IsEnabled=true;
+            RefreshCredentialIndicators();
+        }
     }
 
     private void ImportAudio_Click(object sender,RoutedEventArgs e)
