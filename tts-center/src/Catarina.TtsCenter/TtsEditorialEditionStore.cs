@@ -36,7 +36,8 @@ public sealed class TtsEditorialEditionStore
         return Path.Combine(_folder,editionId.ToUpperInvariant()+".json");
     }
 
-    public TtsEditorialEdition? Read(string editionId)
+    public TtsEditorialEdition? Read(string editionId,
+        bool validateMedia=true)
     {
         var path=FileFor(editionId);
         if(!File.Exists(path))return null;
@@ -55,7 +56,7 @@ public sealed class TtsEditorialEditionStore
         if(!string.Equals(edition.EditionId,editionId,StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("A identidade da edição não corresponde ao arquivo.");
         VerifyScriptIdentity(edition);
-        if(edition.Phase==TtsEditionPhase.AudioReady)
+        if(validateMedia && edition.Phase==TtsEditionPhase.AudioReady)
         {
             // Filename and old READY state are not proof that the media exists.
             // The host still needs to validate decoded audio and routing.
