@@ -44,6 +44,7 @@ public partial class TtsCenterAdminWindow : Window
         AccessLabel.Text = _access.CanEditTtsConfiguration
             ? "Administração autorizada" : "Modo operação · somente leitura";
         CreateButton.IsEnabled = _access.CanEditTtsConfiguration;
+        ImportExamplesButton.IsEnabled = _access.CanEditTtsConfiguration;
         SaveButton.IsEnabled = false;
         RemoveButton.IsEnabled = false;
         StatusText.Text = _snapshot.IsNew
@@ -55,6 +56,47 @@ public partial class TtsCenterAdminWindow : Window
     private void VoicesButton_Click(object sender, RoutedEventArgs e) => ShowSection("voices");
     private void ProgramsButton_Click(object sender, RoutedEventArgs e) => ShowSection("programs");
     private void PresetsButton_Click(object sender, RoutedEventArgs e) => ShowSection("presets");
+
+    private void ImportExamples_Click(object sender,RoutedEventArgs e)
+    {
+        if(!_access.CanEditTtsConfiguration) return;
+        try
+        {
+            // The overlay is read-only until this explicit authorized action.
+            // All example recipes are DISABLED by default.
+            var updated=TtsDialogueCatalogueBootstrap.WithOptionalDemoDialogues(
+                _snapshot.Catalogue);
+            var newRecipes=updated.Recipes.Count-_snapshot.Catalogue.Recipes.Count;
+            var newPresets=updated.Presets.Count-_snapshot.Catalogue.Presets.Count;
+            var newPrograms=updated.Programs.Count-_snapshot.Catalogue.Programs.Count;
+            if(newRecipes==0 && newPresets==0 && newPrograms==0)
+            {
+                StatusText.Text="Os modelos disponíveis já constam do catálogo.";
+                return;
+            }
+            var prompt="Importar modelos iniciais sem alterar seus cadastros?"+
+                "\n\nProgramas: "+newPrograms+
+                "\nFalas: "+newPresets+
+                "\nRotinas e códigos: "+newRecipes+
+                "\n\nOs modelos de rotinas entram DESATIVADOS. "+
+                "Nenhum áudio será gerado ou disparado agora.";
+            if(MessageBox.Show(this,prompt,"Importar modelos da Central TTS",
+                MessageBoxButton.YesNo,MessageBoxImage.Question)
+                !=MessageBoxResult.Yes) return;
+            _snapshot=_repository.Save(updated,_snapshot.Revision,_access);
+            ShowSection("recipes");
+            StatusText.Text="Modelos importados com backup. "+
+                "Configure cada rotina antes de habilitá-la.";
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or
+            InvalidOperationException or ArgumentException or System.Text.Json.JsonException)
+        {
+            MessageBox.Show(this,ex.Message,
+                "Não foi possível importar os modelos",
+                MessageBoxButton.OK,MessageBoxImage.Warning);
+        }
+    }
+
     private void RecipesButton_Click(object sender, RoutedEventArgs e) => ShowSection("recipes");
     private void GeneralTracksButton_Click(object sender, RoutedEventArgs e) => ShowSection("general-bed");
 
