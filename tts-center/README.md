@@ -378,3 +378,56 @@ porque a fonte V41 usa o armazenamento de perfil
 `%LOCALAPPDATA%/CatarinaNative`; executar versões distintas
 no perfil de produção pode sobrescrever seus arquivos de estado.
 O pacote contém `LEIA-ANTES-DO-TESTE.txt`.
+
+
+## Credenciais OpenAI / Google protegidas no Windows (13/11/2026)
+
+**O operador não informa chaves na tela de diálogo.** O botão
+`⚙ CONFIGURAR CHAVES IA · OPENAI / GOOGLE` na Central TTS abre
+uma janela administrativa separada (com autorização de administrador
+já existente).
+
+- **OpenAI:** gera os textos de rádio. A janela solicita a chave somente
+  ao salvar/substituir, e exibe depois apenas *cadastrada/não cadastrada*.
+- **Google AI Studio:** converte o roteiro final aprovado em áudio TTS.
+  A mesma regra de ocultar a chave se aplica.
+- As chaves persistem no **Gerenciador de Credenciais do Windows**,
+  como credenciais genéricas com nomes próprios da Central TTS, no
+  contexto do usuário Windows. **Não são gravadas** no arquivo JSON
+  de prompts, no TXT GRADE/MAPA ou na pasta de áudio.
+- Para apagar, use `Remover chave` na mesma janela. Não expomos
+  a chave para copiar ou visualizar. Outro perfil/computador
+  exige novo cadastro.
+- Chaves de API são diferentes de assinaturas ChatGPT/AI Studio e
+  podem gerar custos por requisição.
+
+### Novo diálogo (laboratório OFF-AIR)
+
+Fluxo simples:
+1. Selecione **Previsão do tempo**, **Horóscopo** ou **Repórter**.
+2. **PREPARAR TEXTO + VOZ** chama OpenAI Responses API, usa
+   `web_search` para quadros atuais, mostra o texto e as fontes
+   clicáveis e, em seguida, prepara Google TTS.
+   Alternativamente pode gerar só o texto, revisar e pedir só a voz.
+3. O locutor ao vivo lê a chamada; aperta **PLAY MANUAL** somente
+   quando desejar ouvir a resposta. A devolução segue na mesma tela.
+4. A reprodução continua **somente para teste na saída padrão do
+   Windows, não integrada ao AR**. Não usar no ar até homologação.
+
+Para **previsão**, a OpenAI recebe pedido explícito sobre
+**São João do Sul e Extremo Sul de Santa Catarina** e exige
+fontes identificáveis. Nenhuma previsão é dada como pronta
+sem pesquisa web concluída com fontes. O locutor ainda deve
+revisar o texto antes da transmissão. Notícias específicas
+podem receber assunto ou link adicional. Se informação atual
+não for encontrada, o sistema impede a preparação da voz.
+
+`TtsProviderCredentialVault.cs`: Windows Credential Manager;
+`TtsProviderSettingsWindow.xaml[.cs]`: cadastro protegido;
+`TtsOpenAiTextService.cs`: texto via API OpenAI, fontes online;
+`TtsDialogueWindow.xaml[.cs]`: operação/edição e PLAY manual.
+
+**Atenção:** essas alterações exigem novo build experimental no Windows
+para serem testadas. Após a revisão do código, a compilação completa
+e o uso com chaves reais precisam ser testados antes de declarar
+a integração pronta.
