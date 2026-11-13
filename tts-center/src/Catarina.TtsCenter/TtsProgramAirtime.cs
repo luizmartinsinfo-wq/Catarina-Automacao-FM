@@ -1,0 +1,62 @@
+namespace Catarina.TtsCenter;
+
+public sealed record TtsProgramAirtime(
+    bool Enabled = false, int StartHour = 0, int StartMinute = 0,
+    int EndHour = 0, int EndMinute = 0)
+{
+    public bool Valid => StartHour is >=0 and <=23 && EndHour is >=0 and <=23
+        && StartMinute is >=0 and <=59 && EndMinute is >=0 and <=59;
+
+    public bool Contains(DateTimeOffset localTime)
+    {
+        if (!Enabled || !Valid) return false;
+        var now=localTime.Hour*60+localTime.Minute;
+        var from=StartHour*60+StartMinute;
+        var until=EndHour*60+EndMinute;
+        if (from==until) return true;
+        return from<until ? now>=from && now<until
+                          : now>=from || now<until;
+    }
+}
+
+public sealed record TtsOnAirClockCue(
+    string ProgramId, string VoiceId, string Code,
+    DateTimeOffset Minute, DateTimeOffset ExpiresAt, string Text)
+{
+    public bool IsFresh(DateTimeOffset actualTime) =>
+        actualTime>=Minute && actualTime<ExpiresAt;
+}
+
+public static class TtsOnAirClockPlanner
+{
+    public static TtsOnAirClockCue? Prepare(TtsProductionCatalogue catalogue,
+        string code,DateTimeOffset stationLocalNow)
+    {
+        var recipe=TtsRecipeRules.GetByCode(catalogue,code);
+        if (!recipe.Enabled || recipe.Content!=TtsRecipeContent.CurrentClock ||
+            recipe.Trigger!=TtsRecipeTrigger.PlaylistCode) return null;
+        var program=catalogue.Programs.Single(p=>p.Id.Equals(
+            recipe.ProgramId,StringComparison.OrdinalIgnoreCase));
+        if (program.Airtime?.Contains(stationLocalNow)!=true) return null;
+        var preset=catalogue.Presets.Single(p=>p.Id.Equals(
+            recipe.PresetId,StringComparison.OrdinalIgnoreCase));
+        var voice=catalogue.Voices.Single(v=>v.Enabled && v.Id.Equals(
+            preset.VoiceId,StringComparison.OrdinalIgnoreCase));
+        var minute=new DateTimeOffset(stationLocalNow.Year,stationLocalNow.Month,
+            stationLocalNow.Day,stationLocalNow.Hour,stationLocalNow.Minute,
+            0,stationLocalNow.Offset);
+        var speech="Agora, na Catarina FM, são "+stationLocalNow.Hour+
+            " horas e "+stationLocalNow.Minute+" minutos.";
+        return new(program.Id,voice.Id,code,minute,minute.AddMinutes(1),speech);
+    }
+
+    public static bool CanDispatch(TtsProductionCatalogue catalogue,
+        TtsOnAirClockCue cue,DateTimeOffset actualStationTime)
+    {
+        if(!cue.IsFresh(actualStationTime)) return false;
+        var current=Prepare(catalogue,cue.Code,actualStationTime);
+        return current is not null && current.Minute==cue.Minute &&
+            current.ProgramId==cue.ProgramId && current.VoiceId==cue.VoiceId &&
+            current.Text==cue.Text;
+    }
+}
