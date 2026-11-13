@@ -28,7 +28,8 @@ public sealed record TtsPlaylistPreparationDecision(
     TtsPlaylistPreparationAction Action,
     DateTimeOffset? ExpectedExecution,
     DateTimeOffset? PreparationOpensAt,
-    string Reason)
+    string Reason,
+    DateTimeOffset? DesiredReadyBy = null)
 {
     public bool ShouldPrepareNow => Action==TtsPlaylistPreparationAction.PrepareNow;
 }
@@ -40,6 +41,10 @@ public sealed record TtsPlaylistPreparationDecision(
 /// </summary>
 public static class TtsPlaylistPreparationPlanner
 {
+    // Start a little BEFORE the operator's desired ready-by moment.
+    // This is a best-effort buffer, not a guarantee of network/API latency.
+    public const int NetworkGenerationBufferMinutes = 3;
+
     public static TtsPlaylistPreparationDecision Evaluate(
         TtsProductionRecipe recipe,
         TtsPlaylistOccurrenceForecast occurrence,
@@ -61,9 +66,9 @@ public static class TtsPlaylistPreparationPlanner
 
         TtsPlaylistPreparationDecision Result(
             TtsPlaylistPreparationAction action,string reason,
-            DateTimeOffset? opens=null)=>
+            DateTimeOffset? opens=null,DateTimeOffset? target=null)=>
             new(occurrence.PlaylistItemId,recipe.Code,occurrence.ProgramRunId,
-                action,occurrence.EstimatedExecution,opens,reason);
+                action,occurrence.EstimatedExecution,opens,reason,target);
 
         if(occurrence.Removed)
             return Result(TtsPlaylistPreparationAction.Removed,
@@ -90,17 +95,23 @@ public static class TtsPlaylistPreparationPlanner
         if(eta<now)
             return Result(TtsPlaylistPreparationAction.TooLate,
                 "A ETA ficou no passado. Reavaliar a grade antes de gerar.");
-        var minutes=recipe.Content==TtsRecipeContent.CurrentWeather
-            ? Math.Min(recipe.PreGenerationMinutes,5)
-            : recipe.PreGenerationMinutes;
-        var begin=eta.AddMinutes(-minutes);
+        // For standard routines, PreGenerationMinutes means READY BY,
+        // not the moment the API request first starts. Give providers some
+        // lead time. Real "agora" data is a special last-minute exception.
+        var readyLead=recipe.Content==TtsRecipeContent.CurrentWeather
+            ? 0 : recipe.PreGenerationMinutes;
+        var startLead=recipe.Content==TtsRecipeContent.CurrentWeather
+            ? Math.Min(3,recipe.PreGenerationMinutes)
+            : recipe.PreGenerationMinutes+NetworkGenerationBufferMinutes;
+        var target=eta.AddMinutes(-readyLead);
+        var begin=eta.AddMinutes(-startLead);
         if(now<begin)
             return Result(TtsPlaylistPreparationAction.WaitingForWindow,
-                "O áudio será gerado próximo da entrada real da playlist.",
-                begin);
+                "Preparar com margem para ficar pronto até a antecedência escolhida.",
+                begin,target);
         return Result(TtsPlaylistPreparationAction.PrepareNow,
-            "Janela aberta. Preparar texto e voz no worker, fora do AR.",
-            begin);
+            "Gerar texto e voz em segundo plano, visando a meta de áudio pronto.",
+            begin,target);
     }
 
     /// <summary>
