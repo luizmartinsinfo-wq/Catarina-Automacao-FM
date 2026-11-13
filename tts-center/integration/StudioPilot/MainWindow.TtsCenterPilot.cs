@@ -18,6 +18,14 @@ namespace Catarina.Native;
 
 public partial class MainWindow
 {
+    // Experimental single-operator workflow, as requested. Only the Windows
+    // account holding the credentials can use the providers. Do NOT use this
+    // local pilot authorization as a remotely accessible admin token.
+    private sealed class TtsPilotLocalAuthorization : ITtsEditorAuthorization
+    {
+        public bool CanEditTtsConfiguration => true;
+    }
+
     private void AppendTtsCenterPilotButtons()
     {
         InstallTtsGradeDropHooks();
@@ -76,12 +84,6 @@ public partial class MainWindow
     {
         try
         {
-            var gate = new TtsAdminAccessWindow(new TtsAdminAccessStore())
-            {
-                Owner = this
-            };
-            if(gate.ShowDialog()!=true ||
-               gate.Authorization?.CanEditTtsConfiguration!=true) return;
             new TtsProviderSettingsWindow { Owner=this }.ShowDialog();
         }
         catch(Exception ex) when(ex is InvalidOperationException or IOException or
@@ -173,14 +175,9 @@ public partial class MainWindow
     {
         try
         {
-            var gate = new TtsAdminAccessWindow(new TtsAdminAccessStore())
-            {
-                Owner = this
-            };
-            if (gate.ShowDialog() != true ||
-                gate.Authorization?.CanEditTtsConfiguration != true) return;
             var window = new TtsCenterAdminWindow(new TtsCatalogueRepository(),
-                gate.Authorization, PublishTtsCenterFixedCommand) { Owner = this };
+                new TtsPilotLocalAuthorization(), PublishTtsCenterFixedCommand)
+                { Owner = this };
             window.Show();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
