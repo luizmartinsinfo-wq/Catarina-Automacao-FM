@@ -208,7 +208,7 @@ public static class TtsRecipeExamples
                 TtsRecipeTrigger.PlaylistCode,TtsRecipeContent.CurrentClock,
                 TtsRecipeOutput.VoiceOnly,false,0,0,0),
             new("proxima_musica","bomdia87","bd87_proxima_musica",
-                "@TTS_REFRÃO","Chamada da próxima música / refrão",
+                "@TTS_REFRAO","Chamada da próxima música / refrão",
                 TtsRecipeTrigger.PlaylistCode,TtsRecipeContent.NextConfirmedSong,
                 TtsRecipeOutput.VoiceOnly,false,0,0,0)
         ];
