@@ -247,18 +247,18 @@ public partial class TtsCenterAdminWindow : Window
                 (r?.Hour??8).ToString());
             TextField("minute","Minuto do programa (0 a 59)",
                 (r?.Minute??0).ToString());
-            TextField("pre_minutes","Antecedência para preparar, em minutos",
-                (r?.PreGenerationMinutes??40).ToString());
+            TextField("pre_minutes","Gerar quantos minutos antes da execução real? (5 ou 10)",
+                (r?.PreGenerationMinutes??5).ToString());
             TextField("research","Orientações de pesquisa e conteúdo",
                 r?.ResearchInstructions??"",multiline:true);
             TextField("fixed_text","Texto fixo (se escolher FixedScript)",
                 r?.FixedText??"",multiline:true);
             EditorForm.Children.Add(new TextBlock
             {
-                Text="Um código identifica apenas um quadro. O cadastro não "+
-                     "insere nada no TXT, não dispara o áudio e não ativa a "+
-                     "automação da grade sem homologação. Hora certa e anúncios "+
-                     "musicais exigem informações reais no instante de execução.",
+                Text="Os 5 ou 10 minutos são medidos pela previsão REAL da playlist, "+
+                     "não pelo horário do bloco TXT. Hora certa, temperatura 'agora' "+
+                     "e música tocando exigem conferência de dados no disparo. "+
+                     "Este cadastro ainda não conecta o motor AR; homologação pendente.",
                 Foreground=Brushes.LightGray,TextWrapping=TextWrapping.Wrap,
                 Margin=new Thickness(0,8,0,15)
             });
