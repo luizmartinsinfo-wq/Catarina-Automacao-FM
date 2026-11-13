@@ -431,3 +431,34 @@ não for encontrada, o sistema impede a preparação da voz.
 para serem testadas. Após a revisão do código, a compilação completa
 e o uso com chaves reais precisam ser testados antes de declarar
 a integração pronta.
+
+## Escala por programa — Acorda Catarina 05h–08h
+
+Exemplo cadastrado para o **Acorda Catarina**: locutor Google TTS
+**Carlos Souza**, janela **05:00 inclusive a 08:00 exclusive** (horário
+local da emissora), sem assumir o locutor de outros programas.
+A janela pode ser alterada na administração, em `Programas`.
+
+Código de hora certa específico: `@TTS_AC_HORA`. O sistema mantém
+a receita **desativada por padrão** até configurar e homologar a
+integração com a grade. O planejador `TtsOnAirClockPlanner`
+calcula a frase a partir do **relógio real no momento do chamado**,
+escrevendo horas e minutos por extenso para o Google TTS.
+O texto não usa a hora do TXT nem a previsão estimada da playlist.
+
+Um cue de hora certa expira na mudança de minuto. Antes de enviar um
+áudio ao AR será obrigatório validar novamente hora, janela de
+programa, código, locutor e edição; se não bater, bloquear/descartar o
+áudio velho em vez de anunciar o horário errado. Esse mecanismo de
+planejamento e testes não significa que o **motor de AR** já esteja
+conectado ao relógio: a conexão e o teste Windows ainda faltam.
+
+Por exemplo: Carlos pode falar a hora certa em 06:12, mas um áudio
+rotulado 06:12 não fica elegível para tocar às 06:13. Às 08:00 o
+código do Acorda não pode entrar como se o programa ainda estivesse
+no ar.
+
+O registro `TtsProgramAirtime` faz parte do catálogo de programas,
+e a Central de Produção permite editar início/fim da escala. Outras
+vozes, blocos, notícias, horóscopo e chamadas musicais continuam
+independentes por programa e por código.
