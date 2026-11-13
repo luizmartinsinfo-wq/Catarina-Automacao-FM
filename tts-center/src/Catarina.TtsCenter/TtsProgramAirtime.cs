@@ -61,6 +61,16 @@ public static class TtsOnAirClockPlanner
         return "Agora, na Catarina FM, "+verb+hh+mm+".";
     }
 
+    private static string Words(int n)
+    {
+        var low="zero,um,dois,três,quatro,cinco,seis,sete,oito,nove,dez,onze,doze,treze,quatorze,quinze".Split(',');
+        var high=("dezes"+"seis,dezes"+"sete,de"+"zoito,de"+"zenove").Split(',');
+        var tens="zero,dez,vinte,trinta,quarenta,cinquenta".Split(',');
+        if(n<16)return low[n];
+        if(n<20)return high[n-16];
+        return tens[n/10]+(n%10==0?"":" e "+low[n%10]);
+    }
+
     public static bool CanDispatch(TtsProductionCatalogue catalogue,
         TtsOnAirClockCue cue,DateTimeOffset actualStationTime)
     {
