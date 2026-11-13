@@ -46,7 +46,7 @@ public partial class MainWindow
                 new TtsCatalogueRepository().Read().Catalogue);
             var dashboard = new TtsOperationsCenterWindow(
                 catalogue,
-                OpenTtsCenterOperator,
+                OpenTtsProgrammeProducer,
                 OpenTtsDialoguePilot,
                 OpenTtsLiveOperator,
                 OpenTtsPreparationMonitor,
@@ -250,6 +250,28 @@ public partial class MainWindow
                 "Não foi possível confirmar a gravação do comando TTS. Verifique o backup.");
         SetStatus("TTS fixo cadastrado: " + command.Code +
             ". Para executar automaticamente, insira o código em um bloco TXT.");
+    }
+
+    private void OpenTtsProgrammeProducer()
+    {
+        try
+        {
+            var catalogue=TtsDialogueCatalogueBootstrap.WithOptionalDemoDialogues(
+                new TtsCatalogueRepository().Read().Catalogue);
+            var window=new TtsProgrammeProductionWindow(
+                catalogue,OpenTtsCenterNativeProducer,
+                async work=>await GenerateDialogueGuestAsync(work,string.Empty))
+            { Owner=this };
+            window.Show();
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or
+            InvalidDataException or InvalidOperationException or
+            System.Text.Json.JsonException)
+        {
+            MessageBox.Show(this,
+                "Não foi possível abrir a produção de programa: "+ex.Message,
+                "Produção TTS",MessageBoxButton.OK,MessageBoxImage.Warning);
+        }
     }
 
     private void OpenTtsCenterOperator()
