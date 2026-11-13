@@ -84,6 +84,22 @@ internal static class TtsEditorialEditionAcceptance
             Check(review.IsReadyToPlay &&
                   review.Audio?.Duration==TimeSpan.FromSeconds(14),
                 "somente áudio real e íntegro é marcado como pronto");
+            var store=new TtsEditorialEditionStore(
+                Path.Combine(directory,"editions"));
+            store.Save(review with {OperatorNotes="Bloco aprovado para locução."});
+            var reopened=store.Read(review.EditionId);
+            Check(reopened?.IsReadyToPlay==true &&
+                  reopened.AudioSha256==review.AudioSha256 &&
+                  reopened.OperatorNotes=="Bloco aprovado para locução." &&
+                  store.ReadProgramme(review.ProgramId,review.ProgramRunId).Count==1,
+                "texto, aprovação, notas e áudio reaparecem ao reabrir o programa");
+            File.WriteAllBytes(path,new byte[1025]);
+            var stale=store.Read(review.EditionId);
+            Check(stale is not null && !stale.IsReadyToPlay &&
+                  stale.Audio is null &&
+                  stale.Phase==TtsEditionPhase.TextApproved,
+                "áudio modificado fora da Central perde o estado de pronto");
+
             var revised=TtsEditorialWorkflow.SetGeneratedOrEditedText(
                 review,"Bom dia! Esta é a versão corrigida.");
             Check(!revised.IsReadyToPlay && revised.Audio is null,
@@ -128,6 +144,20 @@ internal static class TtsEditorialEditionAcceptance
               !TtsScriptVariables.NeedsLiveResolution(
                   "A {{RADIO}} apresenta o programa {{PROGRAMA}}."),
             "tokens de música, tempo e relógio possuem regras de atualidade");
+        var rendered=TtsScriptVariables.ResolveStatic(
+            "Hoje, {{DATA}}, a {{RADIO}} apresenta {{PROGRAMA}}.",
+            "Acorda Catarina",
+            new DateTimeOffset(2026,11,13,5,0,0,TimeSpan.FromHours(-3)));
+        Check(rendered.Contains("13/11/2026") &&
+              rendered.Contains("Catarina FM") &&
+              rendered.Contains("Acorda Catarina"),
+            "dados estáveis de programa e data resolvidos sem chamar a IA");
+        denied=false;
+        try {TtsScriptVariables.ResolveStatic("Agora são {{HORA}}.",
+            "Acorda Catarina",DateTimeOffset.Now);}
+        catch(InvalidOperationException){denied=true;}
+        Check(denied,"hora real nunca é preenchida pela data prevista do bloco");
+
         denied=false;
         try {TtsProgrammeBatchPlanner.Build(catalogue,"bomdia87",
             "2026-11-13", [new("bloco-estranho","@TTS_AC_HORA")],
