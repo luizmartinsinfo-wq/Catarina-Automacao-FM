@@ -31,6 +31,8 @@ public enum TtsEditionPhase
     Failed
 }
 
+public sealed record TtsEditionSource(string Title,string Url);
+
 public sealed record TtsProgramBlockAssignment(string BlockId,string Code);
 
 public sealed record TtsEditorialEdition(
@@ -46,7 +48,8 @@ public sealed record TtsEditorialEdition(
     string? ScriptHash = null,
     string? ApprovedScriptHash = null,
     TtsReadyAudio? Audio = null,
-    string? Error = null)
+    string? Error = null,
+    IReadOnlyList<TtsEditionSource>? Sources = null)
 {
     public bool IsReadyToRead => Delivery==TtsEditionDelivery.LivePresenterText &&
         Phase==TtsEditionPhase.ReadyForPresenter &&
@@ -209,6 +212,7 @@ public static class TtsEditorialWorkflow
             ScriptHash=digest,
             ApprovedScriptHash=auto ? digest : null,
             Audio=null,
+            Sources=null,
             Error=null,
             Phase=auto ? TtsEditionPhase.TextApproved :
                           TtsEditionPhase.TextNeedsReview
