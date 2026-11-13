@@ -189,6 +189,8 @@ public partial class TtsOperationsCenterWindow : Window
             TtsRecipeContent.FixedScript => "Texto fixo cadastrado",
             TtsRecipeContent.CurrentClock => "Relógio real da emissora",
             TtsRecipeContent.NextConfirmedSong => "Próxima música confirmada",
+            TtsRecipeContent.CurrentWeather => "Temperatura e condições atuais verificadas",
+            TtsRecipeContent.PlayingSong => "Música efetivamente tocando no AR",
             _ => "Fonte não configurada"
         };
 
