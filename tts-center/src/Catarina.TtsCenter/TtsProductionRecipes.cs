@@ -125,8 +125,8 @@ public static class TtsRecipeRules
             if(recipe.Content==TtsRecipeContent.OperatorText &&
                recipe.Trigger==TtsRecipeTrigger.EveryDay)
                 errors.Add("Texto colado manualmente não pode disparar em rotina diária.");
-            if(recipe.Content is TtsRecipeContent.CurrentClock or
-                TtsRecipeContent.CurrentWeather or TtsRecipeContent.PlayingSong &&
+            if((recipe.Content is TtsRecipeContent.CurrentClock or
+                TtsRecipeContent.CurrentWeather or TtsRecipeContent.PlayingSong) &&
                 recipe.Trigger==TtsRecipeTrigger.Manual &&
                 recipe.PreGenerationMinutes>5)
                 errors.Add("Conteúdo atual não pode ser preparado com mais de 5 minutos de antecipação.");
