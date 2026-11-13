@@ -253,6 +253,7 @@ public partial class TtsCenterAdminWindow : Window
                 r?.ResearchInstructions??"",multiline:true);
             TextField("fixed_text","Texto fixo (se escolher FixedScript)",
                 r?.FixedText??"",multiline:true);
+            AppendVariableHelp();
             EditorForm.Children.Add(new TextBlock
             {
                 Text="Os 5 ou 10 minutos são medidos pela previsão REAL da playlist, "+
@@ -339,6 +340,7 @@ public partial class TtsCenterAdminWindow : Window
                 p?.FixedSpeech ?? "", multiline: true);
             TextField("template", "Modelo com variáveis (ex.: {{HORA}})",
                 p?.VariableTemplate ?? "", multiline: true);
+            AppendVariableHelp();
             if (p is not null)
             {
                 EditorForm.Children.Add(new TextBlock
@@ -352,6 +354,31 @@ public partial class TtsCenterAdminWindow : Window
             }
         }
         UpdateButtons();
+    }
+
+    private void AppendVariableHelp()
+    {
+        var container=new StackPanel { Margin=new Thickness(5,8,5,8) };
+        foreach(var item in TtsScriptVariables.Available)
+        {
+            container.Children.Add(new TextBlock
+            {
+                Text=item.Token+" — "+item.Description+
+                    (item.RequiresLiveSource
+                        ? " · resolvido perto da execução" : ""),
+                Foreground=Brushes.LightGray,
+                TextWrapping=TextWrapping.Wrap,
+                Margin=new Thickness(2,3,2,3)
+            });
+        }
+        EditorForm.Children.Add(new Expander
+        {
+            Header="DICAS DE VARIÁVEIS — nomes prontos para usar entre {{ }}",
+            Content=container,
+            IsExpanded=false,
+            Foreground=Brushes.LightGray,
+            Margin=new Thickness(0,8,0,10)
+        });
     }
 
     private void TextField(string key, string title, string value, bool multiline = false)
