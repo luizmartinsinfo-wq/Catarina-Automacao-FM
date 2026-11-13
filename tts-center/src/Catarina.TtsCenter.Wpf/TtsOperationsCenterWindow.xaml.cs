@@ -17,7 +17,8 @@ public partial class TtsOperationsCenterWindow : Window
         TtsProductionRecipe Recipe,string Title,string Subtitle,
         string Code,string State);
 
-    private readonly TtsProductionCatalogue _catalogue;
+    private TtsProductionCatalogue _catalogue;
+    private readonly Func<TtsProductionCatalogue> _reload;
     private readonly Action _manual;
     private readonly Action _dialogue;
     private readonly Action _live;
@@ -32,10 +33,12 @@ public partial class TtsOperationsCenterWindow : Window
     public TtsOperationsCenterWindow(
         TtsProductionCatalogue catalogue,Action manual,
         Action dialogue,Action live,Action monitor,
-        Action settings,Action keys)
+        Action settings,Action keys,
+        Func<TtsProductionCatalogue> reload)
     {
         InitializeComponent();
         _catalogue=catalogue ?? throw new ArgumentNullException(nameof(catalogue));
+        _reload=reload??throw new ArgumentNullException(nameof(reload));
         _manual=manual??throw new ArgumentNullException(nameof(manual));
         _dialogue=dialogue??throw new ArgumentNullException(nameof(dialogue));
         _live=live??throw new ArgumentNullException(nameof(live));
@@ -199,9 +202,18 @@ public partial class TtsOperationsCenterWindow : Window
     private void Keys_Click(object sender,RoutedEventArgs e) => _keys();
     private void Refresh_Click(object sender,RoutedEventArgs e)
     {
-        // The catalogue used by this window is a snapshot. Closing/reopening
-        // the window is required after another editor has saved new recipes.
-        RefreshCatalogue();
-        Footer.Text="Painel atualizado. Se alterou cadastros, feche e abra novamente a Central.";
+        try
+        {
+            var updated=_reload();
+            _catalogue=updated;
+            RefreshCatalogue();
+            Footer.Text="Cadastro atualizado sem reiniciar a Central.";
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or
+            InvalidDataException or InvalidOperationException)
+        {
+            Footer.Text="Falha ao atualizar: "+ex.Message+
+                ". Os dados anteriores foram preservados.";
+        }
     }
 }
