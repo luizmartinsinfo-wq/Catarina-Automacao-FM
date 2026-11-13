@@ -40,7 +40,7 @@ public partial class TtsLiveTextWindow : Window
     {
         try
         {
-            var edition=_store.Read(_editionId);
+            var edition=_store.Read(_editionId,validateMedia:false);
             if(edition is null ||
                string.IsNullOrWhiteSpace(edition.Script) ||
                edition.ScriptHash!=edition.ApprovedScriptHash ||
