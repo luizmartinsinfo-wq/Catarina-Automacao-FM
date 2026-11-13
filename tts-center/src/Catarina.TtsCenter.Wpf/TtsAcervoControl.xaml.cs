@@ -39,6 +39,7 @@ public partial class TtsAcervoControl : UserControl
     public const string DragDataFormat = "Catarina.TtsCenter.Command.V1";
     private readonly ObservableCollection<TtsAcervoShortcut> _visible = [];
     private List<TtsAcervoShortcut> _all = [];
+    private TtsProductionCatalogue? _catalogue;
     private Point _dragStart;
 
     public event EventHandler<TtsCommandInsertRequestedEventArgs>? InsertRequested;
@@ -54,6 +55,7 @@ public partial class TtsAcervoControl : UserControl
         var errors = catalogue.Validate();
         if (errors.Count != 0)
             throw new InvalidDataException("Catálogo TTS inválido: " + string.Join("; ", errors));
+        _catalogue=catalogue;
         var programs = catalogue.Programs.ToDictionary(x=>x.Id,StringComparer.OrdinalIgnoreCase);
         var voices = catalogue.Voices.ToDictionary(x=>x.Id,StringComparer.OrdinalIgnoreCase);
         var presetShortcuts = catalogue.Presets
@@ -114,10 +116,13 @@ public partial class TtsAcervoControl : UserControl
         SelectionChangedEventArgs e)
     {
         var selected = ShortcutList.SelectedItem as TtsAcervoShortcut;
-        InsertButton.IsEnabled = selected is not null;
+        InsertButton.IsEnabled = selected is not null && !selected.GradeCode;
         if (selected is not null)
             StatusText.Text = selected.Command + " · " + selected.Locutor +
-                " · " + selected.Program;
+                " · " + selected.Program +
+                (selected.GradeCode
+                    ? " · Inserção na grade ainda não homologada"
+                    : " · Produção manual");
     }
 
     private void InsertButton_Click(object sender,RoutedEventArgs e)
@@ -148,11 +153,16 @@ public partial class TtsAcervoControl : UserControl
             Math.Abs(pos.Y-_dragStart.Y) < SystemParameters.MinimumVerticalDragDistance)
             return;
 
-        if(!selected.GradeCode || !selected.Enabled)
+        if(!selected.GradeCode)
         {
-            StatusText.Text=selected.GradeCode
-                ? "O código está desativado; habilite-o antes de arrastar."
-                : "Este atalho é de produção manual; clique INSERIR para abrir a voz.";
+            StatusText.Text="Este atalho é de produção manual; clique INSERIR para abrir a voz.";
+            return;
+        }
+        if(_catalogue is null ||
+           !TtsGradeCommandGate.TryAuthorize(_catalogue,selected.Command,
+               out _,out var reason))
+        {
+            StatusText.Text=reason;
             return;
         }
         // No DataFormats.Text: a TXT/audio drop target must never mistake an
