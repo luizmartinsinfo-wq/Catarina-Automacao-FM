@@ -380,6 +380,7 @@ public partial class TtsProgrammeProductionWindow : Window
         var program=_catalogue.Programs.Single(p=>p.Id==block.Edition.ProgramId);
         var preset=block.Preset;
         var notes=block.Edition.OperatorNotes??"";
+        var expectedPhase=block.Edition.Phase;
         string text;
         IReadOnlyList<TtsEditionSource> sources=[];
         if(preset.ScriptSource==ScriptSource.FixedText)
@@ -399,6 +400,11 @@ public partial class TtsProgrammeProductionWindow : Window
             sources=draft.Sources.Select(s=>new TtsEditionSource(s.Title,s.Url))
                 .ToArray();
         }
+        if(!string.Equals(block.Edition.OperatorNotes??"",notes,
+            StringComparison.Ordinal) || block.Edition.Phase!=expectedPhase)
+            throw new InvalidOperationException(
+                "Orientações ou texto mudaram durante a geração. "+
+                "O resultado antigo não será usado.");
         var revised=TtsEditorialWorkflow.SetGeneratedOrEditedText(
             block.Edition,text) with {Sources=sources};
         Update(block,revised);
@@ -460,6 +466,10 @@ public partial class TtsProgrammeProductionWindow : Window
             BatchStatus.Text=success+" textos preparados para revisão; "+
                 failed+" falharam. Os dinâmicos não foram pré-gerados.";
         }
+        catch(OperationCanceledException)
+        {
+            BatchStatus.Text="Geração cancelada. Blocos já salvos permanecem disponíveis.";
+        }
         finally{_busy=false;}
     }
 
@@ -501,16 +511,25 @@ public partial class TtsProgrammeProductionWindow : Window
                     StringComparison.Ordinal))
                 throw new InvalidDataException(
                     "O Google devolveu áudio de outra versão do roteiro.");
+            if(block.Edition.Phase!=TtsEditionPhase.GeneratingVoice ||
+               block.Edition.ScriptHash!=stage.ScriptHash ||
+               block.Edition.ApprovedScriptHash!=stage.ApprovedScriptHash)
+                throw new InvalidOperationException(
+                    "O roteiro mudou durante a geração da voz. "+
+                    "O áudio antigo foi descartado.");
             var complete=TtsEditorialWorkflow.FinishVoice(
                 block.Edition,audio,stage.ApprovedScriptHash!);
             Update(block,complete);
         }
         catch
         {
-            Update(block,block.Edition with
-            {
-                Audio=null,Phase=TtsEditionPhase.TextApproved
-            });
+            if(block.Edition.Phase==TtsEditionPhase.GeneratingVoice &&
+               block.Edition.ScriptHash==stage.ScriptHash)
+                Update(block,block.Edition with
+                {
+                    Audio=null,AudioSha256=null,
+                    Phase=TtsEditionPhase.TextApproved
+                });
             throw;
         }
     }
@@ -565,6 +584,10 @@ public partial class TtsProgrammeProductionWindow : Window
             }
             BatchStatus.Text=succeeded+" áudios validados; "+failed+
                 " falhas. Os textos aprovados foram preservados.";
+        }
+        catch(OperationCanceledException)
+        {
+            BatchStatus.Text="Geração cancelada. Áudios já gerados foram preservados.";
         }
         finally{_busy=false;}
     }
