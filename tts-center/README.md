@@ -551,3 +551,49 @@ grade nativa, o adapter de pesquisa OpenAI, a voz Google no
 worker real e a conexão da mídia pronta com o playback/preview.
 A abertura ou atualização da Central, sozinha, não inicia esses
 processos. Não prometer funcionamento no ar antes do teste Windows.
+
+## Produção editorial por edição e por bloco
+
+O cadastro de **programa, locutor, prompt e código** é reaproveitável, mas
+cada ocorrência da programação recebe uma identidade de edição própria:
+`ProgramRunId + BlockId + Code`. Alterar a posição prevista (ETA) não
+cria outra chamada de IA; um novo bloco ou edição recebe outra identidade.
+
+A estrutura `TtsEditorialEditionWorkflow.cs` permite três saídas para
+o **mesmo comando**, escolhidas por edição:
+
+1. **Texto para locutor ao vivo** (`LivePresenterText`): OpenAI prepara
+   o roteiro, o operador revisa/aprova e então ele fica disponível no
+   teleprompter. Não é feito nenhum pedido de geração de voz.
+2. **Texto aprovado e voz** (`ReviewThenVoice`): texto gerado, editável
+   e aprovado antes de pedir áudio ao Google (ou ao provedor TTS associado).
+   Se o texto muda, a aprovação e o áudio anterior ficam inválidos.
+3. **Voz totalmente automática** (`AutomaticVoice`): o comando da grade
+   recebe dados confirmados do adaptador, gera um novo roteiro e solicita
+   a voz sem apresentar uma caixa de edição ao locutor. Informações ainda
+   não verificadas bloqueiam essa autorização.
+
+O lote `TtsProgrammeBatchPlanner.Build` pode montar **todas as falas
+de um programa** de uma única vez, preservando a identidade de cada
+bloco. Uma mesma rotina pode aparecer em vários blocos com textos
+diferentes. Conteúdos realmente dinâmicos (**hora certa**, música atual,
+próxima faixa confirmada e temperatura atual) permanecem em
+`WaitingForLiveFacts` até receber informações contemporâneas à
+execução. Eles não são sintetizados antecipadamente como se fossem
+dados estáticos.
+
+A lista `TtsScriptVariables.Available` fornece dicas para o editor:
+`{{RADIO}}`, `{{PROGRAMA}}`, `{{DATA}}`, `{{DIA_SEMANA}}`,
+`{{PERIODO}}`, `{{HORA}}`, `{{MUSICA_ANTERIOR}}`,
+`{{MUSICA_ATUAL}}`, `{{PROXIMA_MUSICA}}`, `{{ARTISTA}}`,
+`{{TEMPERATURA}}`, `{{SENSACAO}}` e `{{TEMPO_AGORA}}`.
+A tela administrativa passa a oferecer um painel recolhível com essas
+variáveis, mas a resolução dos valores reais deve ser feita pelos
+adaptadores de relógio, meteorologia e grade, sem inventar informação.
+
+**Limite atual:** esse código representa a lógica editorial e os
+testes de aceitação, **não a conexão definitiva de arrastar/soltar,
+teleprompter, geração em lote ou disparo no AR**. As telas de produção
+e de operação ainda precisam chamar essas interfaces, persistir os
+estados e executar testes reais no Windows. Não declarar o fluxo pronto
+para transmissão apenas porque o modelo e seus testes foram adicionados.
