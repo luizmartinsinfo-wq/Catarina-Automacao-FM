@@ -99,7 +99,7 @@ internal static class TtsDialogueAcceptance
             Check(other.GuestWork.IdempotencyKey!=plan.GuestWork.IdempotencyKey,
                 "resposta editada nunca herda áudio em cache do texto anterior");
             blocked=false;
-            try{TtsDialoguePlanner.Prepare(c,req with {VerifiedFacts:null});}
+            try{TtsDialoguePlanner.Prepare(c,req with {VerifiedFacts=null});}
             catch(TtsProductionBlockedException){blocked=true;}
             Check(blocked,"notícia/previsão não é criada sem dados reais confirmados");
             var restored=TtsProductionCatalogue.ImportJson(TtsProductionCatalogue.ExportJson(c));
