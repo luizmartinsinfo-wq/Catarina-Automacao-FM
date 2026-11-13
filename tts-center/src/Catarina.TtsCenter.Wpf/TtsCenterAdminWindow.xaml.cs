@@ -597,6 +597,41 @@ public partial class TtsCenterAdminWindow : Window
             RefreshRows(id);
             RenderEditor();
             StatusText.Text = "Cadastro salvo com segurança. Código/identidade: " + id;
+            // The operator should not have to register the same command in
+            // two screens. Synchronize only an explicitly enabled native
+            // fixed-script playlist recipe; never export research/live data
+            // into TtsCommandStore's static text pipeline.
+            if(_section=="recipes" && _publishFixed is not null)
+            {
+                var recipe=_snapshot.Catalogue.Recipes.Single(x=>x.Id==id);
+                if(recipe.Enabled &&
+                   recipe.Trigger==TtsRecipeTrigger.PlaylistCode &&
+                   recipe.Content==TtsRecipeContent.FixedScript &&
+                   recipe.Output!=TtsRecipeOutput.ScriptOnly)
+                {
+                    try
+                    {
+                        var draft=TtsNativeRecipePublisher.ForEnabledFixedRecipe(
+                            _snapshot.Catalogue,id);
+                        _publishFixed(draft);
+                        StatusText.Text="Rotina salva e comando "+
+                            draft.Code+" sincronizado com o motor nativo.";
+                    }
+                    catch(Exception ex) when(ex is IOException or
+                        UnauthorizedAccessException or InvalidDataException or
+                        InvalidOperationException or ArgumentException)
+                    {
+                        StatusText.Text="Rotina SALVA na Central, mas a "+
+                            "sincronização do comando nativo NÃO foi confirmada: "+
+                            ex.Message+" Confirme o cadastro antes de arrastar.";
+                    }
+                }
+                else if(recipe.Enabled &&
+                    recipe.Trigger==TtsRecipeTrigger.PlaylistCode)
+                    StatusText.Text="Rotina salva. A geração dinâmica/OpenAI "+
+                        "ainda exige o adaptador automático do AR; "+
+                        "não foi publicada como texto fixo.";
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or
             InvalidOperationException or ArgumentException or System.Text.Json.JsonException)
