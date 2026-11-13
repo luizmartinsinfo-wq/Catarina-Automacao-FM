@@ -21,62 +21,51 @@ public partial class MainWindow
     private void AppendTtsCenterPilotButtons()
     {
         if (IntelligentTtsSummaryPanel is null) return;
-        var acervo = new Button
+        // One entry point in the native studio instead of six unrelated
+        // buttons crowding the operator's on-air screen.
+        var open = new Button
         {
-            Content = "✦ ACERVO TTS · PRODUZIR",
-            Padding = new Thickness(13, 9, 13, 9),
+            Content = "✦ CENTRAL DE OPERAÇÕES · TTS",
+            Padding = new Thickness(14,11,14,11),
             Margin = new Thickness(4),
-            ToolTip = "Selecionar o prompt e abrir o Estúdio TTS com o texto final, sem tocar na grade."
+            Background = new System.Windows.Media.SolidColorBrush(
+                System.Windows.Media.Color.FromRgb(22,105,108)),
+            Foreground = System.Windows.Media.Brushes.White,
+            FontWeight = FontWeights.SemiBold,
+            ToolTip = "Quadros, códigos, locutores e produção TTS. Este botão não altera nem dispara a grade."
         };
-        acervo.Click += (_, _) => OpenTtsCenterOperator();
-        IntelligentTtsSummaryPanel.Children.Add(acervo);
-        var admin = new Button
+        open.Click += (_,_) => OpenTtsOperationsCenter();
+        IntelligentTtsSummaryPanel.Children.Add(open);
+    }
+
+    private void OpenTtsOperationsCenter()
+    {
+        try
         {
-            Content = "⚙ CENTRAL DE LOCUTORES E PROMPTS",
-            Padding = new Thickness(13, 9, 13, 9),
-            Margin = new Thickness(4),
-            ToolTip = "Consultar locutores, programas, textos de exemplo e instruções. Edição protegida."
-        };
-        admin.Click += (_, _) => OpenTtsCenterAdmin();
-        IntelligentTtsSummaryPanel.Children.Add(admin);
-        var monitor = new Button
+            var catalogue=TtsDialogueCatalogueBootstrap.WithOptionalDemoDialogues(
+                new TtsCatalogueRepository().Read().Catalogue);
+            var dashboard = new TtsOperationsCenterWindow(
+                catalogue,
+                OpenTtsCenterOperator,
+                OpenTtsDialoguePilot,
+                OpenTtsLiveOperator,
+                OpenTtsPreparationMonitor,
+                OpenTtsCenterAdmin,
+                OpenTtsProviderSettings)
+            {
+                Owner=this
+            };
+            dashboard.Show();
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or
+            InvalidDataException or InvalidOperationException or
+            System.Text.Json.JsonException)
         {
-            Content = "◷ ACOMPANHAMENTO TTS",
-            Padding = new Thickness(13, 9, 13, 9),
-            Margin = new Thickness(4),
-            ToolTip = "Conferir geração antecipada e erros. Sem modificar a programação."
-        };
-        monitor.Click += (_, _) => OpenTtsPreparationMonitor();
-        IntelligentTtsSummaryPanel.Children.Add(monitor);
-        var dialogue = new Button
-        {
-            Content = "🎙 DIÁLOGO AO VIVO + TTS · TESTE",
-            Padding = new Thickness(13,9,13,9),
-            Margin = new Thickness(4),
-            ToolTip = "Roteiro do Luiz e resposta do convidado com PLAY manual. Pré-escuta no dispositivo padrão do Windows; NÃO no AR."
-        };
-        dialogue.Content = "✦ PRODUÇÃO DE DIÁLOGOS · OPENAI + GOOGLE";
-        dialogue.ToolTip = "Pesquisa, roteiro, voz Google e PUBLICAR PARA O LOCUTOR; esta janela não executa áudio.";
-        dialogue.Click += (_, _) => OpenTtsDialoguePilot();
-        IntelligentTtsSummaryPanel.Children.Add(dialogue);
-        var live = new Button
-        {
-            Content = "▶ PAINEL DO LOCUTOR · DIÁLOGOS PRONTOS",
-            Padding = new Thickness(13,9,13,9),
-            Margin = new Thickness(4),
-            ToolTip = "Somente textos preparados, status do áudio, PLAY e PARAR manuais; teste off-air no dispositivo padrão do Windows."
-        };
-        live.Click += (_,_) => OpenTtsLiveOperator();
-        IntelligentTtsSummaryPanel.Children.Add(live);
-        var credentials = new Button
-        {
-            Content = "⚙ CONFIGURAR CHAVES IA · OPENAI / GOOGLE",
-            Padding = new Thickness(13,9,13,9),
-            Margin = new Thickness(4),
-            ToolTip = "Cadastrar com segurança as chaves de texto OpenAI e voz Google no Gerenciador de Credenciais do Windows."
-        };
-        credentials.Click += (_,_) => OpenTtsProviderSettings();
-        IntelligentTtsSummaryPanel.Children.Add(credentials);
+            MessageBox.Show(this,
+                "Não foi possível abrir a Central TTS: "+ex.Message,
+                "Central de Operações",
+                MessageBoxButton.OK,MessageBoxImage.Warning);
+        }
     }
 
     private void OpenTtsProviderSettings()
