@@ -202,7 +202,7 @@ public partial class TtsDialogueWindow : Window
             return true;
         }
         catch(Exception ex) when(ex is InvalidOperationException or InvalidDataException or
-            HttpRequestException or TaskCanceledException)
+            HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
             GuestStateText.Text="! TEXTO NÃO GERADO · "+ex.Message;
             Status.Text="Nenhuma voz foi gerada, nenhum áudio foi disparado.";
