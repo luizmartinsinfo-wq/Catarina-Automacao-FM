@@ -498,3 +498,51 @@ novo ZIP experimental.
 
 O build, o uso com chaves reais e a saída de áudio devem ser
 validados no Windows antes de usar no ar.
+
+## Preparação automática a partir da playlist REAL (13/11/2026)
+
+Objetivo operacional definido pelo locutor:
+
+- Arrastar um **código TTS** para qualquer posição permitida da grade.
+- O cartão do código entra como **PROGRAMADO**, sem tentar gerar voz imediatamente.
+- Quando a **ETA de execução real** do cartão cair na janela configurada,
+  por padrão **5 minutos**, opcionalmente **10 minutos**, um *worker*
+  isolado prepara **OpenAI (texto)** e **Google (voz)**; nunca é o thread AR
+  que aguarda a API. Ex.: cartão previsto para 07h25, janela de 5 minutos
+  abre às 07h20; se mover para 09h, recalcula a abertura da janela.
+- Se áudio válido já estiver pronto e ainda corresponder à edição e
+  ao item da playlist, não repete a cobrança de geração.
+- Se o cartão for removido, desaparecer da playlist ou pertencer à
+  outra edição, não encaminha áudio antigo. O AR não pode parar se
+  a API falhar; status **FALHA/AUSENTE**, com política de pular ou
+  substituir a chamada depois de homologação.
+- Comandos **HORA CERTA** não podem ser convertidos cinco minutos antes
+  com frase fixa: precisam do minuto real e validar novamente antes do
+  disparo. Dependendo da latência da voz TTS, será necessário cache
+  de candidatos/trechos ou outra estratégia homologada para resposta
+  instantânea.
+- **TEMPERATURA AGORA** pode consultar dados pouco antes, desde que
+  a fonte informe data/hora da medição. Dados com mais de **5 minutos**
+  no momento do disparo são considerados antigos e exigem atualização
+  ou omissão. Não inventar valores.
+- **MÚSICA TOCANDO AGORA** aguarda confirmação do ID real do arquivo
+  no motor AR; não pode confiar apenas no nome da próxima música no TXT.
+- O operador pode, além disso, gerar manualmente qualquer texto que
+  fornecer, ouvir e depois inserir o áudio na grade sem criar rotina
+  recorrente.
+
+Arquivos de regra e orquestração independentes da grade:
+`TtsPlaylistPreparationPlanner.cs` e
+`TtsPlaylistAutoPreparationCoordinator.cs`.
+Eles controlam elegibilidade, ETA, fontes e chamadas ao
+`TtsPreGenerationService` injetado, inclusive evitando duplicação.
+Testes: `TtsPlaylistPreparationTests.cs` e
+`TtsPlaylistAutoPreparationTests.cs`.
+
+**Estado atual: regras e testes de domínio no GitHub, NÃO integração
+funcional ao AR do Catarina.** Ainda precisam ser implementados e
+homologados o drag/drop real do cartão TTS, o evento de ETA na
+grade nativa, o adapter de pesquisa OpenAI, a voz Google no
+worker real e a conexão da mídia pronta com o playback/preview.
+A abertura ou atualização da Central, sozinha, não inicia esses
+processos. Não prometer funcionamento no ar antes do teste Windows.
