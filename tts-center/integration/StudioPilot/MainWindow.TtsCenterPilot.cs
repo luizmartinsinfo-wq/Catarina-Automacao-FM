@@ -55,8 +55,19 @@ public partial class MainWindow
             Margin = new Thickness(4),
             ToolTip = "Roteiro do Luiz e resposta do convidado com PLAY manual. Pré-escuta no dispositivo padrão do Windows; NÃO no AR."
         };
+        dialogue.Content = "✦ PRODUÇÃO DE DIÁLOGOS · OPENAI + GOOGLE";
+        dialogue.ToolTip = "Pesquisa, roteiro, voz Google e PUBLICAR PARA O LOCUTOR; esta janela não executa áudio.";
         dialogue.Click += (_, _) => OpenTtsDialoguePilot();
         IntelligentTtsSummaryPanel.Children.Add(dialogue);
+        var live = new Button
+        {
+            Content = "▶ PAINEL DO LOCUTOR · DIÁLOGOS PRONTOS",
+            Padding = new Thickness(13,9,13,9),
+            Margin = new Thickness(4),
+            ToolTip = "Somente textos preparados, status do áudio, PLAY e PARAR manuais; teste off-air no dispositivo padrão do Windows."
+        };
+        live.Click += (_,_) => OpenTtsLiveOperator();
+        IntelligentTtsSummaryPanel.Children.Add(live);
         var credentials = new Button
         {
             Content = "⚙ CONFIGURAR CHAVES IA · OPENAI / GOOGLE",
@@ -86,6 +97,23 @@ public partial class MainWindow
             MessageBox.Show(this,
                 "Não foi possível abrir o cadastro protegido de chaves de IA.",
                 "Credenciais de IA",MessageBoxButton.OK,MessageBoxImage.Warning);
+        }
+    }
+
+    private void OpenTtsLiveOperator()
+    {
+        try
+        {
+            var catalogue=TtsDialogueCatalogueBootstrap.WithOptionalDemoDialogues(
+                new TtsCatalogueRepository().Read().Catalogue);
+            new TtsLiveDialogueWindow(catalogue) { Owner=this }.Show();
+        }
+        catch(Exception ex) when(ex is InvalidOperationException or IOException or
+            UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            MessageBox.Show(this,
+                "O painel do locutor não pode ser aberto. Confira o cadastro de diálogos.",
+                "Painel do locutor",MessageBoxButton.OK,MessageBoxImage.Warning);
         }
     }
 
