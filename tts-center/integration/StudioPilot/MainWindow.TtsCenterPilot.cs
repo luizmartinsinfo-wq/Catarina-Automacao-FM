@@ -47,6 +47,7 @@ public partial class MainWindow
             var dashboard = new TtsOperationsCenterWindow(
                 catalogue,
                 OpenTtsProgrammeProducer,
+                OpenTtsCenterOperator,
                 OpenTtsDialoguePilot,
                 OpenTtsLiveOperator,
                 OpenTtsPreparationMonitor,
