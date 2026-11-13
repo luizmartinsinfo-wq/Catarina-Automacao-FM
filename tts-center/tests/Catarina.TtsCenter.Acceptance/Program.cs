@@ -137,3 +137,5 @@ TtsPublishedDialogueAcceptance.Run();
 TtsPlaylistPreparationAcceptance.Run();
 
 await TtsPlaylistAutoPreparationAcceptance.RunAsync();
+
+TtsEditorialEditionAcceptance.Run();
