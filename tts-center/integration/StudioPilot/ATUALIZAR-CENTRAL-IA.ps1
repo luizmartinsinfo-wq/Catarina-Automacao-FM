@@ -24,6 +24,8 @@ $files=@(
     'tts-center/src/Catarina.TtsCenter.Wpf/TtsProviderSettingsWindow.xaml',
     'tts-center/src/Catarina.TtsCenter.Wpf/TtsProviderSettingsWindow.xaml.cs',
     'tts-center/src/Catarina.TtsCenter.Wpf/TtsOpenAiTextService.cs',
+    'tts-center/integration/StudioPilot/CRIAR-EXE-TESTE.ps1',
+    'tts-center/integration/StudioPilot/CRIAR-EXE-TESTE.cmd',
     'tts-center/integration/StudioPilot/MainWindow.TtsCenterPilot.cs',
     'tts-center/README.md'
 )
