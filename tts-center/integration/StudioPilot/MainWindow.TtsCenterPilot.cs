@@ -318,6 +318,72 @@ public partial class MainWindow
             ". Para executar automaticamente, insira o código em um bloco TXT.");
     }
 
+    private string PublishTtsApprovedProgrammeSpeech(
+        TtsEditorialEdition edition,TtsSpeechPreset preset)
+    {
+        if(edition.DependsOnLiveData ||
+           edition.Delivery==TtsEditionDelivery.LivePresenterText ||
+           string.IsNullOrWhiteSpace(edition.Script) ||
+           edition.ScriptHash!=edition.ApprovedScriptHash)
+            throw new InvalidDataException(
+                "Somente fala fixa com texto aprovado pode ser publicada.");
+        var repository=new TtsCatalogueRepository();
+        var snapshot=repository.Read();
+        var catalogue=snapshot.Catalogue;
+        if(!catalogue.Presets.Any(p=>p.Id==preset.Id &&
+            p.ProgramId==edition.ProgramId))
+            throw new InvalidDataException(
+                "O programa ou o quadro mudou desde a produção. Reabra a Central.");
+        var used=catalogue.Recipes.Select(x=>x.Code)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var code="";
+        for(var i=1;i<=9999;i++)
+        {
+            var next="@TTS_P"+i.ToString("0000");
+            if(used.Contains(next))continue;
+            code=next;
+            break;
+        }
+        if(code.Length==0)
+            throw new InvalidDataException("Não há mais códigos TTS livres.");
+        var order=edition.BlockId.StartsWith("fala-",
+            StringComparison.OrdinalIgnoreCase)
+            ? edition.BlockId.Split('-').ElementAtOrDefault(1)??""
+            : "";
+        var title=(order.Length==3?order+" · ":"")+preset.Name;
+        var recipe=new TtsProductionRecipe(
+            "published_"+Guid.NewGuid().ToString("N"),
+            edition.ProgramId,preset.Id,code,title,
+            TtsRecipeTrigger.PlaylistCode,
+            TtsRecipeContent.FixedScript,TtsRecipeOutput.VoiceOnly,
+            Enabled:true,PreGenerationMinutes:5,
+            FixedText:edition.Script);
+        catalogue.Recipes.Add(recipe);
+        // The revision guard rejects simultaneous editor writes.
+        var saved=repository.Save(catalogue,snapshot.Revision,
+            new TtsPilotLocalAuthorization());
+        var draft=TtsNativeRecipePublisher.ForEnabledFixedRecipe(
+            saved.Catalogue,recipe.Id);
+        if(!string.IsNullOrWhiteSpace(edition.VoiceStyleId))
+        {
+            var style=new TtsVoicePerformanceStore().ForVoice(
+                preset.VoiceId,edition.ProgramId)
+                .FirstOrDefault(x=>x.Id==edition.VoiceStyleId);
+            if(style is null)
+                throw new InvalidDataException(
+                    "O perfil de voz publicado não existe mais.");
+            draft=draft with
+            {
+                Instruction=draft.Instruction+"\nESTILO '"+style.Name+
+                    "': "+style.Direction
+            };
+        }
+        // The native store verifies the saved command after writing.
+        // If this fails, the grade pilot denies the missing native code.
+        PublishTtsCenterFixedCommand(draft);
+        return code;
+    }
+
     private void OpenTtsProgrammeProducer()
     {
         try
@@ -326,7 +392,8 @@ public partial class MainWindow
                 new TtsCatalogueRepository().Read().Catalogue);
             var window=new TtsProgrammeProductionWindow(
                 catalogue,OpenTtsCenterNativeProducer,
-                async work=>await GenerateDialogueGuestAsync(work,string.Empty))
+                async work=>await GenerateDialogueGuestAsync(work,string.Empty),
+                PublishTtsApprovedProgrammeSpeech)
             { Owner=this };
             window.Show();
         }
