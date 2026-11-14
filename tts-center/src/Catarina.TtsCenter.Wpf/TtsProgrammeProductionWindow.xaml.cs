@@ -23,6 +23,7 @@ namespace Catarina.TtsCenter.Wpf;
 public partial class TtsProgrammeProductionWindow : Window
 {
     private sealed record DeliveryOption(string Label,TtsEditionDelivery Value);
+    private sealed record TextModelOption(string Label,string Model);
 
     private sealed class ProductionBlock : INotifyPropertyChanged
     {
@@ -91,6 +92,13 @@ public partial class TtsProgrammeProductionWindow : Window
                 TtsEditionDelivery.ReviewThenVoice)
         };
         DeliveryPicker.SelectedIndex=1;
+        TextModelPicker.ItemsSource=new[]
+        {
+            new TextModelOption("MÁXIMA · GPT-6 Astra","gpt-6-astra"),
+            new TextModelOption("ALTA · GPT-6.1 Sol","gpt-6.1-sol"),
+            new TextModelOption("ECONÔMICA · GPT-4.1 mini","gpt-4.1-mini")
+        };
+        TextModelPicker.SelectedIndex=0;
         _initializing=false;
         if(_catalogue.Programs.Count>0)
             ProgramPicker.SelectedIndex=0;
@@ -194,6 +202,37 @@ public partial class TtsProgrammeProductionWindow : Window
             InvalidDataException or IOException)
         {
             Status.Text="Não foi possível adicionar: "+ex.Message;
+        }
+    }
+
+    private void RemoveSelected_Click(object sender,RoutedEventArgs e)
+    {
+        if(_busy || SelectedBlock is not ProductionBlock block)
+        {
+            Status.Text="Selecione uma fala para excluir.";
+            return;
+        }
+        if(MessageBox.Show(this,
+            "Remover apenas esta fala da edição?\n"+
+            block.Title+" ("+block.Code+")\n\n"+
+            "O comando reutilizável e o áudio original não serão apagados. "+
+            "O registro da fala será arquivado para recuperação.",
+            "Excluir fala da edição",
+            MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)
+            return;
+        try
+        {
+            var index=_blocks.IndexOf(block);
+            _store.ArchiveEdition(block.Edition.EditionId);
+            _blocks.Remove(block);
+            BlocksList.SelectedIndex=Math.Min(index,_blocks.Count-1);
+            BatchStatus.Text=_blocks.Count+" fala(s) nesta edição.";
+            Status.Text="Fala excluída da edição. O comando permanece no acervo.";
+        }
+        catch(Exception ex) when(ex is IOException or InvalidDataException or
+            UnauthorizedAccessException or InvalidOperationException)
+        {
+            Status.Text="A exclusão não foi concluída: "+ex.Message;
         }
     }
 
@@ -377,6 +416,7 @@ public partial class TtsProgrammeProductionWindow : Window
         RunIdBox.IsEnabled=!busy;
         DeliveryPicker.IsEnabled=!busy;
         PresetPicker.IsEnabled=!busy;
+        TextModelPicker.IsEnabled=!busy;
         ScriptBox.IsReadOnly=busy;
         NotesBox.IsReadOnly=busy;
     }
@@ -406,8 +446,11 @@ public partial class TtsProgrammeProductionWindow : Window
         }
         else
         {
+            var model=(TextModelPicker.SelectedItem as TextModelOption)?.Model
+                ?? "gpt-6-astra";
             var draft=await TtsOpenAiProgrammeTextService.GenerateAsync(
-                program,preset,notes,DateTimeOffset.Now,_closeToken.Token);
+                program,preset,notes,DateTimeOffset.Now,
+                _closeToken.Token,model);
             text=draft.Speech;
             sources=draft.Sources.Select(s=>new TtsEditionSource(s.Title,s.Url))
                 .ToArray();
