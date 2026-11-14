@@ -1,0 +1,84 @@
+<Window x:Class="Catarina.TtsCenter.Wpf.TtsVoicePerformanceWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Catarina FM · Locutores TTS e estilos"
+        Width="1030" Height="690" MinWidth="840" MinHeight="560"
+        WindowStartupLocation="CenterOwner"
+        Background="#0E1824" Foreground="#F1F9FB" FontFamily="Segoe UI">
+    <Window.Resources>
+        <Style x:Key="Action" TargetType="Button">
+            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="Margin" Value="0,0,8,8"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="#285465"/>
+            <Setter Property="MinHeight" Value="39"/>
+        </Style>
+    </Window.Resources>
+    <Grid Margin="22">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Margin="0,0,0,16">
+            <TextBlock Text="LOCUTORES INTELIGENTES · ESTILOS DE VOZ"
+                       Foreground="#7CE7C8" FontWeight="Bold" FontSize="23"/>
+            <TextBlock Text="Um locutor Google/ElevenLabs pode ter vários estilos sem duplicar a voz nem cadastrar outra chave de API."
+                       Foreground="#B1CAD3" TextWrapping="Wrap" Margin="0,6,0,0"/>
+        </StackPanel>
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.0*"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="1.6*"/>
+            </Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Background="#182B38" CornerRadius="10" Padding="15">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                        <TextBlock Text="PERFIS CADASTRADOS" FontWeight="Bold" FontSize="16"/>
+                        <TextBlock Text="Selecione um para editar. Excluir estilo não exclui a voz."
+                                   TextWrapping="Wrap" Foreground="#B0C8D1"
+                                   Margin="0,7,0,0"/>
+                    </StackPanel>
+                    <ListBox x:Name="ProfilesList" Background="#172735"
+                             BorderThickness="0" Foreground="#EAF7FB"
+                             SelectionChanged="ProfilesList_SelectionChanged"
+                             DisplayMemberPath="Name"/>
+                </DockPanel>
+            </Border>
+            <Border Grid.Column="2" Background="#182B38" CornerRadius="10" Padding="17">
+                <StackPanel>
+                    <TextBlock Text="LOCUTOR / MOTOR" Foreground="#AEC6D0" FontSize="12"/>
+                    <ComboBox x:Name="VoicePicker" DisplayMemberPath="StageName" Height="35"
+                              Margin="0,5,0,13"/>
+                    <TextBlock Text="NOME DESTE ESTILO" Foreground="#AEC6D0" FontSize="12"/>
+                    <TextBox x:Name="NameBox" Height="35" Padding="8" Margin="0,5,0,13"/>
+                    <TextBlock Text="USAR NESTE PROGRAMA (ou todos)" Foreground="#AEC6D0" FontSize="12"/>
+                    <ComboBox x:Name="ProgramPicker" DisplayMemberPath="Name"
+                              Height="35" Margin="0,5,0,13"/>
+                    <TextBlock Text="DIREÇÃO DE VOZ · TOM, RITMO, EMOÇÃO, ESTILO"
+                               Foreground="#AEC6D0" FontSize="12"/>
+                    <TextBox x:Name="DirectionBox" Height="170" Padding="10"
+                             Margin="0,5,0,10" AcceptsReturn="True"
+                             TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+                    <TextBlock Text="TRILHA ESPECIAL (opcional; reservado para o mixer de áudio)"
+                               Foreground="#AEC6D0" FontSize="12" TextWrapping="Wrap"/>
+                    <TextBox x:Name="TrackBox" Height="35" Padding="8" Margin="0,5,0,6"/>
+                    <TextBlock Text="Trilhas padrão por programa já podem ser cadastradas em PROGRAMAS. A trilha por estilo será aplicada após homologação do mixer nativo."
+                               Foreground="#E9CFA7" FontSize="11" TextWrapping="Wrap"/>
+                    <WrapPanel Margin="0,12,0,0">
+                        <Button Content="+ NOVO ESTILO" Style="{StaticResource Action}"
+                                Click="New_Click"/>
+                        <Button Content="✓ SALVAR ESTILO" Background="#176E62"
+                                Style="{StaticResource Action}" Click="Save_Click"/>
+                        <Button Content="✕ EXCLUIR ESTILO" Background="#754344"
+                                Style="{StaticResource Action}" Click="Delete_Click"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+        <TextBlock x:Name="Status" Grid.Row="2" Foreground="#AAC9D4"
+                   Text="O cadastro não gera áudio nem altera a playlist."
+                   Margin="0,14,0,0" TextWrapping="Wrap"/>
+    </Grid>
+</Window>
