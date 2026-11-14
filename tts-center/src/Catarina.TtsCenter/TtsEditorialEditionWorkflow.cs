@@ -51,7 +51,8 @@ public sealed record TtsEditorialEdition(
     string? Error = null,
     IReadOnlyList<TtsEditionSource>? Sources = null,
     string? OperatorNotes = null,
-    string? AudioSha256 = null)
+    string? AudioSha256 = null,
+    string? VoiceStyleId = null)
 {
     public bool IsReadyToRead => Delivery==TtsEditionDelivery.LivePresenterText &&
         Phase==TtsEditionPhase.ReadyForPresenter &&
