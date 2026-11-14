@@ -44,6 +44,55 @@ public partial class MainWindow
             ToolTip = "Quadros, códigos, locutores e produção TTS. Este botão não altera nem dispara a grade."
         };
         open.Click += (_,_) => OpenTtsOperationsCenter();
+
+        // Replace only the old preset/demo BUTTONS in the intelligent TTS
+        // region. The approved Studio XAML and entire AR engine stay intact.
+        // Keep the original refrain-preview action already wired by V41.
+        var refrain=IntelligentTtsSummaryPanel.Children
+            .OfType<Button>()
+            .FirstOrDefault(b=>b.Content?.ToString()?.Contains("refrão",
+                StringComparison.OrdinalIgnoreCase)==true);
+        IntelligentTtsSummaryPanel.Children.Clear();
+        var acervo=new TtsAcervoControl
+        {
+            MinWidth=360,
+            Width=740,
+            Height=440,
+            Margin=new Thickness(4,4,4,10)
+        };
+        try
+        {
+            acervo.LoadCatalogue(new TtsCatalogueRepository().Read().Catalogue);
+            IntelligentTtsSummaryPanel.Children.Add(acervo);
+            // On return from an administration screen, reload the saved
+            // recipes; no restart or phantom cached cards.
+            this.Activated+=(_,_) =>
+            {
+                try
+                {
+                    acervo.LoadCatalogue(
+                        new TtsCatalogueRepository().Read().Catalogue);
+                }
+                catch(Exception ex) when(ex is IOException or InvalidDataException or
+                    UnauthorizedAccessException or System.Text.Json.JsonException)
+                {
+                    SetStatus("Acervo TTS: "+ex.Message,true);
+                }
+            };
+        }
+        catch(Exception ex) when(ex is IOException or InvalidDataException or
+            UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            IntelligentTtsSummaryPanel.Children.Add(new TextBlock
+            {
+                Text="ACERVO TTS indisponível: "+ex.Message,
+                Foreground=System.Windows.Media.Brushes.Orange,
+                TextWrapping=TextWrapping.Wrap,
+                Margin=new Thickness(8)
+            });
+        }
+        if(refrain is not null)
+            IntelligentTtsSummaryPanel.Children.Add(refrain);
         IntelligentTtsSummaryPanel.Children.Add(open);
     }
 
