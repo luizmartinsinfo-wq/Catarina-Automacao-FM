@@ -339,8 +339,11 @@ public partial class MainWindow
             var programme=catalogue.Programs.FirstOrDefault(p=>
                 p.Id==edition.ProgramId);
             if(programme is null ||
-               TtsFreeSpeechPreset.ForProgram(programme).Id!=preset.Id ||
-               preset.Kind!=SpeechKind.Other)
+               !new[]{TtsFreeSpeechPreset.ForProgram(programme)}
+                   .Concat(TtsFreeSpeechPreset.ProductionSlots(programme))
+                   .Any(x=>x.Id==preset.Id &&
+                       x.Kind==preset.Kind &&
+                       x.ProgramId==preset.ProgramId))
                 throw new InvalidDataException(
                     "O programa ou o quadro mudou desde a produção. Reabra a Central.");
             catalogue.Presets.Add(preset);
