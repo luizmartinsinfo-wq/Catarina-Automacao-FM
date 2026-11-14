@@ -61,6 +61,7 @@ public partial class MainWindow
                 OpenTtsLiveOperator,
                 OpenTtsPreparationMonitor,
                 OpenTtsCenterAdmin,
+                OpenTtsVoiceStyles,
                 OpenTtsProviderSettings,
                 () => TtsDialogueCatalogueBootstrap.WithOptionalDemoDialogues(
                     new TtsCatalogueRepository().Read().Catalogue))
@@ -168,6 +169,23 @@ public partial class MainWindow
         {
             MessageBox.Show(this, "Não foi possível abrir o acompanhamento TTS: " +
                 ex.Message, "Acompanhamento TTS", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void OpenTtsVoiceStyles()
+    {
+        try
+        {
+            var catalogue=new TtsCatalogueRepository().Read().Catalogue;
+            new TtsVoicePerformanceWindow(catalogue) {Owner=this}.Show();
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or
+            InvalidDataException or InvalidOperationException or
+            System.Text.Json.JsonException)
+        {
+            MessageBox.Show(this,"Não foi possível abrir os estilos: "+
+                ex.Message,"Locutores TTS",MessageBoxButton.OK,
+                MessageBoxImage.Warning);
         }
     }
 
