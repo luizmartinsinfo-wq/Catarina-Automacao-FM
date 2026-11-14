@@ -31,6 +31,7 @@ public partial class TtsOperationsCenterWindow : Window
     private readonly Action _live;
     private readonly Action _monitor;
     private readonly Action _settings;
+    private readonly Action _styles;
     private readonly Action _keys;
 
     private readonly ObservableCollection<RecipeRow> _visible=[];
@@ -40,7 +41,7 @@ public partial class TtsOperationsCenterWindow : Window
     public TtsOperationsCenterWindow(
         TtsProductionCatalogue catalogue,Action manual,
         Action acervo,Action dialogue,Action live,Action monitor,
-        Action settings,Action keys,
+        Action settings,Action styles,Action keys,
         Func<TtsProductionCatalogue> reload)
     {
         InitializeComponent();
@@ -52,6 +53,7 @@ public partial class TtsOperationsCenterWindow : Window
         _live=live??throw new ArgumentNullException(nameof(live));
         _monitor=monitor??throw new ArgumentNullException(nameof(monitor));
         _settings=settings??throw new ArgumentNullException(nameof(settings));
+        _styles=styles??throw new ArgumentNullException(nameof(styles));
         _keys=keys??throw new ArgumentNullException(nameof(keys));
         RecipeList.ItemsSource=_visible;
         RefreshCatalogue();
@@ -210,6 +212,7 @@ public partial class TtsOperationsCenterWindow : Window
     private void Live_Click(object sender,RoutedEventArgs e) => _live();
     private void Monitor_Click(object sender,RoutedEventArgs e) => _monitor();
     private void Settings_Click(object sender,RoutedEventArgs e) => _settings();
+    private void Styles_Click(object sender,RoutedEventArgs e) => _styles();
     private void Keys_Click(object sender,RoutedEventArgs e) => _keys();
     private void Refresh_Click(object sender,RoutedEventArgs e)
     {
