@@ -224,6 +224,9 @@
             <WrapPanel Grid.Row="1" Margin="0,9,0,0">
                 <Button Content="⚙ PROGRAMAS, VOZES E ROTINAS"
                         Style="{StaticResource Action}" Click="Settings_Click"/>
+                <Button Content="🎙 LOCUTORES E ESTILOS"
+                        Style="{StaticResource Action}" Background="#285568"
+                        Click="Styles_Click"/>
                 <Button Content="🔒 CHAVES OPENAI / GOOGLE"
                         Style="{StaticResource Action}" Click="Keys_Click"/>
                 <Button Content="↻ ATUALIZAR" Style="{StaticResource Action}"
