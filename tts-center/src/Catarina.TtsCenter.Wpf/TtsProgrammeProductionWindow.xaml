@@ -143,6 +143,12 @@
                                    Foreground="#AFC8D2" FontSize="12" Margin="0,6,0,0"/>
                     </StackPanel>
                     <StackPanel Grid.Row="1" Margin="0,0,0,12">
+                        <TextBlock Text="ESTILO DO LOCUTOR · USE PERFIS CRIADOS EM LOCUTORES E ESTILOS"
+                                   Style="{StaticResource Caption}" Margin="0,0,0,5"/>
+                        <ComboBox x:Name="VoiceStylePicker"
+                                  Height="31" DisplayMemberPath="Name"
+                                  SelectionChanged="VoiceStylePicker_SelectionChanged"
+                                  Margin="0,0,0,10"/>
                         <TextBlock Text="ORIENTAÇÕES / INFORMAÇÕES PARA A OPENAI"
                                    Style="{StaticResource Caption}" Margin="0,0,0,6"/>
                         <TextBox x:Name="NotesBox" Height="64" AcceptsReturn="True"
