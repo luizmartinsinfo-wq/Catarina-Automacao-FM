@@ -76,7 +76,7 @@ internal static class TtsNativeDropAcceptance
         var twice=TtsNativeDropPolicy.FutureInsertion(
             inserted.Codes,inserted.Pins,3,recipe.Code);
         Check(twice.Codes.Count(c=>c==recipe.Code)==2 &&
-              twice.Pins.Count==twice.Codes.Count &&
+              twice.Pins.Length==twice.Codes.Length &&
               twice.Pins[3]=="" &&
               twice.Pins[^1]=="tres.mp3",
             "duas ocorrências do mesmo código permanecem independentes");
