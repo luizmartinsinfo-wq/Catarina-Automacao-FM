@@ -24,7 +24,7 @@
         </StackPanel>
         <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
             <Button x:Name="InsertButton" Content="Inserir comando selecionado"
-                    Click="InsertButton_Click" IsEnabled="False"
+                    Click="InsertButton_Click" IsEnabled="False" Visibility="Collapsed"
                     Background="#198B78" BorderThickness="0"
                     Foreground="White" Padding="11,10" FontWeight="SemiBold"/>
             <TextBlock x:Name="StatusText" Foreground="#A8BBC3"
@@ -35,6 +35,25 @@
                  SelectionChanged="ShortcutList_SelectionChanged"
                  PreviewMouseLeftButtonDown="ShortcutList_PreviewMouseLeftButtonDown"
                  MouseMove="ShortcutList_MouseMove">
+            <ListBox.GroupStyle>
+                <GroupStyle>
+                    <GroupStyle.ContainerStyle>
+                        <Style TargetType="{x:Type GroupItem}">
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="{x:Type GroupItem}">
+                                        <Expander Header="{Binding Name}" IsExpanded="True"
+                                                  Foreground="#75E1C5"
+                                                  FontWeight="Bold" Margin="0,0,0,5">
+                                            <ItemsPresenter/>
+                                        </Expander>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </GroupStyle.ContainerStyle>
+                </GroupStyle>
+            </ListBox.GroupStyle>
             <ListBox.ItemTemplate>
                 <DataTemplate>
                     <Border CornerRadius="9" Background="#283848"
