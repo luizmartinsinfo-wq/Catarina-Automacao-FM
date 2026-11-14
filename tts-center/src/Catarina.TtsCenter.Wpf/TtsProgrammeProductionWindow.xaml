@@ -198,6 +198,10 @@
                                     Style="{StaticResource Action}"/>
                             <Button Content="ABRIR ROTEIRO AO VIVO"
                                     Click="Prompter_Click" Style="{StaticResource Action}"/>
+                            <Button Content="PUBLICAR FALA FIXA NO ACERVO"
+                                    Click="PublishToAcervo_Click"
+                                    Style="{StaticResource Action}" Background="#176E62"
+                                    ToolTip="Publica texto aprovado como comando fixo reutilizável. Conteúdos dinâmicos são tratados separadamente."/>
                         </WrapPanel>
                     </StackPanel>
                     <WrapPanel Grid.Row="4" Margin="0,2,0,6">
