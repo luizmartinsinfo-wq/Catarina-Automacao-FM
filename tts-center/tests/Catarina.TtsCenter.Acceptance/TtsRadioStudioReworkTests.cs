@@ -20,6 +20,45 @@ internal static class TtsRadioStudioReworkAcceptance
             TtsRadioScriptQuality.MinimumWords(SpeechKind.Clock)==0,
             "roteiros de programa exigem desenvolvimento, hora certa continua breve");
 
+        var studio=TtsProductionCatalogue.CreateTopTenStarter();
+        var ac=studio.Programs.Single(p=>p.Id=="acorda_catarina");
+        var free=TtsFreeSpeechPreset.ForProgram(ac);
+        Check(free.Kind==SpeechKind.Other &&
+              !TtsScriptVariables.NeedsLiveResolution(free.VariableTemplate) &&
+              !free.RequiresVerifiedContext &&
+              free.VoiceId==ac.DefaultVoiceId &&
+              TtsFreeSpeechPreset.ForProgram(ac).Id==free.Id,
+            "fala livre estável usa locutor do programa e não exige relógio/AR");
+        studio.Presets.Add(free);
+        var code=CommandCode.ForPreset(free.Id);
+        studio.Recipes.Add(new TtsProductionRecipe(
+            "manual_"+free.Id,ac.Id,free.Id,code,free.Name,
+            TtsRecipeTrigger.Manual,TtsRecipeContent.OpenAiCurrentResearch,
+            TtsRecipeOutput.ScriptAndVoice));
+        var draft=TtsProgrammeBatchPlanner.Build(studio,ac.Id,
+            "2026-11-13-acorda",
+            [new("fala-livre-1",code)],
+            TtsEditionDelivery.ReviewThenVoice).Editions.Single();
+        Check(draft.Phase==TtsEditionPhase.WaitingForText &&
+              !draft.DependsOnLiveData &&
+              TtsFreeSpeechPreset.MayUseOneClickVoice(free,draft),
+            "fala livre pode criar e aprovar texto sem hora certa real");
+        var prepared=TtsEditorialWorkflow.SetGeneratedOrEditedText(
+            draft,"Uma nova manhã de música e companhia para quem está "+
+            "acompanhando a Catarina FM. Nossa programação segue com energia "+
+            "e boas histórias para os ouvintes de toda a região.");
+        var ready=TtsEditorialWorkflow.ApproveText(prepared);
+        Check(ready.Phase==TtsEditionPhase.TextApproved &&
+              ready.ScriptHash==ready.ApprovedScriptHash,
+            "texto manual de fala livre pode ser aprovado para gerar Google TTS");
+        Check(!TtsFreeSpeechPreset.MayUseOneClickVoice(
+                  free,draft with {Delivery=TtsEditionDelivery.LivePresenterText}) &&
+              !TtsFreeSpeechPreset.MayUseOneClickVoice(
+                  free,draft with {DependsOnLiveData=true}) &&
+              !TtsFreeSpeechPreset.MayUseOneClickVoice(
+                  studio.Presets.Single(p=>p.Id=="ac_hora_certa"),draft),
+            "um clique jamais contorna a verificação de hora certa ou leitura ao vivo");
+
         var folder=Path.Combine(Path.GetTempPath(),
             "tts-radio-studio-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
