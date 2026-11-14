@@ -32,7 +32,7 @@
         <StackPanel Grid.Row="0" Margin="0,0,0,16">
             <TextBlock Text="PRODUÇÃO DE PROGRAMA · TEXTO E VOZ"
                        FontWeight="Bold" FontSize="23" Foreground="#86E6CD"/>
-            <TextBlock Text="Monte o programa inteiro ou uma fala. OpenAI escreve, você revisa e o Google gera a voz quando aprovada."
+            <TextBlock Text="Comece com FALA LIVRE: escreva uma orientação, gere texto e voz em 1 clique. Ou cole seu texto e gere a voz."
                        Foreground="#B5CAD4" FontSize="13" Margin="0,5,0,0"/>
             <TextBlock Text="Falas dinâmicas dependentes da hora, temperatura e músicas no AR permanecem aguardando dados reais."
                        Foreground="#FFD49C" FontSize="12" Margin="0,5,0,0"/>
@@ -83,7 +83,11 @@
                         <TextBlock Text="FALAS DO PROGRAMA" FontSize="17"
                                    FontWeight="Bold" Margin="0,0,0,10"/>
                         <WrapPanel>
-                            <Button Content="+ ADICIONAR FALA" Style="{StaticResource Action}"
+                            <Button Content="+ FALA LIVRE · TEXTO OU VOZ"
+                                    Style="{StaticResource Action}" Background="#176E62"
+                                    Click="AddFreeSpeech_Click"
+                                    ToolTip="Crie uma fala sem depender de hora certa, próxima música ou receitas."/>
+                            <Button Content="+ ADICIONAR COMANDO CADASTRADO" Style="{StaticResource Action}"
                                     Click="AddBlock_Click"/>
                             <Button Content="+ PROGRAMA INTEIRO" Style="{StaticResource Action}"
                                     Background="#176E62" Click="AddEntire_Click"/>
@@ -190,8 +194,12 @@
                         <TextBlock x:Name="SourcesText" Foreground="#A8C1C9"
                                    FontSize="11" TextWrapping="Wrap" Margin="0,0,0,7"/>
                         <WrapPanel>
-                            <Button Content="✦ GERAR TEXTO OPENAI" Click="GenerateText_Click"
-                                    Style="{StaticResource Action}" Background="#176E62"/>
+                            <Button Content="✦ GERAR TEXTO + VOZ · 1 CLIQUE"
+                                    Click="OneClickVoice_Click"
+                                    Style="{StaticResource Action}" Background="#176E62"
+                                    ToolTip="Para FALA LIVRE: cria ou usa texto existente, aprova e gera voz Google. Ouça antes de ir ao AR."/>
+                            <Button Content="✦ GERAR SÓ TEXTO OPENAI" Click="GenerateText_Click"
+                                    Style="{StaticResource Action}" Background="#285568"/>
                             <Button Content="✓ APROVAR TEXTO" Click="Approve_Click"
                                     Style="{StaticResource Action}"/>
                             <Button Content="COPIAR PARA LEITURA" Click="CopyText_Click"
