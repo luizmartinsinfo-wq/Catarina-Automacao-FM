@@ -332,8 +332,19 @@ public partial class MainWindow
         var catalogue=snapshot.Catalogue;
         if(!catalogue.Presets.Any(p=>p.Id==preset.Id &&
             p.ProgramId==edition.ProgramId))
-            throw new InvalidDataException(
-                "O programa ou o quadro mudou desde a produção. Reabra a Central.");
+        {
+            // FALA LIVRE is deliberately ephemeral during editing. Register
+            // its backing preset only when the user EXPLICITLY publishes a
+            // fixed speech; otherwise editing never changes the native acervo.
+            var programme=catalogue.Programs.FirstOrDefault(p=>
+                p.Id==edition.ProgramId);
+            if(programme is null ||
+               TtsFreeSpeechPreset.ForProgram(programme).Id!=preset.Id ||
+               preset.Kind!=SpeechKind.Other)
+                throw new InvalidDataException(
+                    "O programa ou o quadro mudou desde a produção. Reabra a Central.");
+            catalogue.Presets.Add(preset);
+        }
         var used=catalogue.Recipes.Select(x=>x.Code)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var code="";
