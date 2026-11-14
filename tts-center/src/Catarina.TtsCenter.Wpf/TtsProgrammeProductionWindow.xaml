@@ -159,11 +159,11 @@
                                   Foreground="#A3E9D0" FontWeight="SemiBold"
                                   Margin="0,8,0,0" IsExpanded="False">
                             <StackPanel Margin="8,8,4,8">
-                                <TextBlock Text="{{RADIO}} · {{PROGRAMA}} · {{DATA}} · {{DIA_SEMANA}}"
+                                <TextBlock Text="{}{{RADIO}} · {{PROGRAMA}} · {{DATA}} · {{DIA_SEMANA}}"
                                            Foreground="#C7DFE7" TextWrapping="Wrap"/>
-                                <TextBlock Text="{{HORA}} · {{PERIODO}} · {{MUSICA_ANTERIOR}} · {{MUSICA_ATUAL}} · {{PROXIMA_MUSICA}}"
+                                <TextBlock Text="{}{{HORA}} · {{PERIODO}} · {{MUSICA_ANTERIOR}} · {{MUSICA_ATUAL}} · {{PROXIMA_MUSICA}}"
                                            Foreground="#C7DFE7" TextWrapping="Wrap" Margin="0,6,0,0"/>
-                                <TextBlock Text="{{ARTISTA}} · {{TEMPERATURA}} · {{SENSACAO}} · {{TEMPO_AGORA}}"
+                                <TextBlock Text="{}{{ARTISTA}} · {{TEMPERATURA}} · {{SENSACAO}} · {{TEMPO_AGORA}}"
                                            Foreground="#C7DFE7" TextWrapping="Wrap" Margin="0,6,0,0"/>
                                 <TextBlock Text="Dicas: 'Faça uma abertura vibrante e regional, em 2 parágrafos'; 'Desanuncie a música já tocada e apresente a próxima'; 'Crie uma fala nova para este bloco'."
                                            Foreground="#DBEEF0" TextWrapping="Wrap" Margin="0,8,0,0"/>
