@@ -357,7 +357,14 @@ public partial class TtsProgrammeProductionWindow : Window
     }
 
     private void BlocksList_SelectionChanged(object sender,SelectionChangedEventArgs e)
-        => DisplaySelected();
+    {
+        DisplaySelected();
+        if(SelectedBlock is {Edition.Phase:TtsEditionPhase.WaitingForLiveFacts})
+            Status.Text="HORA CERTA / DADOS AO VIVO: este comando depende "+
+                "do instante real de reprodução e não é produzido aqui. "+
+                "Para escrever, aprovar e gerar voz agora, clique "+
+                "+ FALA LIVRE ou selecione um dos 6 blocos do programa.";
+    }
 
     private void DisplaySelected()
     {
