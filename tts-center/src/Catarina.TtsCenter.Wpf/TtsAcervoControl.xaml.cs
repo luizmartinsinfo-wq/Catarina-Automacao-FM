@@ -8,6 +8,7 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Data;
 using Catarina.TtsCenter;
 
 namespace Catarina.TtsCenter.Wpf;
@@ -48,6 +49,8 @@ public partial class TtsAcervoControl : UserControl
     {
         InitializeComponent();
         ShortcutList.ItemsSource = _visible;
+        CollectionViewSource.GetDefaultView(_visible).GroupDescriptions
+            .Add(new PropertyGroupDescription(nameof(TtsAcervoShortcut.Program)));
     }
 
     public void LoadCatalogue(TtsProductionCatalogue catalogue)
@@ -58,20 +61,9 @@ public partial class TtsAcervoControl : UserControl
         _catalogue=catalogue;
         var programs = catalogue.Programs.ToDictionary(x=>x.Id,StringComparer.OrdinalIgnoreCase);
         var voices = catalogue.Voices.ToDictionary(x=>x.Id,StringComparer.OrdinalIgnoreCase);
-        var presetShortcuts = catalogue.Presets
-            .Where(p => p.AutomationMode != AutomationMode.Scheduled)
-            .Select(p => new TtsAcervoShortcut(
-                p.Id,
-                CommandCode.ForPreset(p.Id),
-                p.Name,
-                programs[p.ProgramId].Name + " · " + voices[p.VoiceId].StageName +
-                    " · " + p.Kind,
-                programs[p.ProgramId].Name,
-                voices[p.VoiceId].StageName,
-                p.AutomationMode))
-            .ToArray();
-        var recipeShortcuts = catalogue.Recipes
-            .Where(r=>r.Trigger==TtsRecipeTrigger.PlaylistCode)
+         var recipeShortcuts = catalogue.Recipes
+            .Where(r=>r.Trigger==TtsRecipeTrigger.PlaylistCode &&
+                r.Enabled)
             .Select(r=>
             {
                 var preset=catalogue.Presets.Single(p=>
@@ -85,7 +77,7 @@ public partial class TtsAcervoControl : UserControl
                     program.Name,voice.StageName,preset.AutomationMode,
                     GradeCode:true,Enabled:r.Enabled);
             });
-        _all = recipeShortcuts.Concat(presetShortcuts)
+        _all = recipeShortcuts
             .OrderBy(p=>p.Program,StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(p=>p.Title,StringComparer.CurrentCultureIgnoreCase)
             .ToList();
@@ -108,8 +100,8 @@ public partial class TtsAcervoControl : UserControl
             _visible.Add(item);
         InsertButton.IsEnabled = false;
         StatusText.Text = _visible.Count == 0
-            ? "Nenhum comando encontrado."
-            : $"{_visible.Count} comandos disponíveis. Selecione um para inserir.";
+            ? "Nenhum comando habilitado neste acervo. Cadastre e publique na Central TTS."
+            : $"{_visible.Count} comandos cadastrados. Arraste para um ponto permitido da grade.";
     }
 
     private void ShortcutList_SelectionChanged(object sender,
