@@ -137,6 +137,26 @@ public sealed class TtsEditorialEditionStore
         return result.OrderBy(x=>x.BlockId,StringComparer.Ordinal).ToArray();
     }
 
+    /// <summary>
+    /// Removes one occurrence from the active edition, preserving its audio
+    /// on disk and archiving the original JSON so it can be recovered.
+    /// Does not delete the reusable command, prompt, or any other occurrence.
+    /// </summary>
+    public void ArchiveEdition(string editionId)
+    {
+        var original=FileFor(editionId);
+        if(!File.Exists(original))
+            throw new FileNotFoundException("A fala não existe mais nesta edição.",original);
+        var archived=Path.Combine(_folder,"ArchivedEditions");
+        Directory.CreateDirectory(archived);
+        var destination=Path.Combine(archived,
+            editionId.ToUpperInvariant()+"."+
+            DateTime.UtcNow.ToString("yyyyMMddHHmmssfffffff")+".deleted.json");
+        // Atomic rename inside the same volume: a partially deleted JSON
+        // cannot be loaded as an active speech.
+        File.Move(original,destination);
+    }
+
     public void Save(TtsEditorialEdition edition)
     {
         ArgumentNullException.ThrowIfNull(edition);
