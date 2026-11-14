@@ -65,6 +65,7 @@ public partial class TtsProgrammeProductionWindow : Window
     private readonly TtsProductionCatalogue _catalogue;
     private readonly Action<TtsProductionWorkOrder> _openNative;
     private readonly Func<TtsProductionWorkOrder,Task<TtsReadyAudio>> _generateVoice;
+    private readonly Func<TtsEditorialEdition,TtsSpeechPreset,string> _publish;
     private readonly TtsEditorialEditionStore _store=new();
     private readonly TtsVoicePerformanceStore _voiceStyles=new();
     private readonly ObservableCollection<ProductionBlock> _blocks=[];
@@ -78,12 +79,14 @@ public partial class TtsProgrammeProductionWindow : Window
 
     public TtsProgrammeProductionWindow(TtsProductionCatalogue catalogue,
         Action<TtsProductionWorkOrder> openNative,
-        Func<TtsProductionWorkOrder,Task<TtsReadyAudio>> generateVoice)
+        Func<TtsProductionWorkOrder,Task<TtsReadyAudio>> generateVoice,
+        Func<TtsEditorialEdition,TtsSpeechPreset,string> publish)
     {
         InitializeComponent();
         _catalogue=catalogue??throw new ArgumentNullException(nameof(catalogue));
         _openNative=openNative??throw new ArgumentNullException(nameof(openNative));
         _generateVoice=generateVoice??throw new ArgumentNullException(nameof(generateVoice));
+        _publish=publish??throw new ArgumentNullException(nameof(publish));
         _initializing=true;
         BlocksList.ItemsSource=_blocks;
         ProgramPicker.ItemsSource=_catalogue.Programs.OrderBy(x=>x.Name).ToArray();
@@ -745,6 +748,55 @@ public partial class TtsProgrammeProductionWindow : Window
         }
         Clipboard.SetText(edition.Script);
         Status.Text="Roteiro aprovado copiado para leitura do locutor ao vivo.";
+    }
+
+    private void PublishToAcervo_Click(object sender,RoutedEventArgs e)
+    {
+        if(_busy || SelectedBlock is not ProductionBlock block)
+            return;
+        var edition=block.Edition;
+        if(edition.DependsOnLiveData)
+        {
+            Status.Text="Comando dinâmico: precisa dos dados reais e do gerador "+
+                "automático da grade, não pode virar texto fixo.";
+            return;
+        }
+        if(string.IsNullOrWhiteSpace(edition.Script) ||
+           edition.ScriptHash!=edition.ApprovedScriptHash ||
+           edition.Delivery==TtsEditionDelivery.LivePresenterText)
+        {
+            Status.Text="Aprove o texto no modo de voz antes de publicar "+
+                "a fala fixa no acervo de reprodução.";
+            return;
+        }
+        if(!string.IsNullOrWhiteSpace(edition.PublishedRecipeCode))
+        {
+            Status.Text="Esta versão já foi publicada como "+
+                edition.PublishedRecipeCode+". Para alterar, revise "+
+                "a publicação na Central de Rotinas.";
+            return;
+        }
+        if(MessageBox.Show(this,
+            "Publicar esta fala como comando FIXO da grade?\n"+
+            "O texto aprovado será reutilizado nas próximas inserções. "+
+            "Para falar algo diferente a cada execução, use a rotina "+
+            "automática dinâmica, ainda em homologação.",
+            "Publicar comando no acervo",
+            MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)
+            return;
+        try
+        {
+            var code=_publish(edition,block.Preset);
+            Update(block,edition with {PublishedRecipeCode=code});
+            Status.Text="Comando publicado: "+code+
+                ". Ele aparecerá no Acervo após retornar ao Estúdio.";
+        }
+        catch(Exception ex) when(ex is InvalidDataException or IOException or
+            InvalidOperationException or UnauthorizedAccessException or
+            ArgumentException)
+        {
+            Status.Text="Não foi possível publicar: "+ex.Message;
+        }
     }
 
     private void Prompter_Click(object sender,RoutedEventArgs e)
