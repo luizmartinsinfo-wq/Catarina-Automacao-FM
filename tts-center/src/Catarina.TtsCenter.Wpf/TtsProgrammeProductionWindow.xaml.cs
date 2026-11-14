@@ -608,8 +608,15 @@ public partial class TtsProgrammeProductionWindow : Window
         }
         // Changing the topic/notes invalidates an old script. A one-click
         // request must regenerate it rather than approve stale material.
+        if(block.Edition.IsReadyToPlay)
+        {
+            Status.Text="Este áudio já está pronto. Use OUVIR (TESTE) "+
+                "ou arraste o arquivo para a grade.";
+            return;
+        }
         var hasScript=!string.IsNullOrWhiteSpace(block.Edition.Script) &&
-            block.Edition.Phase==TtsEditionPhase.TextNeedsReview;
+            block.Edition.Phase is (TtsEditionPhase.TextNeedsReview or
+                TtsEditionPhase.TextApproved);
         if(MessageBox.Show(this,
             (hasScript
               ? "Usar o texto que está no editor, aprovar e gerar voz sem outra confirmação?"
