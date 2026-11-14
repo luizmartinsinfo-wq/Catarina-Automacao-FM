@@ -29,6 +29,18 @@ internal static class TtsRadioStudioReworkAcceptance
               free.VoiceId==ac.DefaultVoiceId &&
               TtsFreeSpeechPreset.ForProgram(ac).Id==free.Id,
             "fala livre estável usa locutor do programa e não exige relógio/AR");
+        var six=TtsFreeSpeechPreset.ProductionSlots(ac);
+        Check(six.Count==6 &&
+              six.Select(x=>x.Id).Distinct().Count()==6 &&
+              six.All(x=>x.ProgramId=="acorda_catarina" &&
+                  !x.RequiresVerifiedContext) &&
+              six.First().Kind==SpeechKind.Opening &&
+              six.Last().Kind==SpeechKind.Closing &&
+              six[1].ScriptPrompt.Contains("Piter Xóier") &&
+              six[3].ScriptPrompt.Contains("comunidades"),
+            "Acorda Catarina oferece seis blocos editoriais não dinâmicos, "+
+            "sem depender da hora certa");
+        studio.Presets.AddRange(six);
         studio.Presets.Add(free);
         var code=CommandCode.ForPreset(free.Id);
         studio.Recipes.Add(new TtsProductionRecipe(
@@ -51,6 +63,10 @@ internal static class TtsRadioStudioReworkAcceptance
         Check(ready.Phase==TtsEditionPhase.TextApproved &&
               ready.ScriptHash==ready.ApprovedScriptHash,
             "texto manual de fala livre pode ser aprovado para gerar Google TTS");
+        Check(TtsFreeSpeechPreset.MayUseOneClickVoice(six[0],draft) &&
+              TtsFreeSpeechPreset.IsProductionHelper(six[5]),
+            "os modelos simples do programa também permitem texto e voz "+
+            "num único comando");
         Check(!TtsFreeSpeechPreset.MayUseOneClickVoice(
                   free,draft with {Delivery=TtsEditionDelivery.LivePresenterText}) &&
               !TtsFreeSpeechPreset.MayUseOneClickVoice(
