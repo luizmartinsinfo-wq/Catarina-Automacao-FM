@@ -158,9 +158,13 @@ public partial class TtsAcervoControl : UserControl
             StatusText.Text="Este atalho é de produção manual; clique INSERIR para abrir a voz.";
             return;
         }
-        if(_catalogue is null ||
-           !TtsGradeCommandGate.TryAuthorize(_catalogue,selected.Command,
-               out _,out var reason))
+        if(_catalogue is null)
+        {
+            StatusText.Text="Catálogo TTS indisponível. Reabra a Central.";
+            return;
+        }
+        if(!TtsGradeCommandGate.TryAuthorize(_catalogue,selected.Command,
+            out _,out var reason))
         {
             StatusText.Text=reason;
             return;
