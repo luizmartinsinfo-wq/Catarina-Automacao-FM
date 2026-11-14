@@ -88,9 +88,11 @@ public partial class TtsProgrammeProductionWindow : Window
         // published as executable recipes to the persistent catalogue.
         foreach(var program in _catalogue.Programs)
         {
-            var free=TtsFreeSpeechPreset.ForProgram(program);
-            if(!_catalogue.Presets.Any(p=>p.Id==free.Id))
-                _catalogue.Presets.Add(free);
+            var helpers=new[]{TtsFreeSpeechPreset.ForProgram(program)}
+                .Concat(TtsFreeSpeechPreset.ProductionSlots(program));
+            foreach(var helper in helpers)
+                if(!_catalogue.Presets.Any(p=>p.Id==helper.Id))
+                    _catalogue.Presets.Add(helper);
         }
         _openNative=openNative??throw new ArgumentNullException(nameof(openNative));
         _generateVoice=generateVoice??throw new ArgumentNullException(nameof(generateVoice));
@@ -168,7 +170,7 @@ public partial class TtsProgrammeProductionWindow : Window
         var run=RunIdBox.Text.Trim();
         if(run.Length<3 || run.Length>120)
             throw new InvalidDataException("Informe a edição e data do programa.");
-        var source=preset.Id==TtsFreeSpeechPreset.ForProgram(program).Id
+        var source=TtsFreeSpeechPreset.IsProductionHelper(preset)
             ? null
             : _catalogue.Recipes.FirstOrDefault(r=>
                 r.PresetId.Equals(preset.Id,StringComparison.OrdinalIgnoreCase));
@@ -285,7 +287,8 @@ public partial class TtsProgrammeProductionWindow : Window
         var program=SelectedProgram;
         if(program is null)return;
         var presets=_catalogue.Presets.Where(p=>p.ProgramId==program.Id &&
-            p.Id!=TtsFreeSpeechPreset.ForProgram(program).Id)
+            p.Id!=TtsFreeSpeechPreset.ForProgram(program).Id &&
+            !NeedsLiveFacts(p))
             .OrderBy(p=>p.Name).ToArray();
         if(presets.Length==0)
         {
@@ -598,9 +601,9 @@ public partial class TtsProgrammeProductionWindow : Window
         if(!TtsFreeSpeechPreset.MayUseOneClickVoice(
             block.Preset,block.Edition))
         {
-            Status.Text="Geração direta de texto e voz é exclusiva da "+
-                "FALA LIVRE. Para hora certa, notícias ou música, "+
-                "use dados reais e a revisão específica.";
+            Status.Text="Geração direta de texto e voz está disponível "+
+                "para FALA LIVRE e modelos editoriais simples. "+
+                "Hora certa, notícias e músicas dependem de dados reais.";
             return;
         }
         // Changing the topic/notes invalidates an old script. A one-click
