@@ -84,6 +84,14 @@ public partial class TtsProgrammeProductionWindow : Window
     {
         InitializeComponent();
         _catalogue=catalogue??throw new ArgumentNullException(nameof(catalogue));
+        // These are ephemeral production helpers. They are NOT silently
+        // published as executable recipes to the persistent catalogue.
+        foreach(var program in _catalogue.Programs)
+        {
+            var free=TtsFreeSpeechPreset.ForProgram(program);
+            if(!_catalogue.Presets.Any(p=>p.Id==free.Id))
+                _catalogue.Presets.Add(free);
+        }
         _openNative=openNative??throw new ArgumentNullException(nameof(openNative));
         _generateVoice=generateVoice??throw new ArgumentNullException(nameof(generateVoice));
         _publish=publish??throw new ArgumentNullException(nameof(publish));
@@ -136,11 +144,13 @@ public partial class TtsProgrammeProductionWindow : Window
         PresetPicker.ItemsSource=program is null
             ? Array.Empty<TtsSpeechPreset>()
             : _catalogue.Presets.Where(p=>p.ProgramId==program.Id)
-                .OrderBy(p=>p.Name).ToArray();
+                .OrderBy(p=>p.Id==TtsFreeSpeechPreset.ForProgram(program).Id?0:1)
+                .ThenBy(p=>p.Name).ToArray();
         PresetPicker.SelectedIndex=0;
         RunIdBox.Text=DateTime.Now.ToString("yyyy-MM-dd")+"/"+
             (program?.Id??"programa");
-        BatchStatus.Text="Escolha falas do programa ou adicione todas as cadastradas.";
+        BatchStatus.Text="Para começar sem cadastro, clique FALA LIVRE. "+
+            "Texto e voz não exigem hora certa nem comando da grade.";
         DisplaySelected();
     }
 
@@ -192,6 +202,31 @@ public partial class TtsProgrammeProductionWindow : Window
         _blocks.Add(row);
         BlocksList.SelectedItem=row;
         return row;
+    }
+
+    private void AddFreeSpeech_Click(object sender,RoutedEventArgs e)
+    {
+        if(_busy)return;
+        var program=SelectedProgram;
+        if(program is null)
+        {
+            Status.Text="Escolha primeiro o programa.";
+            return;
+        }
+        try
+        {
+            DeliveryPicker.SelectedIndex=1;
+            var preset=_catalogue.Presets.Single(p=>
+                p.Id==TtsFreeSpeechPreset.ForProgram(program).Id);
+            AddBlock(preset);
+            Status.Text="FALA LIVRE criada. Escreva sua orientação e clique "+
+                "GERAR TEXTO E VOZ, ou cole um roteiro e aprove.";
+        }
+        catch(Exception ex) when(ex is InvalidOperationException or
+            InvalidDataException or IOException)
+        {
+            Status.Text="Não foi possível criar fala livre: "+ex.Message;
+        }
     }
 
     private void AddBlock_Click(object sender,RoutedEventArgs e)
@@ -247,7 +282,8 @@ public partial class TtsProgrammeProductionWindow : Window
         if(_busy)return;
         var program=SelectedProgram;
         if(program is null)return;
-        var presets=_catalogue.Presets.Where(p=>p.ProgramId==program.Id)
+        var presets=_catalogue.Presets.Where(p=>p.ProgramId==program.Id &&
+            p.Id!=TtsFreeSpeechPreset.ForProgram(program).Id)
             .OrderBy(p=>p.Name).ToArray();
         if(presets.Length==0)
         {
@@ -552,6 +588,61 @@ public partial class TtsProgrammeProductionWindow : Window
         var revised=TtsEditorialWorkflow.SetGeneratedOrEditedText(
             block.Edition,text) with {Sources=sources};
         Update(block,revised);
+    }
+
+    private async void OneClickVoice_Click(object sender,RoutedEventArgs e)
+    {
+        if(_busy || SelectedBlock is not ProductionBlock block)return;
+        if(!TtsFreeSpeechPreset.MayUseOneClickVoice(
+            block.Preset,block.Edition))
+        {
+            Status.Text="Geração direta de texto e voz é exclusiva da "+
+                "FALA LIVRE. Para hora certa, notícias ou música, "+
+                "use dados reais e a revisão específica.";
+            return;
+        }
+        var hasScript=!string.IsNullOrWhiteSpace(block.Edition.Script);
+        if(MessageBox.Show(this,
+            (hasScript
+              ? "Usar o texto que está no editor, aprovar e gerar voz sem outra confirmação?"
+              : "Gerar uma fala inédita pela OpenAI, aprovar automaticamente e gerar voz Google?")+
+            "\n\nA geração utiliza créditos das APIs e o resultado deverá "+
+            "ser ouvido antes de ir ao ar.",
+            "FALA LIVRE · Produção rápida",
+            MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)
+            return;
+        SetBusy(true);
+        try
+        {
+            if(!hasScript)
+            {
+                Status.Text="FALA LIVRE: criando texto de rádio...";
+                await GenerateTextForAsync(block);
+            }
+            if(block.Edition.Phase==TtsEditionPhase.TextNeedsReview)
+            {
+                var approved=TtsEditorialWorkflow.ApproveText(block.Edition);
+                Update(block,approved);
+            }
+            if(block.Edition.Phase!=TtsEditionPhase.TextApproved)
+                throw new InvalidOperationException(
+                    "O texto não está pronto para gerar voz. "+
+                    "Confira o roteiro no editor.");
+            Status.Text="Texto aprovado; gerando áudio com o Google...";
+            await GenerateVoiceForAsync(block);
+            Status.Text="Áudio gerado e salvo! Clique OUVIR (TESTE) "+
+                "antes de arrastar para a grade.";
+        }
+        catch(OperationCanceledException)
+        {
+            Status.Text="Produção cancelada. A fala foi preservada.";
+        }
+        catch(Exception ex) when(ex is IOException or InvalidDataException or
+            InvalidOperationException or HttpRequestException or TimeoutException)
+        {
+            Status.Text="Produção rápida interrompida: "+ex.Message;
+        }
+        finally{SetBusy(false);}
     }
 
     private async void GenerateText_Click(object sender,RoutedEventArgs e)
