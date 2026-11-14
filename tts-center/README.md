@@ -704,3 +704,60 @@ reconhecer `Catarina.TtsCenter.Command.V1` sem deixar o handler de
 O script `verify_tts_native_pilot.py` valida os ganchos esperados no ZIP
 histórico antes de qualquer publicação. A validação estática não
 substitui o teste real no Windows. **Não habilitar no ar sem homologação.**
+
+## Reorganização aprovada — três ambientes (piloto de teste V5)
+
+As três telas são separadas, conforme as fotos do operador:
+
+**1. Locutor Inteligente no Estúdio:** o painel nativo mantém o visual
+aprovado, mas remove as antigas demonstrações/categorias genéricas.
+Exibe `TtsAcervoControl` com os códigos de receitas **habilitadas**,
+agrupadas por programa, e os acessos **Central de Operações** e
+**Ouvir refrão da próxima música** (somente se o botão anterior
+já existir). Este acervo não deve inventar arquivos nem mostrar a
+locução como áudio PRONTO antes da verificação real. A soltura no bloco
+futuro ainda segue as restrições do piloto de TTS fixo.
+
+**2. Central de Produção:** gera falas do programa individualmente ou em
+lote, permite excluir uma ocorrência específica com confirmação e
+arquivamento do JSON em `ArchivedEditions`, sem apagar o modelo,
+comando ou o arquivo de áudio. A tela tem dicas de variáveis
+`{{RADIO}}`, `{{PROGRAMA}}`, `{{DATA}}`, `{{HORA}}`,
+`{{MUSICA_ATUAL}}`, `{{PROXIMA_MUSICA}}`, `{{TEMPERATURA}}` e
+outras, distinguindo informação estável de fatos do AR que exigem
+consulta no instante da reprodução.
+
+O seletor de modelos oferece **GPT-6 Astra (máxima qualidade,
+custo maior)**, **GPT-6.1 Sol (alta)** e **GPT-4.1 mini (econômica)**.
+O roteiro usa instruções de locução desenvolvida e perfis por tipo de
+quadro, rejeitando saídas de uma só frase para falas que exigem mais
+conteúdo. IA nunca deve inventar fatos jornalísticos, clima ou música.
+Revisar e aprovar textos continua sendo obrigatório no modo manual.
+**Publicar fala fixa no acervo** cria código `@TTS_P0001` etc.,
+armazenando o mesmo texto e modelo do locutor no cadastro nativo.
+Falas dinâmicas não podem ser publicadas erroneamente como fixas.
+
+**3. Locutores e Estilos:** a Central oferece uma janela própria para
+guardar vários estilos por voz física e por programa, com instruções de
+ritmo, emoção e personalidade; na produção, o estilo selecionado
+alimenta o roteiro OpenAI e a instrução Google de voz com identidade
+de cache distinta. As credenciais continuam salvas uma única vez no
+Windows. Configuração de trilha **por programa** já existe na Central
+administrativa. A trilha opcional por estilo/comando está cadastrável,
+mas a mixagem da trilha por estilo ainda precisa ser integrada e testada
+no motor de áudio (não é tocada automaticamente por esse cadastro).
+
+### Limites de segurança ainda em vigor
+
+- O motor de execução oficial e `MainWindow.xaml` continuam intactos.
+- Falas dinâmicas de relógio, clima, músicas e teaser após intervalo
+  **não estão liberadas ao AR automaticamente**, embora já existam
+  políticas de frescor e identidade do item.
+- A qualidade OpenAI **não** implica que o modelo selecionado esteja
+  liberado para a chave API do operador. O erro de permissão indica
+  selecionar GPT-6.1 Sol ou modelo autorizado.
+- O recurso de refrão usa ainda a implementação anterior da pré-escuta;
+  a lógica de procurar especificamente a música após o intervalo
+  permanece pendente de adaptação e testes.
+- O ZIP gerador Windows pode baixar o código e compilar, mas não
+  constitui EXE validado. O teste da V41 sempre é fora do ar.
