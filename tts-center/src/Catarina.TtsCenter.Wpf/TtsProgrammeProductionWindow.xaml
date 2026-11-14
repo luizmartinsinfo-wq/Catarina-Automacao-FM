@@ -45,6 +45,7 @@
                     <ColumnDefinition Width="1.25*"/>
                     <ColumnDefinition Width="1.25*"/>
                     <ColumnDefinition Width="1*"/>
+                    <ColumnDefinition Width="1.2*"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" Margin="0,0,10,0">
                     <TextBlock Text="PROGRAMA" Style="{StaticResource Caption}" Margin="0,0,0,5"/>
@@ -62,6 +63,11 @@
                 <StackPanel Grid.Column="3">
                     <TextBlock Text="INSERIR FALA" Style="{StaticResource Caption}" Margin="0,0,0,5"/>
                     <ComboBox x:Name="PresetPicker" Height="34" DisplayMemberPath="Name"/>
+                </StackPanel>
+                <StackPanel Grid.Column="4" Margin="8,0,0,0">
+                    <TextBlock Text="QUALIDADE OPENAI" Style="{StaticResource Caption}" Margin="0,0,0,5"/>
+                    <ComboBox x:Name="TextModelPicker" Height="34"
+                              DisplayMemberPath="Label" ToolTip="Astra = maior qualidade/custo; Sol = equilíbrio; Mini = econômico."/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -83,6 +89,9 @@
                                     Background="#176E62" Click="AddEntire_Click"/>
                             <Button Content="↻ ABRIR EDIÇÃO SALVA"
                                     Style="{StaticResource Action}" Click="LoadSaved_Click"/>
+                            <Button Content="✕ EXCLUIR FALA SELECIONADA"
+                                    Style="{StaticResource Action}" Background="#70403F"
+                                    Click="RemoveSelected_Click"/>
                         </WrapPanel>
                         <TextBlock Text="Cada bloco recebe seu próprio texto e código, mesmo quando a fala se repete."
                                    Style="{StaticResource Caption}" Margin="0,6,0,13"/>
@@ -140,6 +149,22 @@
                                  TextChanged="NotesBox_TextChanged"
                                  TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
                                  Background="#0E1B27" Foreground="#F0FAFB" Padding="9"/>
+                        <Expander Header="⊕ SUGESTÕES DE COMANDOS E VARIÁVEIS (clique para abrir)"
+                                  Foreground="#A3E9D0" FontWeight="SemiBold"
+                                  Margin="0,8,0,0" IsExpanded="False">
+                            <StackPanel Margin="8,8,4,8">
+                                <TextBlock Text="{{RADIO}} · {{PROGRAMA}} · {{DATA}} · {{DIA_SEMANA}}"
+                                           Foreground="#C7DFE7" TextWrapping="Wrap"/>
+                                <TextBlock Text="{{HORA}} · {{PERIODO}} · {{MUSICA_ANTERIOR}} · {{MUSICA_ATUAL}} · {{PROXIMA_MUSICA}}"
+                                           Foreground="#C7DFE7" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                <TextBlock Text="{{ARTISTA}} · {{TEMPERATURA}} · {{SENSACAO}} · {{TEMPO_AGORA}}"
+                                           Foreground="#C7DFE7" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                <TextBlock Text="Dicas: 'Faça uma abertura vibrante e regional, em 2 parágrafos'; 'Desanuncie a música já tocada e apresente a próxima'; 'Crie uma fala nova para este bloco'."
+                                           Foreground="#DBEEF0" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                                <TextBlock Text="IMPORTANTE: hora, tempo e músicas exigem confirmação do relógio/AR perto do disparo. Não são preenchidos antecipadamente no roteiro comum."
+                                           Foreground="#FFD49C" TextWrapping="Wrap" Margin="0,7,0,0"/>
+                            </StackPanel>
+                        </Expander>
                     </StackPanel>
                     <Grid Grid.Row="2">
                         <Grid.RowDefinitions>
