@@ -1,0 +1,131 @@
+<Window x:Class="Catarina.TtsCenter.Wpf.TtsDialogueWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Catarina · Produção de Diálogos TTS · TESTE"
+        Width="1030" Height="830" MinWidth="800" MinHeight="650"
+        WindowStartupLocation="CenterOwner" Background="#101924"
+        Foreground="#F0F7FB" FontFamily="Segoe UI">
+    <Window.Resources>
+        <Style TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style TargetType="TextBox">
+            <Setter Property="Padding" Value="12,9"/>
+            <Setter Property="Background" Value="#162737"/>
+            <Setter Property="Foreground" Value="#F2FAFC"/>
+            <Setter Property="BorderBrush" Value="#3A6375"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="AcceptsReturn" Value="True"/>
+        </Style>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="12,9"/>
+            <Setter Property="Margin" Value="4,2"/>
+            <Setter Property="MinHeight" Value="38"/>
+            <Setter Property="Background" Value="#254D60"/>
+            <Setter Property="Foreground" Value="#F5FCFF"/>
+        </Style>
+    </Window.Resources>
+    <Grid Margin="19">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel Grid.Row="0" Margin="0,0,0,14">
+            <TextBlock Text="PRODUÇÃO DE DIÁLOGOS · OPENAI + GOOGLE" FontWeight="Bold"
+                       Foreground="#75E4C5" FontSize="24"/>
+            <TextBlock Text="Prepare o roteiro, confira as fontes e produza o áudio. Depois clique PUBLICAR PARA O LOCUTOR. O painel ao vivo é separado."
+                       Foreground="#B9CCD6" FontSize="13" Margin="0,8,0,0"/>
+            <TextBlock Text="TESTE OFF-AIR · Nesta janela não existe PLAY. A reprodução manual ocorre somente no painel do locutor."
+                       Foreground="#F5C68B" FontSize="12" Margin="0,8,0,0"/>
+        </StackPanel>
+        <StackPanel Grid.Row="1" Margin="0,0,0,12">
+            <TextBlock Text="Quadro / convidado" FontWeight="SemiBold" Margin="0,0,0,5"/>
+            <ComboBox x:Name="DialoguePicker" Height="36" Background="#D8EEF4"
+                      Foreground="#17242F" DisplayMemberPath="Title"
+                      SelectionChanged="DialoguePicker_SelectionChanged"/>
+            <WrapPanel Margin="0,10,0,4">
+                <Button x:Name="PrepareAllButton"
+                        Content="✦ PREPARAR TEXTO + VOZ (OPENAI → GOOGLE)"
+                        Click="PrepareAll_Click" Background="#146F74" FontWeight="Bold"/>
+                <Button x:Name="GenerateTextButton" Content="GERAR / REFAZER TEXTO OPENAI"
+                        Click="GenerateText_Click"/>
+            </WrapPanel>
+            <Expander Header="Informações extras para orientar a pesquisa (opcional)"
+                      Foreground="#C5D8E3" Margin="0,6,0,0">
+                <TextBox x:Name="VerifiedContext" MinHeight="56" Margin="0,7,0,0"
+                         VerticalScrollBarVisibility="Auto"
+                         ToolTip="Opcional. A previsão automática usa pesquisa web; para notícia específica, informe assunto ou link."/>
+            </Expander>
+            <TextBlock x:Name="ApiConnectionsState" Foreground="#B9D4DF"
+                       Margin="4,8,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <Border Background="#173E49" CornerRadius="10" Padding="16" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock x:Name="HostOpeningLabel" Text="1 · LUIZ · AO VIVO"
+                                   Foreground="#8CF2D3" FontSize="15" FontWeight="Bold"/>
+                        <TextBlock Text="Leia ou adapte livremente esta chamada no microfone."
+                                   Foreground="#B8D7DC" Margin="0,6,0,8"/>
+                        <TextBox x:Name="HostOpening" MinHeight="88" MaxHeight="180"
+                                 VerticalScrollBarVisibility="Auto"/>
+                    </StackPanel>
+                </Border>
+                <Border Background="#23314F" CornerRadius="10" Padding="16" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock x:Name="GuestLabel" Text="2 · CONVIDADO · TTS GRAVADO"
+                                   Foreground="#C6C1FF" FontSize="15" FontWeight="Bold"/>
+                        <TextBlock Text="É exatamente este texto que a voz TTS vai responder. Ajuste-o antes de gerar."
+                                   Foreground="#CFD4E9" Margin="0,6,0,8"/>
+                        <TextBox x:Name="GuestResponse" MinHeight="132" MaxHeight="320"
+                                 VerticalScrollBarVisibility="Auto"/>
+                        <Expander Header="Regras de estilo do convidado (consulta)" Foreground="#CBD9F4" Margin="0,7,0,3">
+                            <TextBlock x:Name="GuestStyle" Foreground="#B7C7EE"
+                                       FontSize="11" Margin="0,7,0,7"/>
+                        </Expander>
+                        <TextBlock x:Name="SourceLinks" TextWrapping="Wrap"
+                                   Foreground="#C7E2FF" Margin="0,9,0,3"/>
+                        <WrapPanel>
+                            <Button x:Name="GenerateButton" Content="GERAR / REFAZER VOZ GOOGLE"
+                                    Click="Generate_Click" Background="#176F75"/>
+                            <Button Content="Carregar WAV/MP3 pronto"
+                                    Click="ImportAudio_Click"/>
+                            <Button x:Name="PublishButton"
+                                    Content="✓ PUBLICAR PARA O LOCUTOR"
+                                    Click="Publish_Click" IsEnabled="False"
+                                    Background="#1B755B" FontWeight="Bold"/>
+                            <Button x:Name="PlayButton" Visibility="Collapsed"
+                                    Content="PLAY" Click="Play_Click" IsEnabled="False"/>
+                            <Button x:Name="StopButton" Visibility="Collapsed"
+                                    Content="PARAR" Click="Stop_Click" IsEnabled="False"/>
+                        </WrapPanel>
+                        <TextBlock x:Name="GuestStateText" Margin="0,7,0,0"
+                                   Foreground="#F7D38F"
+                                   Text="Áudio não preparado · PLAY indisponível"/>
+                    </StackPanel>
+                </Border>
+                <Border Background="#173E49" CornerRadius="10" Padding="16" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock x:Name="HostReturnLabel" Text="3 · LUIZ · RETORNO AO VIVO"
+                                   Foreground="#8CF2D3" FontSize="15" FontWeight="Bold"/>
+                        <TextBlock Text="O Catarina não lerá essa parte. O locutor encerra o diálogo ao vivo."
+                                   Foreground="#B8D7DC" Margin="0,6,0,8"/>
+                        <TextBox x:Name="HostReturn" MinHeight="78" MaxHeight="170"
+                                 VerticalScrollBarVisibility="Auto"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+        <Grid Grid.Row="3" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock x:Name="Status" Grid.Column="0" VerticalAlignment="Center"
+                       Foreground="#C9DCE4" Text="Sem reprodução automática."
+                       Margin="0,0,12,0"/>
+            <Button Grid.Column="1" x:Name="DoneButton" Content="RETORNO"
+                    Visibility="Collapsed" Click="Done_Click" IsEnabled="False"/>
+        </Grid>
+    </Grid>
+</Window>

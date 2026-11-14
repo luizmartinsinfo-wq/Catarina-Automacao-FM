@@ -1,0 +1,56 @@
+CATARINA AUTOMACAO FM - V41 + CENTRAL TTS / DIALOGO
+VERSAO EXPERIMENTAL OFF-AIR - WINDOWS 11 x64
+================================================
+
+ATENCAO: NAO USAR NO AR. NAO SUBSTITUIR O CATARINA ATUAL.
+
+ESTE PACOTE EXISTE PARA VALIDAR A INTERFACE E A LOGICA DA CENTRAL TTS,
+SEM ALTERAR A INSTALACAO OFICIAL.
+
+RECOMENDACAO: testar em outro computador Windows 11, usando conta de
+usuario de testes. O app pode usar pastas de estado do CatarinaNative
+no perfil do Windows, entao NAO abra a mesma instalacao no perfil da
+radio que ja esta funcionando ao vivo. Faca backup antes.
+
+COMO TESTAR:
+1. Extraia todos os arquivos do pacote para uma nova pasta.
+2. Execute Catarina.Native.exe.
+3. Na aba LOCUTOR INTELIGENTE / TTS procure:
+   - ACERVO TTS - PRODUZIR
+   - CENTRAL DE LOCUTORES E PROMPTS
+   - ACOMPANHAMENTO TTS
+   - DIALOGO AO VIVO + TTS - TESTE
+4. Em DIALOGO escolha Bom Dia 87 / Previsao com Carlos ou
+   Horoscopo com Julia.
+5. Leia o texto do apresentador; confira e preencha a fonte e os
+   dados atuais. Escreva o texto exato da resposta do TTS.
+6. Escolha entre GERAR RESPOSTA TTS (requer chave/creditos do provedor,
+   podendo haver cobranca) ou CARREGAR WAV/MP3 PRONTO para testes
+   sem chamadas de API.
+7. Use PLAY MANUAL - PRE-ESCUTA quando o locutor terminar a chamada.
+8. Confira a devolucao do texto ao apresentador e marque RETORNO LIDO.
+
+IMPORTANTE SOBRE SAIDA DE AUDIO:
+O botao PLAY desta tela emite somente na saida PADRAO DO WINDOWS;
+NAO e uma saida dedicada AR do Catarina e NAO garante saida no ar.
+Nao ligue a saida padrao a emissora para tentar usar em transmissao.
+A integracao com a placa AR sera uma etapa especifica de homologacao.
+
+TRILHAS:
+Pastas gerais e por programa, rodizio, loop e volumes foram
+implementados na area de configuracoes. A mixagem automatica da
+trilha durante o dialogo AINDA NAO esta conectada ao AR.
+
+INDICADORES DOS CARTOES:
+O novo componente colorido TTS foi compilado como modulo isolado,
+mas a ligacao ao cartao virtualizado da playlist ainda exige teste.
+Nao interprete a ausencia de selo como audio pronto.
+
+PRODUCAO AUTOMATICA:
+A preparacao em background e monitoramento tem testes simulados.
+Conexao de dados de noticias, previsao, horoscopo, geracao automatica
+de texto e integracao operacional com eventos reais do AR NAO sao
+parte da validacao deste pacote.
+
+NUNCA PASSE AO AR UM TESTE QUE NAO TENHA SIDO HOMOLOGADO.
+================================================

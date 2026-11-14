@@ -19,7 +19,8 @@ public partial class MainWindow
 {
     private sealed record V2EtaRow(string Key, string Code, string Path, PlaylistKind Kind,
         bool Music, bool Loop, DateTimeOffset? HardClockAt, bool IsPlanned);
-    private sealed record V2EtaLabel(string Time, string Caption, string Detail);
+    private sealed record V2EtaLabel(string Time, string Caption, string Detail,
+        DateTimeOffset? ActualEta = null);
     private static readonly ConcurrentDictionary<string, TimeSpan> V2DurationCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly DispatcherTimer _v2EtaTimer = new() { Interval = TimeSpan.FromSeconds(15) };
     private long _v2EtaJobSequence;
@@ -195,6 +196,7 @@ public partial class MainWindow
             var printed = view.Short;
             string caption;
             string shownTime;
+            DateTimeOffset? reliableEta = null;
             if (view.HasActualPrediction && forecast.Certainty != ForecastCertainty.OnAir)
             {
                 var predicted = forecast.EarliestLocal(input.StationZone);
@@ -202,6 +204,7 @@ public partial class MainWindow
                 var middle = predicted.HasValue && latest.HasValue
                     ? predicted.Value + TimeSpan.FromTicks((latest.Value - predicted.Value).Ticks / 2)
                     : predicted;
+                reliableEta = middle;
                 shownTime = middle?.ToString("dd/MM HH:mm:ss",CultureInfo.InvariantCulture) ?? "—";
                 caption = printed.StartsWith("≈",StringComparison.Ordinal) ? "≈ PREVISTO" : "PREVISTO";
             }
@@ -213,7 +216,7 @@ public partial class MainWindow
                 caption = forecast.Certainty == ForecastCertainty.FixedClockNominal
                     ? "HORÁRIO TXT" : printed;
             }
-            labels[key] = new(shownTime, caption, view.Detail);
+            labels[key] = new(shownTime, caption, view.Detail, reliableEta);
         }
         return labels;
     }

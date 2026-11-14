@@ -1,0 +1,97 @@
+name: Catarina TTS Center - source only acceptance (SEM EXE)
+
+on:
+  pull_request:
+    branches: ['rewrite/playlist-core-v2']
+    paths:
+      - 'tts-center/**'
+      - '.github/workflows/validate-tts-center.yml'
+  push:
+    branches: ['feature/tts-production-center-v1']
+    paths:
+      - 'tts-center/**'
+      - '.github/workflows/validate-tts-center.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  testar:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Preservar grade, player e XAML da V41
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git fetch origin rewrite/playlist-core-v2 --quiet
+          $baseline = git merge-base HEAD origin/rewrite/playlist-core-v2
+          $changes = @(git diff --name-only $baseline HEAD)
+          foreach ($path in $changes) {
+            if (-not ($path.StartsWith('tts-center/') -or
+              $path -eq '.github/workflows/validate-tts-center.yml')) {
+              throw "ARQUIVO DA V41 ALTERADO, ABORTAR: $path"
+            }
+          }
+          Write-Host 'TTS_ISOLATED_SOURCES_ONLY_V41_PRESERVED'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Auditar pontos TTS da V41 em fonte aprovado (sem mudar fontes)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $zip='Catarina_V40_Rev8_5_Fonte_Playlist_Plano_WPF.zip'
+          $hash=(Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne '42b662f74046494c4ca5d833b3c9c201028930c9da6b08d6c74a585d324516ee') { throw 'Fonte nao corresponde a V41 aprovada' }
+          Expand-Archive -LiteralPath $zip -DestinationPath 'audit-tts-studio' -Force
+          $env:PYTHONIOENCODING='utf-8'
+          python tts-center/integration/StudioPilot/audit_tts_v41.py audit-tts-studio
+          if ($LASTEXITCODE -ne 0) { throw 'Falha inspeção TTS da V41' }
+      - name: Compilar dominio do TTS sem alterar Studio
+        shell: pwsh
+        run: |
+          dotnet build tts-center/src/Catarina.TtsCenter/Catarina.TtsCenter.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Falha compilando dominio TTS' }
+      - name: Compilar interface WPF da Central TTS como DLL (sem EXE)
+        shell: pwsh
+        run: |
+          dotnet build tts-center/src/Catarina.TtsCenter.Wpf/Catarina.TtsCenter.Wpf.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Falha compilando interface WPF TTS' }
+      - name: Integrar TTS em fonte isolado V41 e COMPILAR DLL (NUNCA gerar EXE)
+        if: github.event_name == 'push'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $zip='Catarina_V40_Rev8_5_Fonte_Playlist_Plano_WPF.zip'
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '42b662f74046494c4ca5d833b3c9c201028930c9da6b08d6c74a585d324516ee') { throw 'Fonte base nao autorizado' }
+          Expand-Archive -LiteralPath $zip -DestinationPath 'tts-v41-stage' -Force
+          foreach ($patch in @('rev8_5_1_hotfix.py','rev8_5_2_delete_hotfix.py',
+                   'rev8_5_3_instant_edit.py','rev8_5_4_stale_card.py',
+                   'rev8_5_4_empty_block.py','rev8_5_5_safe_cache_rebuild.py',
+                   'rev8_5_6_future_pause_integrity.py')) {
+            python "tools/$patch" 'tts-v41-stage'
+            if ($LASTEXITCODE -ne 0) { throw "Falhou patch ja aprovado $patch" }
+          }
+          python 'playlist-v2/integration/StudioPilot/apply_studio_eta_pilot.py' 'tts-v41-stage' '.'
+          if ($LASTEXITCODE -ne 0) { throw 'V41 piloto nao disponivel' }
+          $xaml='tts-v41-stage/main/MainWindow.xaml'
+          $original=(Get-FileHash $xaml -Algorithm SHA256).Hash
+          python 'tts-center/integration/StudioPilot/apply_tts_center_pilot.py' 'tts-v41-stage' '.'
+          if ($LASTEXITCODE -ne 0) { throw 'Integracao TTS nao segura' }
+          if ((Get-FileHash $xaml -Algorithm SHA256).Hash -ne $original) { throw 'Layout da V41 alterado!' }
+          dotnet build 'tts-v41-stage/main/Catarina.Native.csproj' -c Release -p:UseAppHost=false
+          if ($LASTEXITCODE -ne 0) { throw 'WPF TTS integrado nao compilou: nao gerar programa' }
+          $exes=@(Get-ChildItem -Path 'tts-v41-stage/main/bin' -File -Filter '*.exe' -Recurse -ErrorAction SilentlyContinue)
+          if ($exes.Count -ne 0) { throw 'Proibido criar EXE nesta fase de testes de fonte' }
+          Write-Host 'TTS_WPF_STUDIO_V41_INTEGRATED_SOURCE_COMPILES_OK_NO_EXE'
+      - name: Testar Top 10 com dados do AR simulados e verificaveis
+        shell: pwsh
+        run: |
+          dotnet run --project tts-center/tests/Catarina.TtsCenter.Acceptance/Catarina.TtsCenter.Acceptance.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'Falha nas regras de roteiro Top 10' }
+          Write-Host 'TTS_TOP10_SOURCE_ONLY_ACCEPTANCE_OK -- NO EXE'
