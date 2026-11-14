@@ -168,8 +168,10 @@ public partial class TtsProgrammeProductionWindow : Window
         var run=RunIdBox.Text.Trim();
         if(run.Length<3 || run.Length>120)
             throw new InvalidDataException("Informe a edição e data do programa.");
-        var source=_catalogue.Recipes.FirstOrDefault(r=>
-            r.PresetId.Equals(preset.Id,StringComparison.OrdinalIgnoreCase));
+        var source=preset.Id==TtsFreeSpeechPreset.ForProgram(program).Id
+            ? null
+            : _catalogue.Recipes.FirstOrDefault(r=>
+                r.PresetId.Equals(preset.Id,StringComparison.OrdinalIgnoreCase));
         var code=source?.Code??CommandCode.ForPreset(preset.Id);
         var localCatalogue=TtsProductionCatalogue.ImportJson(
             TtsProductionCatalogue.ExportJson(_catalogue));
@@ -601,7 +603,10 @@ public partial class TtsProgrammeProductionWindow : Window
                 "use dados reais e a revisão específica.";
             return;
         }
-        var hasScript=!string.IsNullOrWhiteSpace(block.Edition.Script);
+        // Changing the topic/notes invalidates an old script. A one-click
+        // request must regenerate it rather than approve stale material.
+        var hasScript=!string.IsNullOrWhiteSpace(block.Edition.Script) &&
+            block.Edition.Phase==TtsEditionPhase.TextNeedsReview;
         if(MessageBox.Show(this,
             (hasScript
               ? "Usar o texto que está no editor, aprovar e gerar voz sem outra confirmação?"
