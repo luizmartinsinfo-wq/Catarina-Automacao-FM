@@ -5,6 +5,8 @@ using System.ComponentModel;
 using System.IO;
 using System.Net.Http;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -64,6 +66,7 @@ public partial class TtsProgrammeProductionWindow : Window
     private readonly Action<TtsProductionWorkOrder> _openNative;
     private readonly Func<TtsProductionWorkOrder,Task<TtsReadyAudio>> _generateVoice;
     private readonly TtsEditorialEditionStore _store=new();
+    private readonly TtsVoicePerformanceStore _voiceStyles=new();
     private readonly ObservableCollection<ProductionBlock> _blocks=[];
     private readonly MediaPlayer _preview=new();
     private readonly CancellationTokenSource _closeToken=new();
@@ -322,6 +325,17 @@ public partial class TtsProgrammeProductionWindow : Window
             SelectedInfo.Text=block is null?"Nenhum bloco selecionado.":
                 block.Code+" · "+_catalogue.Voices.FirstOrDefault(v=>
                     v.Id==block.Preset.VoiceId)?.StageName+" · "+block.StateLabel;
+            var savedStyles=block is null?Array.Empty<TtsVoicePerformanceProfile>():
+                _voiceStyles.ForVoice(block.Preset.VoiceId,
+                    block.Edition.ProgramId).ToArray();
+            VoiceStylePicker.ItemsSource=
+                new[]{new TtsVoicePerformanceProfile("","",
+                    "Padrão do cadastro","",null)}.Concat(savedStyles).ToArray();
+            VoiceStylePicker.SelectedItem=
+                ((IEnumerable<TtsVoicePerformanceProfile>)VoiceStylePicker.ItemsSource)
+                    .FirstOrDefault(x=>x.Id==(block?.Edition.VoiceStyleId??"")) ??
+                ((IEnumerable<TtsVoicePerformanceProfile>)VoiceStylePicker.ItemsSource)
+                    .First();
             ScriptBox.Text=block?.Edition.Script??"";
             NotesBox.Text=block?.Edition.OperatorNotes??"";
             SourcesText.Text=block?.Edition.Sources is {Count:>0} citations
@@ -355,6 +369,69 @@ public partial class TtsProgrammeProductionWindow : Window
                     : "Fontes: nenhuma nesta edição.";
             }
         }
+    }
+
+    private void VoiceStylePicker_SelectionChanged(
+        object sender,SelectionChangedEventArgs e)
+    {
+        if(_loading || _busy || SelectedBlock is not ProductionBlock block)
+            return;
+        var id=(VoiceStylePicker.SelectedItem as TtsVoicePerformanceProfile)?.Id;
+        if(string.IsNullOrWhiteSpace(id))id=null;
+        if(string.Equals(id,block.Edition.VoiceStyleId,StringComparison.Ordinal))
+            return;
+        try
+        {
+            var previous=block.Edition;
+            // Style changes invalidate approval/audio. Preserve any edited
+            // script in review state until the operator regenerates it.
+            var next=previous with
+            {
+                VoiceStyleId=id,ApprovedScriptHash=null,
+                Audio=null,AudioSha256=null,
+                Phase=previous.DependsOnLiveData
+                    ? TtsEditionPhase.WaitingForLiveFacts
+                    : string.IsNullOrWhiteSpace(previous.Script)
+                        ? TtsEditionPhase.WaitingForText
+                        : TtsEditionPhase.TextNeedsReview
+            };
+            Update(block,next,refreshEditor:false);
+            Status.Text="Estilo alterado. Gere ou revise o texto e aprove novamente.";
+        }
+        catch(Exception ex) when(ex is IOException or InvalidDataException or
+            UnauthorizedAccessException)
+        {
+            Status.Text="Não foi possível aplicar o estilo: "+ex.Message;
+        }
+    }
+
+    private TtsVoicePerformanceProfile? CurrentStyle(ProductionBlock block)
+    {
+        if(string.IsNullOrWhiteSpace(block.Edition.VoiceStyleId))return null;
+        var matching=_voiceStyles.ForVoice(block.Preset.VoiceId,
+            block.Edition.ProgramId).FirstOrDefault(x=>
+                x.Id==block.Edition.VoiceStyleId);
+        if(matching is null)
+            throw new InvalidDataException("O estilo selecionado não existe "+
+                "mais para este programa. Selecione outro estilo.");
+        return matching;
+    }
+
+    private TtsProductionWorkOrder ApplyStyleToVoice(
+        ProductionBlock block,TtsProductionWorkOrder work)
+    {
+        var style=CurrentStyle(block);
+        if(style is null)return work;
+        var direction=work.DeliveryInstruction+"\nESTILO '"+style.Name+
+            "': "+style.Direction;
+        var fingerprint=Convert.ToHexString(SHA256.HashData(
+            Encoding.UTF8.GetBytes(work.IdempotencyKey+"|"+
+                style.Id+"|"+style.Direction)));
+        return work with
+        {
+            DeliveryInstruction=direction,
+            IdempotencyKey=fingerprint
+        };
     }
 
     private void ScriptBox_TextChanged(object sender,TextChangedEventArgs e)
@@ -417,6 +494,7 @@ public partial class TtsProgrammeProductionWindow : Window
         DeliveryPicker.IsEnabled=!busy;
         PresetPicker.IsEnabled=!busy;
         TextModelPicker.IsEnabled=!busy;
+        VoiceStylePicker.IsEnabled=!busy;
         ScriptBox.IsReadOnly=busy;
         NotesBox.IsReadOnly=busy;
     }
@@ -431,7 +509,15 @@ public partial class TtsProgrammeProductionWindow : Window
         }
         var program=_catalogue.Programs.Single(p=>p.Id==block.Edition.ProgramId);
         var preset=block.Preset;
+        var style=CurrentStyle(block);
         var notes=block.Edition.OperatorNotes??"";
+        if(style is not null)
+            preset=preset with
+            {
+                ScriptPrompt=preset.ScriptPrompt+
+                    "\nMODO DE APRESENTAÇÃO '"+style.Name+
+                    "': "+style.Direction
+            };
         var expectedPhase=block.Edition.Phase;
         string text;
         IReadOnlyList<TtsEditionSource> sources=[];
@@ -548,12 +634,13 @@ public partial class TtsProgrammeProductionWindow : Window
         Update(block,stage);
         try
         {
-            var plan=TtsProductionPlanner.Plan(_catalogue,new TtsProductionRequest(
-                block.Preset.Id,
-                stage.ProgramRunId+"|"+stage.BlockId,
-                TtsTrigger.Manual,
-                DateTimeOffset.Now,
-                ManualEditedScript:stage.Script));
+            var plan=ApplyStyleToVoice(block,
+                TtsProductionPlanner.Plan(_catalogue,new TtsProductionRequest(
+                    block.Preset.Id,
+                    stage.ProgramRunId+"|"+stage.BlockId,
+                    TtsTrigger.Manual,
+                    DateTimeOffset.Now,
+                    ManualEditedScript:stage.Script)));
             if(!string.Equals(plan.Provider,"Google",
                 StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException(
@@ -687,10 +774,11 @@ public partial class TtsProgrammeProductionWindow : Window
         try
         {
             var stage=block.Edition;
-            var work=TtsProductionPlanner.Plan(_catalogue,
-                new TtsProductionRequest(block.Preset.Id,
-                    stage.ProgramRunId+"|"+stage.BlockId,TtsTrigger.Manual,
-                    DateTimeOffset.Now,ManualEditedScript:stage.Script));
+            var work=ApplyStyleToVoice(block,
+                TtsProductionPlanner.Plan(_catalogue,
+                    new TtsProductionRequest(block.Preset.Id,
+                        stage.ProgramRunId+"|"+stage.BlockId,TtsTrigger.Manual,
+                        DateTimeOffset.Now,ManualEditedScript:stage.Script)));
             _openNative(work);
             Status.Text="Texto aprovado aberto no Estúdio TTS nativo. "+
                 "A inserção depende da confirmação no Estúdio.";
