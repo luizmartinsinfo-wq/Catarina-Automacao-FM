@@ -1,0 +1,62 @@
+name: Catarina Qt 6 - Windows laboratorio
+
+on:
+  push:
+    branches:
+      - qt6-laboratorio
+    paths:
+      - 'qt-lab/**'
+      - '.github/workflows/catarina-qt6-lab.yml'
+  workflow_dispatch:
+
+jobs:
+  windows-qt:
+    runs-on: windows-2022
+    permissions:
+      contents: read
+    steps:
+      - name: Obter codigo
+        uses: actions/checkout@v4
+
+      - name: Preparar compilador C++ e Qt 6
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-qt6-base
+            mingw-w64-x86_64-qt6-multimedia
+            mingw-w64-x86_64-qt6-tools
+
+      - name: Compilar interface Qt
+        shell: msys2 {0}
+        run: |
+          cmake -S qt-lab -B build-qt -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-qt --parallel 4
+          test -f build-qt/CatarinaQtLab.exe
+
+      - name: Preparar EXE com DLLs do Qt
+        shell: msys2 {0}
+        run: |
+          mkdir -p qt-dist
+          cp build-qt/CatarinaQtLab.exe qt-dist/
+          if command -v windeployqt6.exe >/dev/null; then
+            windeployqt6.exe --release --compiler-runtime --no-translations qt-dist/CatarinaQtLab.exe
+          elif command -v windeployqt.exe >/dev/null; then
+            windeployqt.exe --release --compiler-runtime --no-translations qt-dist/CatarinaQtLab.exe
+          else
+            echo "ERRO: windeployqt nao encontrado"
+            exit 1
+          fi
+          ls -lh qt-dist/CatarinaQtLab.exe
+
+      - name: Publicar executavel de laboratorio
+        uses: actions/upload-artifact@v4
+        with:
+          name: CatarinaQt6_Laboratorio_Windows11
+          path: qt-dist/
+          if-no-files-found: error
+          retention-days: 14
