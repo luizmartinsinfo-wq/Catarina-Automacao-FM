@@ -264,7 +264,7 @@ public:
         QSettings s;
         paths=s.value("grade/arquivos").toStringList();
         quickPaths=s.value("disparos/arquivos").toStringList();
-        while(quickPaths.size()<6) quickPaths.append({});
+        while(quickPaths.size()<6) quickPaths.append(QString());
         ar->setAudioOutput(arOutput);
         pre->setAudioOutput(preOutput);
         buttons->setAudioOutput(buttonsOutput);
