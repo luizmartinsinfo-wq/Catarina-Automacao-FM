@@ -1,0 +1,57 @@
+name: Catarina Qt6 Windows
+on:
+  push:
+    branches: [qt6-rev6-13-3]
+    paths: ['CATARINA_AUTOMACAO_FM_REV6_13_3_GRADE_MAPA_PERFORMANCE_FONTE_WINDOWS.zip']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract exact revision
+        shell: pwsh
+        run: |
+          Expand-Archive -LiteralPath 'CATARINA_AUTOMACAO_FM_REV6_13_3_GRADE_MAPA_PERFORMANCE_FONTE_WINDOWS.zip' -DestinationPath source
+          if (!(Test-Path 'source/CATARINA_R21Z18F_REV6_13_3/CMakeLists.txt')) { throw 'Source missing' }
+      - uses: msys2/setup-msys2@v2
+        id: msys
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-qt6-base
+            mingw-w64-x86_64-qt6-multimedia
+            mingw-w64-x86_64-qt6-tools
+      - name: Build and test
+        shell: msys2 {0}
+        run: |
+          cd source/CATARINA_R21Z18F_REV6_13_3
+          bash COMPILAR_MSYS2.sh
+      - name: Deploy Qt and dependencies
+        shell: pwsh
+        env:
+          CATARINA_MSYS2_ROOT: ${{ steps.msys.outputs.msys2-location }}
+        run: |
+          Set-Location source/CATARINA_R21Z18F_REV6_13_3
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File REPARAR_DLLS_CATARINA.ps1 -ExePath (Join-Path $PWD 'dist/CatarinaAutomacaoFM.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'DLL deployment failed' }
+          Copy-Item dist/CatarinaAutomacaoFM.exe dist/CatarinaFM_R21Z18F_REV6_13_3_GRADE_MAPA_PERFORMANCE.exe
+          if (!(Test-Path dist/platforms/qwindows.dll)) { throw 'Qt platform missing' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Catarina-REV6.13.3-Windows-x64
+          path: source/CATARINA_R21Z18F_REV6_13_3/dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Catarina-build-diagnostics
+          path: source/CATARINA_R21Z18F_REV6_13_3/RELATORIO_DLLS_CATARINA.txt
+          if-no-files-found: ignore
