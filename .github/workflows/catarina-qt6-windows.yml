@@ -2,7 +2,9 @@ name: Catarina Qt6 Windows
 on:
   push:
     branches: [qt6-rev6-13-3]
-    paths: ['CATARINA_AUTOMACAO_FM_REV6_13_3_GRADE_MAPA_PERFORMANCE_FONTE_WINDOWS.zip']
+    paths:
+      - 'CATARINA_AUTOMACAO_FM_REV6_13_3_GRADE_MAPA_PERFORMANCE_FONTE_WINDOWS.zip'
+      - '.github/workflows/catarina-qt6-windows.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,30 +22,35 @@ jobs:
       - uses: msys2/setup-msys2@v2
         id: msys
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-ninja
-            mingw-w64-x86_64-qt6-base
-            mingw-w64-x86_64-qt6-multimedia
-            mingw-w64-x86_64-qt6-tools
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-multimedia
+            mingw-w64-ucrt-x86_64-qt6-tools
+            mingw-w64-ucrt-x86_64-qt6-multimedia-ffmpeg
       - name: Build and test
         shell: msys2 {0}
         run: |
           cd source/CATARINA_R21Z18F_REV6_13_3
-          bash COMPILAR_MSYS2.sh
+          sed -e 's/MINGW64/UCRT64/g' -e 's/mingw64/ucrt64/g' COMPILAR_MSYS2.sh > COMPILAR_CI.sh
+          bash COMPILAR_CI.sh
       - name: Deploy Qt and dependencies
         shell: pwsh
         env:
           CATARINA_MSYS2_ROOT: ${{ steps.msys.outputs.msys2-location }}
         run: |
           Set-Location source/CATARINA_R21Z18F_REV6_13_3
-          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File REPARAR_DLLS_CATARINA.ps1 -ExePath (Join-Path $PWD 'dist/CatarinaAutomacaoFM.exe')
+          $deploy = Get-Content -Raw -LiteralPath REPARAR_DLLS_CATARINA.ps1
+          $deploy.Replace('mingw64','ucrt64') | Set-Content -Encoding utf8BOM -LiteralPath REPARAR_DLLS_CI.ps1
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File REPARAR_DLLS_CI.ps1 -ExePath (Join-Path $PWD 'dist/CatarinaAutomacaoFM.exe')
           if ($LASTEXITCODE -ne 0) { throw 'DLL deployment failed' }
           Copy-Item dist/CatarinaAutomacaoFM.exe dist/CatarinaFM_R21Z18F_REV6_13_3_GRADE_MAPA_PERFORMANCE.exe
           if (!(Test-Path dist/platforms/qwindows.dll)) { throw 'Qt platform missing' }
+          if (!(Get-ChildItem dist/multimedia -Filter '*ffmpeg*.dll' -ErrorAction SilentlyContinue)) { throw 'Qt FFmpeg media backend missing' }
       - uses: actions/upload-artifact@v4
         with:
           name: Catarina-REV6.13.3-Windows-x64
