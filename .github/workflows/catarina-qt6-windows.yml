@@ -1,9 +1,10 @@
 name: Catarina Qt6 Windows
 on:
   push:
-    branches: [qt6-rev6-13-10]
+    branches: [qt6-rev6-13-11]
     paths:
       - 'REV6_13_10.patch.gz.b64'
+      - 'REV6_13_11.patch.gz.b64'
       - '.github/workflows/catarina-qt6-windows.yml'
       - 'CATARINA_AUTOMACAO_FM_REV6_13_9_SALVAMENTO_DESEMPENHO_FONTE_WINDOWS.zip'
   workflow_dispatch:
@@ -31,6 +32,20 @@ jobs:
           Push-Location $dir
           try {
             git init
+            git -c core.autocrlf=false apply --check --unidiff-zero $env:CATARINA_PATCH_OUT
+            if ($LASTEXITCODE -ne 0) { throw 'Patch check failed' }
+            git -c core.autocrlf=false apply --unidiff-zero $env:CATARINA_PATCH_OUT
+            if ($LASTEXITCODE -ne 0) { throw 'Patch apply failed' }
+          } finally { Pop-Location }
+      - name: Apply REV6.13.11 playlist patch
+        shell: pwsh
+        run: |
+          $env:CATARINA_PATCH_FILE = Join-Path $PWD 'REV6_13_11.patch.gz.b64'
+          $env:CATARINA_PATCH_OUT = Join-Path $PWD 'revision11.patch'
+          python -c "import os,base64,gzip,hashlib,pathlib; d=gzip.decompress(base64.b64decode(pathlib.Path(os.environ['CATARINA_PATCH_FILE']).read_text())); assert hashlib.sha256(d).hexdigest()=='6c812e7f1f7347a14c9697056e5721d9ca425d63ce1f4a9fd3ed1ba46045fc75'; pathlib.Path(os.environ['CATARINA_PATCH_OUT']).write_bytes(d)"
+          if ($LASTEXITCODE -ne 0) { throw 'Patch integrity check failed' }
+          Push-Location source/CATARINA_R21Z18F_REV6_13_9
+          try {
             git -c core.autocrlf=false apply --check --unidiff-zero $env:CATARINA_PATCH_OUT
             if ($LASTEXITCODE -ne 0) { throw 'Patch check failed' }
             git -c core.autocrlf=false apply --unidiff-zero $env:CATARINA_PATCH_OUT
@@ -65,12 +80,12 @@ jobs:
           $deploy.Replace('mingw64','ucrt64') | Set-Content -Encoding utf8BOM -LiteralPath REPARAR_DLLS_CI.ps1
           & powershell.exe -NoProfile -ExecutionPolicy Bypass -File REPARAR_DLLS_CI.ps1 -ExePath (Join-Path $PWD 'dist/CatarinaAutomacaoFM.exe')
           if ($LASTEXITCODE -ne 0) { throw 'DLL deployment failed' }
-          Copy-Item dist/CatarinaAutomacaoFM.exe dist/CatarinaFM_R21Z18F_REV6_13_10_MEMORIA_ACERVO_BOTONEIRA.exe
+          Copy-Item dist/CatarinaAutomacaoFM.exe dist/CatarinaFM_R21Z18F_REV6_13_11_PLAYLIST_SELECAO.exe
           if (!(Test-Path dist/platforms/qwindows.dll)) { throw 'Qt platform missing' }
           if (!(Get-ChildItem dist/multimedia -Filter '*ffmpeg*.dll' -ErrorAction SilentlyContinue)) { throw 'Qt FFmpeg media backend missing' }
       - uses: actions/upload-artifact@v4
         with:
-          name: Catarina-REV6.13.10-Windows-x64
+          name: Catarina-REV6.13.11-Windows-x64
           path: source/CATARINA_R21Z18F_REV6_13_9/dist/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
