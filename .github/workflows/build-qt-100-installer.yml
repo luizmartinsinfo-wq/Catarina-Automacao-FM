@@ -5,7 +5,6 @@ on:
     branches: [qt-1.0.0-instalador]
     paths:
       - 'CATARINA_AUTOMACAO_FM_1_0_0_FONTE_WINDOWS.zip'
-      - 'ffmpeg-win64.zip.part*'
       - 'packaging/catarina-qt-100.iss'
       - '.github/workflows/build-qt-100-installer.yml'
   workflow_dispatch:
@@ -29,20 +28,21 @@ jobs:
             if ($actual -ne $expected) { throw "SHA256 diferente do esperado: $path ($actual)" }
           }
           AssertHash 'CATARINA_AUTOMACAO_FM_1_0_0_FONTE_WINDOWS.zip' '153ddf6f79c700ff5ed871a5bde983716c64c3042ec63424b31ff6cde69f1cf6'
-          AssertHash 'ffmpeg-win64.zip.part01' '4fd79c5a488fb3980465584f50ed98e4f2d7db32262db5d9607090139d70008a'
-          AssertHash 'ffmpeg-win64.zip.part02' '05d8819b33fcb5f64ae0e1e45fafefb298a81607883407cbbeef66196687df41'
           New-Item -ItemType Directory -Force -Path 'qt100-source','qt100-ffmpeg','qt100-dist','entrega-qt' | Out-Null
           Expand-Archive 'CATARINA_AUTOMACAO_FM_1_0_0_FONTE_WINDOWS.zip' 'qt100-source' -Force
-          $joined = [IO.File]::Create((Join-Path $PWD 'qt100-ffmpeg.zip'))
-          try {
-            foreach ($part in @('ffmpeg-win64.zip.part01','ffmpeg-win64.zip.part02')) {
-              $inputFile = [IO.File]::OpenRead((Join-Path $PWD $part))
-              try { $inputFile.CopyTo($joined) } finally { $inputFile.Dispose() }
-            }
-          } finally { $joined.Dispose() }
-          AssertHash 'qt100-ffmpeg.zip' 'ab1afd08aacf3d820005f1a59930530e83c2fcb0c0e7c478ac1479ab357cfe6e'
+          $ffmpegUrl = 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-essentials_build.zip'
+          curl.exe --fail --location --retry 3 --connect-timeout 30 --output qt100-ffmpeg.zip $ffmpegUrl
+          if ($LASTEXITCODE -ne 0) { throw 'Falha no download do FFmpeg 9.0.2 Essentials.' }
+          AssertHash 'qt100-ffmpeg.zip' '60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba'
           Expand-Archive 'qt100-ffmpeg.zip' 'qt100-ffmpeg' -Force
+          $ff = @(Get-ChildItem 'qt100-ffmpeg' -Recurse -File -Filter 'ffmpeg.exe')
+          if ($ff.Count -ne 1) { throw 'Executavel FFmpeg ausente ou ambiguo.' }
+          Copy-Item -LiteralPath $ff[0].FullName -Destination 'qt100-ffmpeg/ffmpeg.exe'
           AssertHash 'qt100-ffmpeg/ffmpeg.exe' '3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec'
+          $ffRoot = Split-Path -Parent $ff[0].Directory.FullName
+          New-Item -ItemType Directory -Force -Path 'qt100-ffmpeg/avisos' | Out-Null
+          Get-ChildItem -LiteralPath $ffRoot -File | Where-Object { $_.Name -match '^(LICENSE|COPYING|README)' } | Copy-Item -Destination 'qt100-ffmpeg/avisos'
+          if (!(Get-ChildItem 'qt100-ffmpeg/avisos' -File)) { throw 'Avisos de licenca do FFmpeg ausentes.' }
           if (!(Test-Path 'qt100-source/CATARINA_AUTOMACAO_FM_1_0_0/CMakeLists.txt')) { throw 'Projeto Qt ausente.' }
 
       - name: Preparar MSYS2 MinGW64 e Qt
@@ -78,6 +78,7 @@ jobs:
           Copy-Item (Join-Path $dist '*') 'qt100-dist' -Recurse -Force
           Move-Item 'qt100-dist/CatarinaAutomacaoFM.exe' 'qt100-dist/CatarinaFM_1_0_0.exe'
           Copy-Item 'qt100-ffmpeg/ffmpeg.exe' 'qt100-dist/ffmpeg.exe' -Force
+          Copy-Item 'qt100-ffmpeg/avisos' 'qt100-dist/FFmpeg-Licencas' -Recurse -Force
           foreach ($file in @('CatarinaFM_1_0_0.exe','CatarinaSupervisor.exe','CatarinaRestaurador.exe','ffmpeg.exe','Qt6Core.dll','Qt6Gui.dll','Qt6Widgets.dll','Qt6Multimedia.dll','Qt6Network.dll','Qt6Concurrent.dll','platforms/qwindows.dll','qt.conf')) {
             if (!(Test-Path -LiteralPath (Join-Path 'qt100-dist' $file) -PathType Leaf)) { throw "Dependencia ausente: $file" }
           }
@@ -89,7 +90,7 @@ jobs:
           Instalacao padrao: C:\Catarina Automação FM
           Feche a automacao anterior fora do AR antes de instalar.
           Dados do usuario e chaves QSettings nao sao removidos pelo instalador.
-          FFmpeg: binario Windows x64 fornecido pelo operador (Gyan, GPL v3 ou posterior).
+          FFmpeg: Gyan 9.0.2 Essentials x64, baixado e verificado contra o SHA256 do binario fornecido pelo operador. GPL v3 ou posterior.
           Projeto FFmpeg: https://ffmpeg.org/
           Builds Gyan: https://www.gyan.dev/ffmpeg/builds/
           Pacote privado para uso interno; verificar licencas e disponibilizar fonte correspondente antes de redistribuir.
