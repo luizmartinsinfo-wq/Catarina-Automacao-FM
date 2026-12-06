@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-installer:
@@ -126,10 +126,25 @@ jobs:
           "$hash  Catarina_Automacao_FM_1_0_0_Setup_x64.exe" | Set-Content 'entrega-qt/SHA256.txt' -Encoding ascii
           Copy-Item 'qt100-dist/LEIA-ME-INSTALACAO.txt' 'entrega-qt/'
 
-      - name: Disponibilizar instalador privado
-        uses: actions/upload-artifact@v4
-        with:
-          name: Catarina-Automacao-FM-1.0.0-Setup-Windows-x64
-          path: entrega-qt/
-          if-no-files-found: error
-          retention-days: 30
+      - name: Publicar instalador na Release privada
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'v1.0.0-qt-windows'
+          $setup = 'entrega-qt/Catarina_Automacao_FM_1_0_0_Setup_x64.exe'
+          $files = @($setup, 'entrega-qt/SHA256.txt', 'entrega-qt/LEIA-ME-INSTALACAO.txt')
+          foreach ($file in $files) {
+            if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Arquivo ausente: $file" }
+          }
+          gh release view $tag --repo $env:GH_REPO --json tagName 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @files --repo $env:GH_REPO --clobber
+          } else {
+            gh release create $tag @files --repo $env:GH_REPO --target $env:GITHUB_SHA --title 'Catarina Automacao FM 1.0.0 - Windows x64' --notes 'Instalador Qt x64 com FFmpeg integrado. Pasta padrao C:\Catarina Automacao FM. Validar fora do AR antes de implantar. Repositorio privado.'
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Falha na publicacao da Release.' }
+          gh release view $tag --repo $env:GH_REPO --json url,assets
+          if ($LASTEXITCODE -ne 0) { throw 'Falha verificando a Release.' }
