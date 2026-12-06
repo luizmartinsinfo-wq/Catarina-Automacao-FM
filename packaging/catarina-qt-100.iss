@@ -20,7 +20,7 @@ PrivilegesRequired=admin
 Compression=lzma2/normal
 SolidCompression=yes
 WizardStyle=modern
-CloseApplications=yes
+CloseApplications=no
 RestartApplications=no
 SetupLogging=yes
 [Languages]
@@ -37,12 +37,13 @@ Name: "{autodesktop}\Catarina Automação FM"; Filename: "{app}\{#MyAppExeName}"
 [Code]
 function InitializeSetup(): Boolean;
 var
-  WMI, Processes: Variant;
+  Locator, WMI, Processes: Variant;
 begin
   Result := False;
   if MsgBox('Instale somente fora do AR. Feche a automação e os auxiliares antes de continuar. A instalação não apaga o Acervo, a GRADE ou o MAPA.', mbConfirmation, MB_OKCANCEL) <> IDOK then Exit;
   try
-    WMI := GetObject('winmgmts:\\.\root\CIMV2');
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    WMI := Locator.ConnectServer('localhost', 'root\CIMV2');
     Processes := WMI.ExecQuery('SELECT Name FROM Win32_Process WHERE Name LIKE ''CatarinaFM%'' OR Name = ''CatarinaAutomacaoFM.exe'' OR Name = ''CatarinaSupervisor.exe'' OR Name = ''CatarinaRestaurador.exe''');
     if Processes.Count > 0 then begin
       MsgBox('Há uma instância do Catarina ou um auxiliar em execução. Encerre normalmente antes de instalar. Nada foi alterado.', mbError, MB_OK);
