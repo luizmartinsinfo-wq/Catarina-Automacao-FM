@@ -30,6 +30,9 @@ jobs:
           AssertHash 'CATARINA_AUTOMACAO_FM_1_0_3_FONTE_WINDOWS.zip' 'f0a699213bfa2980990abcfff5e84b2c7ec4915fef7b24b38baf55b09307eb8d'
           New-Item -ItemType Directory -Force -Path 'qt103-source','qt103-ffmpeg','qt103-dist','entrega-qt' | Out-Null
           Expand-Archive 'CATARINA_AUTOMACAO_FM_1_0_3_FONTE_WINDOWS.zip' 'qt103-source' -Force
+          $patchPath = Join-Path $PWD 'packaging/fix-qt-103-clockitems.patch'
+          $patchText = [System.IO.File]::ReadAllText($patchPath)
+          [System.IO.File]::WriteAllText($patchPath, $patchText.Replace("`r`n", "`n"), [System.Text.UTF8Encoding]::new($false))
           git apply --check --directory=qt103-source/CATARINA_AUTOMACAO_FM_1_0_3 packaging/fix-qt-103-clockitems.patch
           if ($LASTEXITCODE -ne 0) { throw 'Patch 1.0.3 clockItems nao se aplica ao ZIP original.' }
           git apply --directory=qt103-source/CATARINA_AUTOMACAO_FM_1_0_3 packaging/fix-qt-103-clockitems.patch
