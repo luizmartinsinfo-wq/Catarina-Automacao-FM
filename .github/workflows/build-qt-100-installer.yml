@@ -45,18 +45,20 @@ jobs:
           if (!(Get-ChildItem 'qt100-ffmpeg/avisos' -File)) { throw 'Avisos de licenca do FFmpeg ausentes.' }
           if (!(Test-Path 'qt100-source/CATARINA_AUTOMACAO_FM_1_0_0/CMakeLists.txt')) { throw 'Projeto Qt ausente.' }
 
-      - name: Preparar MSYS2 MinGW64 e Qt
+      - name: Preparar MSYS2 UCRT64 e Qt
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-ninja
-            mingw-w64-x86_64-qt6-base
-            mingw-w64-x86_64-qt6-multimedia
-            mingw-w64-x86_64-qt6-tools
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-multimedia
+            mingw-w64-ucrt-x86_64-qt6-multimedia-ffmpeg
+            mingw-w64-ucrt-x86_64-qt6-multimedia-wmf
+            mingw-w64-ucrt-x86_64-qt6-tools
 
       - name: Compilar os tres executaveis e rodar testes do projeto
         shell: msys2 {0}
@@ -64,7 +66,10 @@ jobs:
           set -euo pipefail
           printf 'CATARINA_MSYS2_ROOT=%s\n' "$(cygpath -w /)" >> "$GITHUB_ENV"
           cd qt100-source/CATARINA_AUTOMACAO_FM_1_0_0
-          bash COMPILAR_MSYS2.sh
+          # Adaptar somente o script local de build para o novo ambiente.
+          sed 's@MINGW64@UCRT64@g; s@/mingw64/@/ucrt64/@g' COMPILAR_MSYS2.sh > COMPILAR_CI_UCRT64.sh
+          bash -n COMPILAR_CI_UCRT64.sh
+          bash COMPILAR_CI_UCRT64.sh
 
       - name: Empacotar Qt, DLLs, plugins e FFmpeg
         shell: pwsh
@@ -73,7 +78,11 @@ jobs:
           $src = Join-Path $PWD 'qt100-source/CATARINA_AUTOMACAO_FM_1_0_0'
           $dist = Join-Path $src 'dist'
           $exe = Join-Path $dist 'CatarinaAutomacaoFM.exe'
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $src 'REPARAR_DLLS_CATARINA.ps1') -ExePath $exe
+          $repair = Join-Path $src 'REPARAR_DLLS_CATARINA.ps1'
+          $ciRepair = Join-Path $src 'REPARAR_DLLS_CI_UCRT64.ps1'
+          $repairText = (Get-Content -LiteralPath $repair -Raw -Encoding utf8).Replace('mingw64','ucrt64')
+          Set-Content -LiteralPath $ciRepair -Value $repairText -Encoding utf8BOM
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File $ciRepair -ExePath $exe
           if ($LASTEXITCODE -ne 0) { throw 'Falha preparando as DLLs.' }
           Copy-Item (Join-Path $dist '*') 'qt100-dist' -Recurse -Force
           Move-Item 'qt100-dist/CatarinaAutomacaoFM.exe' 'qt100-dist/CatarinaFM_1_0_0.exe'
