@@ -1,0 +1,36 @@
+--- a/src/ui/mainwindow.cpp
++++ b/src/ui/mainwindow.cpp
+@@ -10499,6 +10499,10 @@
+     auto horizonInput=catarina::long_forecast::fromTimeline(
+         timeline_,now.toMSecsSinceEpoch(),remainingMs,effectiveDurations,
+         outgoingLeads,{},firstCue,suspended);
++    QSet<QString> clockItems;
++    for(const auto& event:horizonInput.ordered)
++        if(event.kind==catarina::long_forecast::Kind::HoraCerta)
++            clockItems.insert(toQt(event.itemId));
+     catarina::long_forecast::Config horizonConfig;
+     horizonConfig.horizonHours=horizonHours;
+     const auto longResult=catarina::long_forecast::calculate(horizonInput,horizonConfig);
+@@ -10677,8 +10681,8 @@
+         }
+         // A Hora Certa nao perde a propria coluna de DURACAO: o relogio
+         // precisa continuar estimado ate o proximo item e proximo bloco.
+-        if(const auto found=clockItems.find(toStd(id));found!=clockItems.end()){
+-            const auto d=effectiveDurations.find(found->first);
++        if(clockItems.contains(id)){
++            const auto d=effectiveDurations.find(toStd(id));
+             const qint64 ms=(d!=effectiveDurations.end()&&d->second>0)
+                 ?d->second:catarina::forecast::kHoraCertaFallbackMs;
+             const QString label=QStringLiteral("≈ ")+clockForSeconds(
+--- a/src/core/forecast_timeline_adapter.cpp
++++ b/src/core/forecast_timeline_adapter.cpp
+@@ -5,8 +5,7 @@
+ Kind translateItem(const catarina::Item& i){
+     if(catarina::forecast::isPendingItem(i))
+         return Kind::Pending;
+-    if(i.code=="HORA_CERTA"||i.title=="HORA CERTA"||
+-       i.title=="HORA CERTA (SORTEIO DE VOZ)")return Kind::HoraCerta;
++    if(catarina::forecast::isHoraCertaCommand(i))return Kind::HoraCerta;
+     switch(i.type){
+       case ItemType::Music:return Kind::Music;
+       case ItemType::Vinheta:return Kind::Vinheta;
