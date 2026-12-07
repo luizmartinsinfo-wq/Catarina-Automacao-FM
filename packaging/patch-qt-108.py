@@ -327,8 +327,8 @@ edit("src/ui/acervodialog.cpp",dialog)
 
 # Protect preparation and revalidation against edits to the validity sidecar.
 def main(rep,many):
-    rep("if(!includeFile(qtFileName(request.catalogFile),64LL*1024*1024) ||",
-        "if(!includeFile(qtFileName(request.catalogFile),64LL*1024*1024) ||\n       !includeFile(qtFileName(catarina::catalog::Catalog::validityFile(request.catalogFile)),16LL*1024*1024) ||")
+    rep("    // Journal so entra no digest quando existe; novo acervo pode ainda",
+        "    const QString validity=qtFileName(catarina::catalog::Catalog::validityFile(request.catalogFile));\n    if(QFileInfo::exists(validity) && !includeFile(validity,16LL*1024*1024))return {};\n    // Journal so entra no digest quando existe; novo acervo pode ainda")
 edit("src/ui/mainwindow.cpp",main)
 
 # Date eligibility is also checked at staging, not just the resolver.
