@@ -113,14 +113,21 @@ s=s[:a]+'''    // A edição individual não abre nenhuma janela. Preparação e
         // da pré-escuta; nenhuma varredura de pastas. Situação será reconferida
         // pela rotina normal quando a tabela for atualizada.
         const QSignalBlocker blocker(items);
-        std::unordered_map<std::string,int> counts;
-        for(const auto& record:catalog.records())++counts[record.code];
+        AvailabilityRequest request;
+        std::unordered_map<std::string,bool> wantedCommercial,wantedIds;
         for(int row=0;row<items->rowCount();++row)if(auto* cell=items->item(row,0)){
             if(const auto* record=catalog.byId(cell->data(Qt::UserRole).toString().toStdString())){
                 const auto code=catarinaText(record->code);
-                if(cell->text()!=code){cell->setText(code);if(auto* state=items->item(row,2))state->setText("CADASTRADO");}
+                if(cell->text()!=code){cell->setText(code);if(auto* state=items->item(row,2))state->setText("VERIFICANDO...");}
+                wantedIds[record->id]=true;
+                if(record->category=="COMERCIAL")wantedCommercial[record->code]=true;
             }
         }
+        for(const auto& record:catalog.records()){
+            ++request.codeCounts[record.code];
+            if(wantedIds.count(record.id)||wantedCommercial.count(record.code))request.records.push_back(record);
+        }
+        availabilityChecker->request(std::move(request));
         status->setText("Código salvo. Originais preservados.");
     });
     QObject::connect(items,&QTableWidget::itemChanged,&dlg,[&](QTableWidgetItem* cell){
@@ -142,7 +149,7 @@ s=s[:a]+'''    // A edição individual não abre nenhuma janela. Preparação e
         if(ok)saveCodes(ids,code);
     });
 '''+s[b:]
-replace('    retryQueued.stop();','    retryQueued.stop();\n    QObject::disconnect(codeWatcher,nullptr,&dlg,nullptr);\n    stopPreview();')
+replace('    retryQueued.stop();','    retryQueued.stop();\n    QObject::disconnect(codeWatcher,nullptr,&dlg,nullptr);\n    stopPreview();\n    QObject::disconnect(previewPlayer,nullptr,&dlg,nullptr);\n    QObject::disconnect(previewDevices,nullptr,&dlg,nullptr);')
 replace('Cadastro do Acervo | R21Y','Cadastro do Acervo | 1.0.7')
 p.write_text(s,encoding="utf-8")
 for rel in ("CMakeLists.txt","src/ui/main.cpp","src/ui/mainwindow.cpp","src/ui/performance_monitor_dialog.hpp","src/ui/txtpreviewdialog.cpp"):
@@ -153,6 +160,6 @@ for rel in ("CMakeLists.txt","src/ui/main.cpp","src/ui/mainwindow.cpp","src/ui/p
 (root/"LEIA_PRIMEIRO_1_0_7.md").write_text("""# 1.0.7 — revisão incremental de Acervo
 Duplo clique no código, Enter/Tab salva; Esc cancela. Edição em lote pelo menu de contexto. Preparação do catálogo em segundo plano, commit protegido pelo snapshot existente. Nenhuma alteração no motor de áudio.
 Pré-escuta separada com Play/Pause/Stop, busca temporal, volume, placa memorizada, modo automático opcional. Por segurança, sem placa AR identificada, nenhuma saída é liberada. Ao fechar ou trocar placa, a pré-escuta para.
-Pendente: regras de vigência aplicadas ao resolvedor e à execução, Central TTS Pro por data, desfazer alterações, revisão de estado do rodízio após editar. Homologar em Windows fora do AR antes de instalar.
+Pendente: regras de vigência aplicadas ao resolvedor e à execução, Central TTS Pro por data, desfazer alterações, homologação visual da situação de rodízio após editar. Homologar em Windows fora do AR antes de instalar.
 """,encoding="utf-8")
 print("Patch 1.0.7 aplicado à base verificada.")
