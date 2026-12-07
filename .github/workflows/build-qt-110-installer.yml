@@ -163,3 +163,5 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Falha na entrega da pre-release candidata.' }
           gh release view $tag --repo $env:GH_REPO --json url,assets,isPrerelease
           if ($LASTEXITCODE -ne 0) { throw 'Falha verificando a pre-release.' }
+
+# Retry candidate build: no changes to build steps or application source.
