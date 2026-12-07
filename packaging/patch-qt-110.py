@@ -126,7 +126,7 @@ ScanResult Catalog::scan(''')
            std::all_of(code.begin()+1,code.begin()+4,[](char c){return c>='0'&&c<='9';}) &&
            !hasCommercial(code))
             code.resize(4);
-        const bool commercialCode=hasCommercial(code);''')
+        const bool commercialCode=block.source=="MAPA"&&hasCommercial(code);''')
     rep('        const auto* configured=registry?registry->byCode(code):nullptr;',
         '        const auto* configured=(block.source=="MAPA"&&commercialCode)?nullptr:(registry?registry->byCode(code):nullptr);')
     rep('''        } else if(code.size()==4 && code[0]=='C' &&
