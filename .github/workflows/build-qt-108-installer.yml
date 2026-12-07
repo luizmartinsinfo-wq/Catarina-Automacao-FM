@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-installer:
@@ -133,10 +133,24 @@ jobs:
           "$hash  Catarina_Automacao_FM_1_0_8_Setup_x64.exe" | Set-Content 'entrega-qt/SHA256.txt' -Encoding ascii
           Copy-Item 'qt108-dist/LEIA-ME-INSTALACAO.txt' 'entrega-qt/'
 
-      - name: Guardar apenas artefato candidato (sem alterar Release estavel)
-        uses: actions/upload-artifact@v4
-        with:
-          name: Catarina-1.0.8-CANDIDATO-NAO-HOMOLOGADO
-          path: entrega-qt/
-          if-no-files-found: error
-          retention-days: 14
+      - name: Publicar candidato em pre-release privada (sem promover a estavel)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'v1.0.8-qt-windows-rc.' + $env:GITHUB_RUN_ID
+          $files = @('entrega-qt/Catarina_Automacao_FM_1_0_8_Setup_x64.exe', 'entrega-qt/SHA256.txt', 'entrega-qt/LEIA-ME-INSTALACAO.txt')
+          foreach ($file in $files) {
+            if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Arquivo ausente: $file" }
+          }
+          gh release view $tag --repo $env:GH_REPO --json tagName 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @files --repo $env:GH_REPO --clobber
+          } else {
+            gh release create $tag @files --repo $env:GH_REPO --target $env:GITHUB_SHA --prerelease --latest=false --title 'Catarina Automacao FM 1.0.8 - CANDIDATO NAO HOMOLOGADO' --notes 'Somente para homologacao fora do AR. Central de vigencias e identificacao de pastas. Nao instalar no computador em operacao. A versao 1.0.7 permanece estavel. Instalador privado com Qt e FFmpeg.'
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Falha na entrega da pre-release candidata.' }
+          gh release view $tag --repo $env:GH_REPO --json url,assets,isPrerelease
+          if ($LASTEXITCODE -ne 0) { throw 'Falha verificando a pre-release.' }
