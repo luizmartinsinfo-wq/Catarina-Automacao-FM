@@ -122,7 +122,7 @@ const std::string* SelectionJournal::selectCommercial(''')
     rep('const auto commercialKey="COMERCIAL:"+code;','const auto commercialKey="COMERCIAL:"+code+validitySuffix;')
     rep('r->category=="COMERCIAL" && Catalog::available(*r) &&','r->category=="COMERCIAL" && eligible(*r) &&')
     rep('for(const auto* record:matches)if(Catalog::available(*record) &&','for(const auto* record:matches)if(eligible(*record) &&')
-    rep('if(const auto* relocated=catalog.relocatedVinheta(*matches.front(),*registry))\n                     present.push_back(relocated);','if(const auto* relocated=catalog.relocatedVinheta(*matches.front(),*registry);relocated&&eligible(*relocated))\n                     present.push_back(relocated);')
+    rep('if(const auto* relocated=catalog.relocatedVinheta(*matches.front(),*registry))','if(const auto* relocated=catalog.relocatedVinheta(*matches.front(),*registry);relocated&&eligible(*relocated))')
 edit("src/core/audio_catalog.cpp",core)
 
 def snapshot(rep,many):
