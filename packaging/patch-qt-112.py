@@ -29,8 +29,7 @@ edit("src/core/legacy_txt_plan.cpp",[
 '''        // Semicolon and pipe are legacy token separators; preserve them
         // unless CSV explicitly quotes them as part of a filename.
         const bool mapInline=source=="MAPA" &&
-            (codes.find(',')!=std::string::npos||codes.find('"')!=std::string::npos||
-             codes.find_first_of(";|")==std::string::npos);
+            (codes.find(',')!=std::string::npos||codes.find('"')!=std::string::npos);
         if((editableDay && source=="GRADE" || mapInline) && !codes.empty()) {'''),
 ('const std::string& source) {\n    std::vector<fs::path> files;',
 'const std::string& source,bool modelOnly=false) {\n    std::vector<fs::path> files;'),
@@ -395,9 +394,9 @@ int main(){
   for(const auto& r:cat.records())if(r.filename=="Ceprag Natal.mp3"){
     const auto id=r.id;ck(cat.changeCode(id,"9DAD",err),"free code");break;
   }
-  write(map/"01-01-2099.txt","08:00 C001 9DAD\n08:15 Ceprag Natal, Comercio.mp3\n08:30 NOME MAIUSCULO\n08:45 \"Ceprag Natal\"\n09:00 C001;9DAD\n09:15 Comercio\n");
+  write(map/"01-01-2099.txt","08:00 C001 9DAD\n08:15 Ceprag Natal, Comercio.mp3\n08:30 NOME MAIUSCULO\n08:45 \"Ceprag Natal\"\n09:00 C001;9DAD\n09:15 Comercio\n09:30 c001 9dad\n");
   auto p=catarina::txt::readWindow({},map,"2099-01-01",1);
-  ck(p.errors.empty()&&p.blocks.size()==6,"parse MAPA");
+  ck(p.errors.empty()&&p.blocks.size()==7,"parse MAPA");
   SelectionJournal j;
   for(const auto& block:p.blocks){auto res=resolve(block,cat,j,nullptr,&reg);ck(res.pending==0,"resolve MAPA by code or name");}
   write(grade/"01-01-2099.txt","08:00 MUSIC\n");
