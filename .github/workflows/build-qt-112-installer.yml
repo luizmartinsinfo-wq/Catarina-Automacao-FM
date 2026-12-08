@@ -1,0 +1,171 @@
+name: Catarina Qt 1.0.12 - Candidato de homologacao
+
+on:
+  push:
+    branches: [qt-1.0.12-operacao-mapa-candidato]
+    paths:
+      - '.github/workflows/build-qt-112-installer.yml'
+      - 'packaging/patch-qt-107.py'
+      - 'packaging/patch-qt-108.py'
+      - 'packaging/patch-qt-109.py'
+      - 'packaging/patch-qt-109-hours.py'
+      - 'packaging/patch-qt-110.py'
+      - 'packaging/patch-qt-111.py'
+      - 'packaging/patch-qt-112.py'
+      - 'packaging/catarina-qt-112.iss'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-installer:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verificar fontes e FFmpeg originais
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function AssertHash($path, $expected) {
+            if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Envie o arquivo $path para a raiz desta branch." }
+            $actual = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $expected) { throw "SHA256 diferente do esperado: $path ($actual)" }
+          }
+          AssertHash 'CATARINA_AUTOMACAO_FM_1_0_6_CANDIDATO_FONTE_WINDOWS.zip' '526b461434cdbf75d32211990d9b6e6b7f790e84675f973aebe4f2d457f292e9'
+          New-Item -ItemType Directory -Force -Path 'qt112-source','qt112-ffmpeg','qt112-dist','entrega-qt' | Out-Null
+          Expand-Archive 'CATARINA_AUTOMACAO_FM_1_0_6_CANDIDATO_FONTE_WINDOWS.zip' 'qt112-source' -Force
+          Rename-Item 'qt112-source/CATARINA_AUTOMACAO_FM_1_0_6' 'CATARINA_AUTOMACAO_FM_1_0_12'
+          python packaging/patch-qt-107.py qt112-source/CATARINA_AUTOMACAO_FM_1_0_12
+          if ($LASTEXITCODE -ne 0) { throw 'Patch 1.0.7 recusado.' }
+          python packaging/patch-qt-108.py qt112-source/CATARINA_AUTOMACAO_FM_1_0_12
+          if ($LASTEXITCODE -ne 0) { throw 'Patch de manutencao recusado; base diferente.' }
+          python packaging/patch-qt-109.py qt112-source/CATARINA_AUTOMACAO_FM_1_0_12
+          if ($LASTEXITCODE -ne 0) { throw 'Patch de acervo compacto recusado.' }
+          python packaging/patch-qt-109-hours.py qt112-source/CATARINA_AUTOMACAO_FM_1_0_12
+          if ($LASTEXITCODE -ne 0) { throw 'Patch de horarios recusado.' }
+          python packaging/patch-qt-110.py qt112-source/CATARINA_AUTOMACAO_FM_1_0_12
+          if ($LASTEXITCODE -ne 0) { throw 'Patch de codigos livres e sincronizacao recusado.' }
+          python packaging/patch-qt-111.py qt112-source/CATARINA_AUTOMACAO_FM_1_0_12
+          if ($LASTEXITCODE -ne 0) { throw 'Patch TTS protegido recusado.' }
+          python packaging/patch-qt-112.py qt112-source/CATARINA_AUTOMACAO_FM_1_0_12
+          if ($LASTEXITCODE -ne 0) { throw 'Patch 1.0.12 recusado.' }
+          $ffmpegUrl = 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-essentials_build.zip'
+          curl.exe --fail --location --retry 3 --connect-timeout 30 --output qt112-ffmpeg.zip $ffmpegUrl
+          if ($LASTEXITCODE -ne 0) { throw 'Falha no download do FFmpeg 9.0.2 Essentials.' }
+          AssertHash 'qt112-ffmpeg.zip' '60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba'
+          Expand-Archive 'qt112-ffmpeg.zip' 'qt112-ffmpeg' -Force
+          $ff = @(Get-ChildItem 'qt112-ffmpeg' -Recurse -File -Filter 'ffmpeg.exe')
+          if ($ff.Count -ne 1) { throw 'Executavel FFmpeg ausente ou ambiguo.' }
+          Copy-Item -LiteralPath $ff[0].FullName -Destination 'qt112-ffmpeg/ffmpeg.exe'
+          AssertHash 'qt112-ffmpeg/ffmpeg.exe' '3256173f3f8bffd7df12227c68adf68025edb1832273a9530688a7bb1ed8edec'
+          $ffRoot = Split-Path -Parent $ff[0].Directory.FullName
+          New-Item -ItemType Directory -Force -Path 'qt112-ffmpeg/avisos' | Out-Null
+          Get-ChildItem -LiteralPath $ffRoot -File | Where-Object { $_.Name -match '^(LICENSE|COPYING|README)' } | Copy-Item -Destination 'qt112-ffmpeg/avisos'
+          if (!(Get-ChildItem 'qt112-ffmpeg/avisos' -File)) { throw 'Avisos de licenca do FFmpeg ausentes.' }
+          if (!(Test-Path 'qt112-source/CATARINA_AUTOMACAO_FM_1_0_12/CMakeLists.txt')) { throw 'Projeto Qt ausente.' }
+
+      - name: Preparar MSYS2 UCRT64 e Qt
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-multimedia
+            mingw-w64-ucrt-x86_64-qt6-multimedia-ffmpeg
+            mingw-w64-ucrt-x86_64-qt6-multimedia-wmf
+            mingw-w64-ucrt-x86_64-qt6-tools
+
+      - name: Compilar os tres executaveis e rodar testes do projeto
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          printf 'CATARINA_MSYS2_ROOT=%s\n' "$(cygpath -w /)" >> "$GITHUB_ENV"
+          cd qt112-source/CATARINA_AUTOMACAO_FM_1_0_12
+          # Adaptar somente o script local de build para o novo ambiente.
+          sed 's@MINGW64@UCRT64@g; s@/mingw64/@/ucrt64/@g' COMPILAR_MSYS2.sh > COMPILAR_CI_UCRT64.sh
+          bash -n COMPILAR_CI_UCRT64.sh
+          bash COMPILAR_CI_UCRT64.sh
+
+      - name: Empacotar Qt, DLLs, plugins e FFmpeg
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $src = Join-Path $PWD 'qt112-source/CATARINA_AUTOMACAO_FM_1_0_12'
+          $dist = Join-Path $src 'dist'
+          $exe = Join-Path $dist 'CatarinaAutomacaoFM.exe'
+          $repair = Join-Path $src 'REPARAR_DLLS_CATARINA.ps1'
+          $ciRepair = Join-Path $src 'REPARAR_DLLS_CI_UCRT64.ps1'
+          $repairText = (Get-Content -LiteralPath $repair -Raw -Encoding utf8).Replace('mingw64','ucrt64')
+          Set-Content -LiteralPath $ciRepair -Value $repairText -Encoding utf8BOM
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File $ciRepair -ExePath $exe
+          if ($LASTEXITCODE -ne 0) { throw 'Falha preparando as DLLs.' }
+          Copy-Item (Join-Path $dist '*') 'qt112-dist' -Recurse -Force
+          Move-Item 'qt112-dist/CatarinaAutomacaoFM.exe' 'qt112-dist/CatarinaFM_1_0_12.exe'
+          Copy-Item 'qt112-ffmpeg/ffmpeg.exe' 'qt112-dist/ffmpeg.exe' -Force
+          Copy-Item 'qt112-ffmpeg/avisos' 'qt112-dist/FFmpeg-Licencas' -Recurse -Force
+          foreach ($file in @('CatarinaFM_1_0_12.exe','CatarinaSupervisor.exe','CatarinaRestaurador.exe','ffmpeg.exe','Qt6Core.dll','Qt6Gui.dll','Qt6Widgets.dll','Qt6Multimedia.dll','Qt6Network.dll','Qt6Concurrent.dll','platforms/qwindows.dll','qt.conf')) {
+            if (!(Test-Path -LiteralPath (Join-Path 'qt112-dist' $file) -PathType Leaf)) { throw "Dependencia ausente: $file" }
+          }
+          if (!(Get-ChildItem 'qt112-dist/multimedia' -Filter '*.dll' -ErrorAction SilentlyContinue)) { throw 'Plugin multimedia ausente.' }
+          & './qt112-dist/ffmpeg.exe' -version
+          if ($LASTEXITCODE -ne 0) { throw 'FFmpeg nao abriu no Windows.' }
+          @'
+          CATARINA AUTOMACAO FM 1.0.12 - Qt
+          Instalacao padrao: C:\Catarina Automação FM
+          CANDIDATO NAO HOMOLOGADO. MAPA por codigo/nome, TXT diario e sincronizacao, rotas, cartoes compactos, leitura TXT e manifesto TTS para Maker. Retomada automatica no mesmo ponto ainda nao homologada nem implementada. Testar no notebook antes de instalar no AR. Fazer backup de .vigencias antes de testar: quando ha horarios, o formato V2 nao e lido pela 1.0.8. Testar persistencia, resolucao, sincronizacao, horarios nominais e execucao real antes de promover. NAO instalar no computador em operacao.
+          Feche a automacao anterior fora do AR antes de instalar.
+          Dados do usuario e chaves QSettings nao sao removidos pelo instalador.
+          FFmpeg: Gyan 9.0.2 Essentials x64, baixado e verificado contra o SHA256 do binario fornecido pelo operador. GPL v3 ou posterior.
+          Projeto FFmpeg: https://ffmpeg.org/
+          Builds Gyan: https://www.gyan.dev/ffmpeg/builds/
+          Pacote privado para uso interno; verificar licencas e disponibilizar fonte correspondente antes de redistribuir.
+          '@ | Set-Content 'qt112-dist/LEIA-ME-INSTALACAO.txt' -Encoding utf8
+          Copy-Item (Join-Path $src 'assets/LOGO_OFICIAL_CATARINA_1_0.png') 'qt112-dist/Logo_Catarina.png'
+
+      - name: Compilar instalador Inno Setup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          if (!(Test-Path $iscc)) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE -ne 0 -or !(Test-Path $iscc)) { throw 'Inno Setup nao instalado.' }
+          }
+          $iss = 'packaging/catarina-qt-112.iss'
+          $content = Get-Content -LiteralPath $iss -Raw -Encoding utf8
+          Set-Content -LiteralPath $iss -Value $content -Encoding utf8BOM
+          & $iscc $iss
+          if ($LASTEXITCODE -ne 0) { throw 'Falha compilando o instalador.' }
+          $setup = 'entrega-qt/Catarina_Automacao_FM_1_0_12_Setup_x64.exe'
+          if (!(Test-Path $setup -PathType Leaf)) { throw 'Instalador ausente.' }
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash
+          "$hash  Catarina_Automacao_FM_1_0_12_Setup_x64.exe" | Set-Content 'entrega-qt/SHA256.txt' -Encoding ascii
+          Copy-Item 'qt112-dist/LEIA-ME-INSTALACAO.txt' 'entrega-qt/'
+
+      - name: Publicar candidato em pre-release privada (sem promover a estavel)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'v1.0.12-qt-windows-rc.' + $env:GITHUB_RUN_ID
+          $files = @('entrega-qt/Catarina_Automacao_FM_1_0_12_Setup_x64.exe', 'entrega-qt/SHA256.txt', 'entrega-qt/LEIA-ME-INSTALACAO.txt')
+          foreach ($file in $files) {
+            if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Arquivo ausente: $file" }
+          }
+          gh release view $tag --repo $env:GH_REPO --json tagName 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @files --repo $env:GH_REPO --clobber
+          } else {
+            gh release create $tag @files --repo $env:GH_REPO --target $env:GITHUB_SHA --prerelease --latest=false --title 'Catarina Automacao FM 1.0.12 - CANDIDATO NAO HOMOLOGADO' --notes 'Somente para homologacao fora do AR. MAPA por codigo/nome, sincronizacao TXT, rotas e leitura. Recuperacao exata ainda pendente. Vigencias por audio com data e hora preservadas. Fazer backup de .vigencias antes de testar; formato V2 com horarios nao e lido pela 1.0.8. Nao instalar no computador em operacao. A versao 1.0.7 permanece estavel. Instalador privado com Qt e FFmpeg.'
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Falha na entrega da pre-release candidata.' }
+          gh release view $tag --repo $env:GH_REPO --json url,assets,isPrerelease
+          if ($LASTEXITCODE -ne 0) { throw 'Falha verificando a pre-release.' }
