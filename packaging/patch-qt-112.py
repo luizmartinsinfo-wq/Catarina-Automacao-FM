@@ -271,9 +271,9 @@ QString MainWindow::storagePath() const'''),
 ('''    if(!force&&!read){
         AutoTxtRead task;''',
 '''    if(!force&&!read){
-        const QDate day=QDate::currentDate();
+        const QDate modelDay=QDate::currentDate();
         const QString root=QSettings().value("txt/gradeFolder").toString().trimmed();
-        if(!root.isEmpty())refreshOwnedGradeModel(root,day);
+        if(!root.isEmpty())refreshOwnedGradeModel(root,modelDay);
         AutoTxtRead task;'''),
 ('''    const QString datedPath=QDir(gradeFolder).filePath(currentDay.toString("dd-MM-yyyy")+".txt");
     const QFileInfo datedInfo(datedPath);''',
