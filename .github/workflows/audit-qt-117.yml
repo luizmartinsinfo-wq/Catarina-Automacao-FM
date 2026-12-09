@@ -1,0 +1,33 @@
+name: 1.0.17 - Auditoria do motor e TTS MAPA (sem instalador)
+
+on:
+  push:
+    branches: [qt-1.0.17-motor-independente-tts-mapa]
+    paths:
+      - 'packaging/audit-qt-117.py'
+      - '.github/workflows/audit-qt-117.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Reconstruir e auditar a base 1.0.16
+        shell: pwsh
+        run: |
+          python packaging/audit-qt-117.py --output audit-qt-117.json
+          if ($LASTEXITCODE -ne 0) { throw 'Falha na reconstrução ou auditoria da base.' }
+      - name: Inventario de dependencias no log, sem ocupar cota de artifacts
+        shell: pwsh
+        run: |
+          python -c "import json; d=json.load(open('audit-qt-117.json',encoding='utf-8')); print(json.dumps({'base':d['base'],'patches':d['patches'],'tests':d['tests'],'focus':{p:{'lines':f['lines'],'counts':{k:len(v) for k,v in f['matches'].items()}} for p,f in d['focus'].items()}},ensure_ascii=True,indent=2))"
+          python -c "import json; d=json.load(open('audit-qt-117.json',encoding='utf-8')); print(json.dumps({p:{k:v for k,v in f['matches'].items() if k in ('multimedia','playback','map_tts')} for p,f in d['focus'].items()},ensure_ascii=True,indent=2))"
+          Write-Output 'Auditoria apenas: nao implementa nem homologa motor independente ou TTS no MAPA.'
