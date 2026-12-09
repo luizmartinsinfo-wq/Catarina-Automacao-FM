@@ -77,12 +77,12 @@ def main():
     if digest(ARCHIVE) != EXPECTED_SHA256:
         raise RuntimeError("Base ZIP hash mismatch; audit cancelled.")
     with tempfile.TemporaryDirectory(prefix="catarina-qt117-audit-") as tmp:
-        tmp = Path(tmp)
+        tmp = Path(tmp).resolve()
         with zipfile.ZipFile(ARCHIVE) as z:
             for item in z.infolist():
                 target = (tmp / item.filename).resolve()
                 if not target.is_relative_to(tmp):
-                    raise RuntimeError("Unsafe ZIP member.")
+                    raise RuntimeError(f"Unsafe ZIP member: {item.filename!r}; target={str(target)!r}; root={str(tmp)!r}")
             z.extractall(tmp)
         root = tmp / "CATARINA_AUTOMACAO_FM_1_0_6"
         if not (root / "CMakeLists.txt").is_file():
