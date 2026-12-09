@@ -164,7 +164,11 @@ s=replace_once(s, '    writeCheckpoint("ativo");\n    QTimer heartbeat;',
     '''    window.setRecoveryCheckpointWriter([writeCheckpoint]{writeCheckpoint("ativo");});
     writeCheckpoint("ativo");
     QTimer heartbeat;''')
-s=replace_once(s, '    heartbeat.setInterval(5000);', '    heartbeat.setInterval(1000);')
+# Patch 1.0.12 already reduces the heartbeat to 1000 ms.
+if s.count('    heartbeat.setInterval(1000);') == 1 and '    heartbeat.setInterval(5000);' not in s:
+    pass
+else:
+    s=replace_once(s, '    heartbeat.setInterval(5000);', '    heartbeat.setInterval(1000);')
 s=replace_once(s, '        heartbeat.stop();writeCheckpoint("encerrado");',
     '        heartbeat.stop();window.setRecoveryCheckpointWriter({});writeCheckpoint("encerrado");')
 s=replace_once(s, '    QTimer::singleShot(9000,&window,[&window,stateFolder]{',
