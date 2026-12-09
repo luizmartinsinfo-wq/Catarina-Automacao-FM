@@ -171,13 +171,7 @@ jobs:
           "$hash  Catarina_Automacao_FM_1_0_16_Setup_x64.exe" | Set-Content 'entrega-qt/SHA256.txt' -Encoding ascii
           Copy-Item 'qt116-dist/LEIA-ME-INSTALACAO.txt' 'entrega-qt/'
 
-      - name: Guardar instalador e SHA256
-        uses: actions/upload-artifact@v4
-        with:
-          name: Catarina-Automacao-FM-1.0.16-candidato-x64
-          path: entrega-qt/
-          if-no-files-found: error
-
+      # Publicar diretamente em Releases: nao depender da cota de Actions Artifacts.
       - name: Publicar candidato em pre-release privada (sem promover a estavel)
         shell: pwsh
         env:
