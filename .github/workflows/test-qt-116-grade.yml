@@ -5,6 +5,7 @@ on:
     branches: [qt-1.0.16-motor-audio-independente]
     paths:
       - 'packaging/patch-qt-116-phantom.py'
+      - 'packaging/patch-qt-116-ui.py'
       - '.github/workflows/test-qt-116-grade.yml'
   workflow_dispatch:
 
@@ -25,7 +26,7 @@ jobs:
           if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '526b461434cdbf75d32211990d9b6e6b7f790e84675f973aebe4f2d457f292e9') { throw 'Base divergente.' }
           Expand-Archive $archive 'grade-source' -Force
           $src = 'grade-source/CATARINA_AUTOMACAO_FM_1_0_6'
-          foreach ($patch in @('107','108','109','109-hours','110','111','112','113','114','115','116-phantom')) {
+          foreach ($patch in @('107','108','109','109-hours','110','111','112','113','114','115','116-phantom','116-ui')) {
             python "packaging/patch-qt-$patch.py" $src
             if ($LASTEXITCODE -ne 0) { throw "Patch $patch recusado." }
           }
