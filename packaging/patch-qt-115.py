@@ -205,6 +205,7 @@ edit("tests/radio_programs_r21z16_tests.cpp",[
 ])
 # Retain distinct evidence from watchdog restarts instead of only the last notice.
 edit("src/ui/watchdog_main.cpp",[
+('''OpenProcess(SYNCHRONIZE|PROCESS_TERMINATE,FALSE,''','''OpenProcess(SYNCHRONIZE|PROCESS_TERMINATE|PROCESS_QUERY_LIMITED_INFORMATION,FALSE,'''),
 (''' QString reason;
  for(;;){''',
 ''' QString reason;
