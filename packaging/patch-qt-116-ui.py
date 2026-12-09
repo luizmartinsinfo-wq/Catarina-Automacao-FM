@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Candidate UI-only operator improvements. Apply after 116-phantom."""
+from pathlib import Path
+import re, sys
+p=Path(sys.argv[1])/"src/ui/mainwindow.cpp"
+s=p.read_text(encoding="utf-8")
+def once(a,b):
+    global s
+    if s.count(a)!=1: raise RuntimeError("UI anchor: "+repr(a))
+    s=s.replace(a,b,1)
+once('#include <QShortcut>', '#include <QShortcut>\n#include <QStyle>\n#include <QPainter>')
+# Preserve the existing activity/hold machinery and manual T behavior.
+once('    auto* goOnAir=new QPushButton("AGORA (T)");', '''    auto* holdButton=new QPushButton;
+    const QList<int> holdTimes{30,60,120,180,240,300,600,0};
+    const auto updateHoldButton=[holdButton]{
+        const int seconds=QSettings().value("playlist/holdSeconds",120).toInt();
+        holdButton->setText(seconds==0?QString("C OFF"):seconds<60?QString("C %1s").arg(seconds):QString("C %1m").arg(seconds/60));
+        holdButton->setToolTip("Retorno automático ao AR após inatividade. Clique para alternar; OFF mantém a posição até AGORA (T).");
+    };
+    if(!holdTimes.contains(QSettings().value("playlist/holdSeconds",120).toInt()))
+        QSettings().setValue("playlist/holdSeconds",120);
+    updateHoldButton();
+    connect(holdButton,&QPushButton::clicked,this,[this,holdTimes,updateHoldButton]{
+        const int old=QSettings().value("playlist/holdSeconds",120).toInt();
+        const int next=holdTimes.at((holdTimes.indexOf(old)+1)%holdTimes.size());
+        QSettings().setValue("playlist/holdSeconds",next);
+        updateHoldButton();
+        if(playlistEditingHold_&&playlistIdleTimer_){
+            if(next==0)playlistIdleTimer_->stop();
+            else playlistIdleTimer_->start(next*1000);
+        }
+    });
+    auto* goOnAir=new QPushButton("AGORA (T)");''')
+once('for(auto* nav:{goOnAir,goHour,playlistMoreHistoryButton_,playlistMoreButton_})','for(auto* nav:{goOnAir,goHour,playlistMoreHistoryButton_,playlistMoreButton_,holdButton})')
+# Every restart of the idle timer must honor the saved setting, including popup deferral.
+pattern=r'playlistIdleTimer_->start\([^;]*\);'
+# Exclude the newly inserted explicit button restart.
+s,n=re.subn(pattern,lambda m:m.group(0) if 'next*1000' in m.group(0) else 'if(const int seconds=QSettings().value("playlist/holdSeconds",120).toInt();seconds>0)playlistIdleTimer_->start(seconds*1000);else playlistIdleTimer_->stop();',s)
+if n<2: raise RuntimeError("idle timer anchors missing")
+# Restrict menu styling to the playlist context menu; retain original actions and callbacks.
+a='    connect(playlist_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {'
+b='        menu.exec(playlist_->viewport()->mapToGlobal(pos));'
+if s.count(a)!=1 or s.count(b)!=1: raise RuntimeError("playlist menu anchors")
+start=s.index(a); end=s.index(b,start)
+menu=s[start:end]
+for old,new in [('Excluir item (Delete)','Excluir (item)'),('Esvaziar bloco','Esvaziar (bloco)'),('Mover item para cima','Mover acima'),('Mover item para baixo','Mover abaixo'),('Centralizar NO AR (T)','Centralizar no ar')]:
+    if menu.count('"'+old+'"')!=1: raise RuntimeError("menu label "+old)
+    menu=menu.replace('"'+old+'"','"'+new+'"')
+s=s[:start]+menu+s[end:]
+once(b,'''        // Compact labels and distinct icons; never change action handlers.
+        QAction* previewAction=nullptr;
+        QAction* markerAction=nullptr;
+        const auto coloredIcon=[](const QColor& color,bool play){
+            QPixmap pix(18,18);pix.fill(Qt::transparent);
+            QPainter painter(&pix);painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(Qt::NoPen);painter.setBrush(color);
+            if(play){QPolygon triangle;triangle<<QPoint(5,2)<<QPoint(16,9)<<QPoint(5,16);painter.drawPolygon(triangle);}
+            else {painter.setPen(QPen(color,2.5,Qt::SolidLine,Qt::RoundCap));painter.drawLine(4,4,14,14);painter.drawLine(14,4,4,14);}
+            return QIcon(pix);
+        };
+        for(auto* action:menu.actions()){
+            const QString label=action->text().toLower();
+            if(label.contains("escut")||label.contains("cue")){
+                action->setText("Pré-escuta");action->setIcon(coloredIcon(QColor("#22c55e"),true));previewAction=action;
+            }else if(label.contains("marcador")){
+                action->setText("Editar marcadores");action->setIcon(style()->standardIcon(QStyle::SP_FileDialogDetailedView));markerAction=action;
+            }else if(label.startsWith("excluir")){
+                action->setIcon(coloredIcon(QColor("#ef4444"),false));
+            }else if(label.startsWith("esvaziar")){
+                action->setIcon(style()->standardIcon(QStyle::SP_TrashIcon));
+            }else if(label.startsWith("inserir")){
+                action->setIcon(style()->standardIcon(QStyle::SP_FileDialogNewFolder));
+            }else if(label.startsWith("mover acima")){
+                action->setIcon(style()->standardIcon(QStyle::SP_ArrowUp));
+            }else if(label.startsWith("mover abaixo")){
+                action->setIcon(style()->standardIcon(QStyle::SP_ArrowDown));
+            }else if(label.startsWith("restaurar")){
+                action->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
+            }else if(label.startsWith("centralizar")){
+                action->setIcon(style()->standardIcon(QStyle::SP_DialogApplyButton));
+            }
+        }
+        if(previewAction){menu.removeAction(previewAction);if(menu.actions().isEmpty())menu.addAction(previewAction);else menu.insertAction(menu.actions().first(),previewAction);}
+        if(markerAction){menu.removeAction(markerAction);menu.addSeparator();menu.addAction(markerAction);}
+        menu.exec(playlist_->viewport()->mapToGlobal(pos));''')
+p.write_text(s,encoding="utf-8")
+print("1.0.16: controles de interface candidatos aplicados")
