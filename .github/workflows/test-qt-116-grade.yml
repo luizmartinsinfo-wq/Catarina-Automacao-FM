@@ -1,0 +1,53 @@
+name: 1.0.16 - Teste de regressao GRADE (sem instalador)
+
+on:
+  push:
+    branches: [qt-1.0.16-motor-audio-independente]
+    paths:
+      - 'packaging/patch-qt-116-phantom.py'
+      - '.github/workflows/test-qt-116-grade.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  grade-regression:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reconstruir base e aplicar correcao candidata
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = 'CATARINA_AUTOMACAO_FM_1_0_6_CANDIDATO_FONTE_WINDOWS.zip'
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '526b461434cdbf75d32211990d9b6e6b7f790e84675f973aebe4f2d457f292e9') { throw 'Base divergente.' }
+          Expand-Archive $archive 'grade-source' -Force
+          $src = 'grade-source/CATARINA_AUTOMACAO_FM_1_0_6'
+          foreach ($patch in @('107','108','109','109-hours','110','111','112','113','114','115','116-phantom')) {
+            python "packaging/patch-qt-$patch.py" $src
+            if ($LASTEXITCODE -ne 0) { throw "Patch $patch recusado." }
+          }
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-multimedia
+            mingw-w64-ucrt-x86_64-qt6-multimedia-ffmpeg
+            mingw-w64-ucrt-x86_64-qt6-multimedia-wmf
+            mingw-w64-ucrt-x86_64-qt6-tools
+      - name: Compilar projeto e executar testes (nao publica instalador)
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          cd grade-source/CATARINA_AUTOMACAO_FM_1_0_6
+          sed 's@MINGW64@UCRT64@g; s@/mingw64/@/ucrt64/@g' COMPILAR_MSYS2.sh > COMPILAR_CI_UCRT64.sh
+          bash -n COMPILAR_CI_UCRT64.sh
+          bash COMPILAR_CI_UCRT64.sh
+          echo 'Aprovacao deste teste nao homologa o motor independente.'
