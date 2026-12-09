@@ -61,7 +61,7 @@ edit("src/ui/mainwindow.cpp",[
             QStringList beforeMusic,afterMusic,blockBefore,blockAfter;
             QStringList rankMusic;
             bool reached=false,insideRank=false;
-            int rankAnchors=0;
+            int rankAnchors=0,firstHalf=0;
             QString normalizedProgram=e.programName;
             normalizedProgram.remove(' ');
             const bool top10=normalizedProgram.compare("TOP10",Qt::CaseInsensitive)==0;
@@ -74,6 +74,7 @@ edit("src/ui/mainwindow.cpp",[
                         if(ttsShortcuts_->byCode(toQt(candidate.code),other)&&
                            other.programName.compare(e.programName,Qt::CaseInsensitive)==0){
                             ++rankAnchors;
+                            if(rankAnchors==2)firstHalf=int(rankMusic.size());
                             insideRank=rankAnchors<4;
                         }
                     }
@@ -99,7 +100,7 @@ edit("src/ui/mainwindow.cpp",[
             context["PROXIMAS_MUSICAS_LISTA"]=QJsonArray::fromStringList(afterMusic);
             context["MUSICAS_ANTERIORES_BLOCO"]=blockBefore.join(" | ");
             context["MUSICAS_PROXIMO_BLOCO"]=blockAfter.join(" | ");
-            if(top10 && rankAnchors==4 && rankMusic.size()==10){
+            if(top10 && rankAnchors==4 && firstHalf==5 && rankMusic.size()==10){
                 QStringList positions;
                 for(int k=0;k<10;++k)positions<<QString::number(10-k)+" - "+rankMusic.at(k);
                 context["TOP10_RANKING"]=positions.join(" | ");
@@ -134,7 +135,7 @@ edit("src/ui/tts_production/batch_tts.cpp",[
     }
     if(!catarina::ttspolicy::canGenerateContent('''),
 ('''    const QStringList names={"HORA_CERTA","HORA_PROGRAMADA","DATA_ATUAL","PROXIMA_MUSICA","MUSICA_ANTERIOR","PROGRAMA"};''',
-'''    static const QRegularExpression musicalList(R"(\{(ULTIMAS_MUSICAS|PROXIMAS_MUSICAS)(?:\((\d{1,2})\))?\})",QRegularExpression::CaseInsensitiveOption);
+r'''    static const QRegularExpression musicalList(R"(\{(ULTIMAS_MUSICAS|PROXIMAS_MUSICAS)(?:\((\d{1,2})\))?\})",QRegularExpression::CaseInsensitiveOption);
     for(;;){
         const auto match=musicalList.match(text);
         if(!match.hasMatch())break;
@@ -154,7 +155,7 @@ edit("src/ui/tts_production/batch_tts.cpp",[
 '''            else if(n=="MUSICA_ANTERIOR")repl="a musica anterior";
             else repl="informacao musical indisponivel";'''),
 ('''        prompt+="Nao invente noticias, temperaturas, artistas, musicas ou horarios. Se faltar informacao, responda: DADOS ATUALIZADOS NECESSARIOS.";''',
-'''        prompt+="\nContexto musical confirmado da GRADE programada (nao e historico comprovado): ";
+r'''        prompt+="\nContexto musical confirmado da GRADE programada (nao e historico comprovado): ";
         const QString commandName=cmd.value("nome").toString().toUpper();
         QString rankKey;
         if(commandName.contains("FECHA")&&commandName.contains("1"))rankKey="TOP10_10_A_6";
