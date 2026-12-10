@@ -1082,10 +1082,11 @@ void MainWindow::buildPlayerArea() {
     auto* refreshUi=new QPushButton("↻",topHeader_);
     refreshUi->setFixedSize(33,33);
     refreshUi->setStyleSheet(settingsButton_->styleSheet());
-    refreshUi->setToolTip("Atualizar interface sem parar o áudio (não reinicia o executável)");
-    connect(refreshUi,&QPushButton::clicked,this,[this]{
-        if(CatarinaUsers::mayOperate())refreshInterfaceWithoutStoppingAudio();
-    });
+    refreshUi->setToolTip("Atualizar ou reiniciar a interface sem parar o AR");
+    auto* refreshMenu=new QMenu(refreshUi);
+    refreshMenu->addAction("Atualizar interface",this,[this]{refreshInterfaceWithoutStoppingAudio();});
+    refreshMenu->addAction("Reiniciar interface sem parar o AR",this,[this]{requestInterfaceRestart();});
+    refreshUi->setMenu(refreshMenu);
     adminTools->addWidget(refreshUi);adminTools->addWidget(userSwitchButton_);adminTools->addWidget(settingsButton_);
     topRow->addLayout(adminTools,0);
     layout->addWidget(topHeader_,0);
@@ -3257,7 +3258,10 @@ void MainWindow::buildSettingsWindow(){
         "Recarrega Biblioteca e visuais, mantendo o motor de audio rodando.");
     addTool(refreshCard,"refresh","ATUALIZAR INTERFACE (SEM PARAR O AR)",
         "Mesmo comando ↻ do cabeçalho do estúdio",[this]{refreshInterfaceWithoutStoppingAudio();});
-    addInfo(refreshCard,"Nao e reinicio completo do executavel. Isso exige motor de audio externo ao processo, ainda pendente.");
+    addTool(refreshCard,"refresh","REINICIAR INTERFACE SEM PARAR O AR",
+        "Reabre o executavel e reconecta ao motor independente, sem iniciar outro player.",
+        [this]{requestInterfaceRestart();});
+    addInfo(refreshCard,"Reinicio protegido: disponivel durante musica estavel no motor independente.");
     system->addStretch();
 
     addNavigation("RDS","radio");
@@ -8543,7 +8547,8 @@ QJsonObject MainWindow::recoveryCheckpoint() const {
 }
 
 void MainWindow::offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QString& reason){
-    if(!QCoreApplication::arguments().contains("--apos-falha-supervisionada") ||
+    const bool intentional=QCoreApplication::arguments().contains("--reiniciar-interface");
+    if((!intentional&&!QCoreApplication::arguments().contains("--apos-falha-supervisionada")) ||
        checkpoint.value("fase").toString()!="ativo" ||
        !checkpoint.value("continuar").toBool(false) || timeline_.hasStarted())return;
 
@@ -8610,6 +8615,10 @@ void MainWindow::offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QSt
                 return;
             }
         }
+    }
+    if(intentional){
+        rejected("Reinicio da interface sem reconexao confirmada; nenhum segundo PLAY autorizado. "+motorWhy);
+        return;
     }
     if(!readyOperationalMotor(motorWhy)){rejected(motorWhy);return;}
     const bool nextToday=!next.isEmpty() && std::any_of(timeline_.blocks().begin(),
@@ -9925,6 +9934,40 @@ void MainWindow::refreshInterfaceWithoutStoppingAudio(){
     if(quickBoard_)quickBoard_->update();
     refreshPlaylist();
     statusLabel_->setText("INTERFACE ATUALIZADA — audio AR e playlist mantidos.");
+}
+
+void MainWindow::requestInterfaceRestart(){
+    if(!CatarinaUsers::mayOperate())return;
+    auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);
+    const auto current=timeline_.current();
+    QString why;
+    if(!remote||!current||current->type!=ItemType::Music||!timeline_.hasStarted()||
+       !arRouteReady()||unsavedChanges_||loading_||transitioning_||fixedFading_||
+       manuallyPaused_||programmedPause_||programmedLeituraActive()||horaCertaActive_||
+       !fixedJournalUsable_||!interfaceRestartHandler_){
+        statusLabel_->setText("REINICIO INDISPONIVEL: aguarde musica estavel no motor independente e salve a grade.");
+        return;
+    }
+    const auto now=QDateTime::currentDateTime();
+    for(const auto& block:timeline_.blocks()){
+        if(!block.hardStart||block.date!=toStd(now.date().toString(Qt::ISODate)))continue;
+        const auto ms=QDateTime(now.date(),QTime(block.minuteOfDay/60,block.minuteOfDay%60)).toMSecsSinceEpoch()-now.toMSecsSinceEpoch();
+        if(ms>=0&&ms<60000){statusLabel_->setText("REINICIO ADIADO: bloco FIXO proximo.");return;}
+    }
+    if(now.time().msecsSinceStartOfDay()>86400000-60000||
+       !remote->canPreserveForRestart(why)){
+        statusLabel_->setText("REINICIO ADIADO: "+why);return;
+    }
+    const auto cp=recoveryCheckpoint();
+    if(cp.value("motor_session").toString().isEmpty()||!cp.value("continuar").toBool())return;
+    if(studioHost_)QSettings().setValue("studio/painel_estado",studioHost_->saveState(1));
+    QSettings().sync();
+    if(!interfaceRestartHandler_(cp,why)){
+        statusLabel_->setText("REINICIO NAO EFETUADO: "+why);return;
+    }
+    remote->preserveForInterfaceRestart();
+    appendOccurrence("INTERFACE_REINICIO","Reabertura solicitada; motor AR preservado.");
+    QCoreApplication::quit();
 }
 
 void MainWindow::togglePause() {
