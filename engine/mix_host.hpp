@@ -131,6 +131,9 @@ public:
             {"current",QString::fromStdString(mix.currentCueItemId())},
             {"position",mix.currentPosition()},{"duration",mix.currentDuration()},
             {"tail",QString::fromStdString(mix.lastQueuedId())},
+            {"tailLoop",mix.lastQueuedIsLoopTrack()},{"looping",mix.loopingTrack()},
+            {"file",mix.currentPlaybackFile()},
+            {"nextCueMs",mix.millisecondsToNextCue()?QJsonValue(*mix.millisecondsToNextCue()):QJsonValue(QJsonValue::Null)},
             {"error",lastError},{"seq",sequence},{"eventsLost",after<first-1},{"events",visible},
             {"pid",QCoreApplication::applicationPid()}};
     }
