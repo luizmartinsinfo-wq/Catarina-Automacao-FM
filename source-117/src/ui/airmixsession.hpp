@@ -26,7 +26,8 @@ public:
                const std::vector<catarina::mix::Profile>& profiles,
                const QAudioDevice& outputDevice, double masterVolume,
                const std::vector<std::optional<catarina::AudioMarkers>>& markers,
-               const std::vector<std::string>& blockIds, QString& error);
+               const std::vector<std::string>& blockIds, QString& error,
+               qint64 recoveryOffsetMs=0,qint64 expectedUsefulDurationMs=0);
     // Acrescenta novos decks preparados SEM parar o audio em execucao.
     virtual bool append(const std::vector<catarina::Item>& items,
                 const std::vector<catarina::mix::Profile>& profiles,
@@ -126,6 +127,7 @@ private:
     qint64 lastAudioTimelineMs_=0;
     QElapsedTimer seekClock_;
     qint64 seekTargetMs_=-1;
+    qint64 initialRecoveryOffset_=0,initialRecoveryDuration_=0;
     bool preparing_=false,playing_=false,paused_=false;
     bool sourcesReady_=false;
     bool refreshWhenReady_=false; // edicao recebida enquanto decoders iniciavam
