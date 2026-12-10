@@ -1,4 +1,4 @@
-name: Catarina 1.0.17 - Motor independente (teste isolado)
+name: Catarina 1.0.17 - Motor, recuperacao e compilacao da fonte operacional
 on:
   push:
     branches: [qt-1.0.17-motor-independente-tts-mapa]
@@ -12,7 +12,7 @@ permissions:
 jobs:
   motor:
     runs-on: windows-2022
-    timeout-minutes: 25
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: msys2/setup-msys2@v2
@@ -26,6 +26,7 @@ jobs:
             mingw-w64-ucrt-x86_64-qt6-base
             mingw-w64-ucrt-x86_64-qt6-multimedia
             mingw-w64-ucrt-x86_64-qt6-multimedia-ffmpeg
+            mingw-w64-ucrt-x86_64-qt6-tools
       - name: Compilar processo separado
         shell: msys2 {0}
         run: |
@@ -109,3 +110,14 @@ jobs:
           cmake -S source-117 -B core-117-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCATARINA_BUILD_GUI=OFF
           cmake --build core-117-build --target catarina_mapa_112_tests catarina_centralizar_v096_tests catarina_tts_identity_tests --parallel 4
           ctest --test-dir core-117-build -R '^(Mapa112|CentralizarV096|CodigosTtsGradeR21Z18F)$' --output-on-failure --no-tests=error
+
+      - name: Compilar automacao real, supervisor e restaurador sem publicar candidato incompleto
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          cmake -S source-117 -B operational-117-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCATARINA_BUILD_GUI=ON
+          cmake --build operational-117-build --target CatarinaAutomacaoFM CatarinaSupervisor CatarinaRestaurador --parallel 4
+          test -s operational-117-build/CatarinaAutomacaoFM.exe
+          test -s operational-117-build/CatarinaSupervisor.exe
+          test -s operational-117-build/CatarinaRestaurador.exe
+          echo 'Operational source compiled; independent motor is not yet wired to the on-air scheduler. No installer published.'
