@@ -4,6 +4,7 @@
 #include "airmixsession.hpp"
 #include "motor_client.hpp"
 #include "operational_window.hpp"
+#include "radio_programs.hpp"
 #include <QProcess>
 #include <QStandardPaths>
 #include <QCoreApplication>
@@ -20,6 +21,8 @@
 
 class RemoteAirMixSession final : public AirMixSession {
     QProcess worker_;
+    QPointer<AirMixSession> auxiliary_;
+    AirMixSession* target(){return auxiliary_?auxiliary_.data():this;}
     MotorClient* client_;
     QTimer poll_;
     QString socket_,folder_,exe_;
@@ -143,8 +146,9 @@ class RemoteAirMixSession final : public AirMixSession {
     }
     void failRemote(QString why){
         if(stopping_)return;
+        QPointer<AirMixSession> receiver=target();
         stop();
-        if(onFailure)onFailure(why);
+        if(receiver&&receiver->onFailure)receiver->onFailure(why);
     }
     void statusFields(const QJsonObject& r){
         paused_=r.value("paused").toBool();
@@ -169,37 +173,38 @@ class RemoteAirMixSession final : public AirMixSession {
             seq_=n;
             const auto type=e.value("type").toString();
             const auto id=e.value("id").toString().toStdString();
+            auto* receiver=target();
             if(type=="cue"){
-                if(onCue&&!onCue(id)){failRemote("Ocorrência remota diverge da GRADE/MAPA");return;}
+                if(receiver->onCue&&!receiver->onCue(id)){failRemote("Ocorrência remota diverge da GRADE/MAPA");return;}
             }else if(type=="audio_started"){
                 lastAudibleId_=QString::fromStdString(id);
                 const auto i=std::find_if(items_.begin(),items_.end(),[&](const auto& item){return item.id==id;});
-                if(i!=items_.end()&&onAudioStarted)onAudioStarted(*i);
+                if(i!=items_.end()&&receiver->onAudioStarted)receiver->onAudioStarted(*i);
             }else if(type=="need_more"){
-                if(onNeedMore)onNeedMore(id);
+                if(receiver->onNeedMore)receiver->onNeedMore(id);
             }else if(type=="voice_intro"){
-                if(onVoiceIntro)onVoiceIntro(id);
+                if(receiver->onVoiceIntro)receiver->onVoiceIntro(id);
             }else if(type=="voice_finished"){
-                if(onVoiceFinished)onVoiceFinished(id);
+                if(receiver->onVoiceFinished)receiver->onVoiceFinished(id);
             }else if(type=="prefetch_warning"){
-                if(onPrefetchWarning)onPrefetchWarning(e.value("detail").toString());
+                if(receiver->onPrefetchWarning)receiver->onPrefetchWarning(e.value("detail").toString());
             }else if(type=="stream_connected"){
                 if(onStreamConnected)onStreamConnected();
             }else if(type=="stream_failed"){
                 if(onStreamFailed)onStreamFailed(e.value("detail").toString());
             }else if(type=="fixed_flex_limit"){
-                active_=false;paused_=false;rigidGuard_={};flexGuard_={};
+                active_=false;paused_=false;auxiliary_.clear();rigidGuard_={};flexGuard_={};
                 if(onFlexLimit)onFlexLimit(id,e.value("detail").toString());
                 else if(onFailure)onFailure("Limite flexível sem controlador operacional");
                 return;
             }else if(type=="fixed_due"){
-                active_=false;paused_=false;rigidGuard_={};flexGuard_={};
+                active_=false;paused_=false;auxiliary_.clear();rigidGuard_={};flexGuard_={};
                 if(onRigidDue)onRigidDue(id,e.value("detail").toString());
                 else if(onFailure)onFailure("FIXO chegou sem controlador operacional");
                 return;
             }else if(type=="complete"){
-                active_=false;paused_=false;
-                if(onComplete)onComplete();
+                active_=false;paused_=false;auxiliary_.clear();
+                if(receiver->onComplete)receiver->onComplete();
                 return;
             }else if(type=="stop"){
                 failRemote("Sessão de áudio encerrada externamente");return;
@@ -245,7 +250,9 @@ class RemoteAirMixSession final : public AirMixSession {
                         const auto id=current_.toStdString();
                         adopted_=false;workerOwned_=false;active_=false;uncertain_=false;pid_=0;sessionId_.clear();
                         poll_.stop();++epoch_;
-                        if(onWorkerExited)onWorkerExited(id);
+                        QPointer<AirMixSession> receiver=auxiliary_;auxiliary_.clear();
+                        if(receiver){if(receiver->onFailure)receiver->onFailure("Processo do motor AR terminou");}
+                        else if(onWorkerExited)onWorkerExited(id);
                     }
                 }
                 return;
@@ -263,7 +270,17 @@ class RemoteAirMixSession final : public AirMixSession {
         auto a=r.value("items").toArray();
         for(qsizetype i=0;i<a.size();++i){
             auto o=a[i].toObject();
-            o.insert("introMs",onVoiceIntroMs?onVoiceIntroMs(items[std::size_t(i)].id):-1);a[i]=o;
+            const auto& id=items[std::size_t(i)].id;
+            const int intro=target()->onVoiceIntroMs?target()->onVoiceIntroMs(id):-1;
+            o.insert("introMs",intro);
+            if(!auxiliary_&&intro>=0&&backgroundProfile){
+                if(const auto p=backgroundProfile(id))
+                    o.insert("background",QJsonObject{{"folder",QString::fromStdString(p->bgFolder)},
+                        {"db",p->bgDb},{"duck",p->duckDb},{"intro",p->introMs},{"outro",p->outroMs},
+                        {"attack",p->attackMs},{"release",p->releaseMs},{"pause",p->pauseMs},
+                        {"ducking",p->ducking},{"loop",p->bgLoop}});
+            }
+            a[i]=o;
         }
         r.insert("items",a);return r;
     }
@@ -298,6 +315,7 @@ public:
             const bool was=active_||uncertain_;
             const auto last=current_.toStdString();
             const bool deliberate=stopping_;
+            QPointer<AirMixSession> receiver=auxiliary_;auxiliary_.clear();
             workerOwned_=false;active_=false;paused_=false;uncertain_=false;pid_=0;poll_.stop();
             workerHealth_.invalidate();killRequested_=false;
             ++epoch_;volume_.reset();
@@ -305,9 +323,10 @@ public:
                 // Avoid re-entering PLAY from QProcess::finished while a
                 // command or explicit stop is still unwinding.
                 const auto generation=epoch_;
-                QTimer::singleShot(0,this,[this,last,generation]{
+                QTimer::singleShot(0,this,[this,last,generation,receiver]{
                     if(epoch_!=generation||stopping_||active_)return;
-                    if(onWorkerExited)onWorkerExited(last);
+                    if(receiver){if(receiver->onFailure)receiver->onFailure("Processo do motor AR terminou");}
+                    else if(onWorkerExited)onWorkerExited(last);
                     else if(onFailure)onFailure("Processo do motor AR terminou");
                 });
             }
@@ -319,7 +338,25 @@ public:
             if(!active_&&!uncertain_){QString why;command({{"op","mix_release_idle"}},why);}
         }else terminateOwned();
     }
-    bool readyForPlayback(QString& why){return ensure(why);}
+    bool readyForPlayback(QString& why){
+        if(auxiliary_&&(active_||uncertain_)){why="Hora Certa ainda controla a saída AR";return false;}
+        return ensure(why);
+    }
+    std::function<std::optional<catarina::radio::Program>(const std::string&)> backgroundProfile;
+    bool auxiliaryActive(const AirMixSession* p)const{return auxiliary_==p&&(active_||uncertain_);}
+    bool startAuxiliary(AirMixSession* p,const std::vector<catarina::Item>& items,
+        const std::vector<catarina::mix::Profile>& rules,const QAudioDevice& route,double volume,
+        const std::vector<std::optional<catarina::AudioMarkers>>& marks,
+        const std::vector<std::string>& blocks,QString& why){
+        if(!p||auxiliary_||active_||uncertain_){why="Motor AR ocupado";return false;}
+        auxiliary_=p;
+        const bool ok=start(items,rules,route,volume,marks,blocks,why);
+        if(!ok&&!uncertain_)auxiliary_.clear();
+        return ok;
+    }
+    void stopAuxiliary(AirMixSession* p){if(auxiliary_==p)stop();}
+    bool engineActive()const{return active_||uncertain_;}
+
     std::function<void()> onStreamConnected;
     std::function<void(const QString&)> onStreamFailed;
     bool streamMode()const{return streamMode_;}
@@ -391,7 +428,7 @@ public:
         auto r=batch("mix_start",items,rules,marks,blocks);
         if(r.isEmpty()){why="Lote operacional inválido";return false;}
         r.insert("route",QString::fromLatin1(route.id().toBase64()));r.insert("volume",volume);
-        r.insert("reserve",true);
+        r.insert("reserve",!auxiliary_);
         if(recoveryOffsetMs>0){
             r.insert("recoveryOffsetMs",recoveryOffsetMs);
             r.insert("recoveryDurationMs",expectedUsefulDurationMs);
@@ -461,7 +498,7 @@ public:
             else {seq_=r.value("seq").toInteger();uncertain_=false;active_=false;}
         }
         if(uncertain_&&(adopted_||worker_.state()!=QProcess::NotRunning)){stopping_=false;return;}
-        active_=false;paused_=false;uncertain_=false;streamMode_=false;streamConnected_=false;streamMeters_.clear();items_.clear();blocks_.clear();
+        auxiliary_.clear();active_=false;paused_=false;uncertain_=false;streamMode_=false;streamConnected_=false;streamMeters_.clear();items_.clear();blocks_.clear();
         current_.clear();tail_.clear();file_.clear();lastAudibleId_.clear();statusAge_.invalidate();position_=0;duration_=0;next_.reset();stopping_=false;
     }
     void pause() override{QString why;if(!control({{"op","mix_pause"}},why))failRemote(why);}
@@ -470,7 +507,7 @@ public:
     void setOutputDevice(const QAudioDevice& d) override{
         if(active_&&(d.isNull()||d.id()!=route_.id()))failRemote("Saída AR alterada durante execução remota");
     }
-    bool active()const override{return active_||uncertain_;}
+    bool active()const override{return !auxiliary_&&(active_||uncertain_);}
     bool paused()const override{return paused_;}
     bool lastQueuedIsLoopTrack()const override{return tailLoop_;}
     bool loopingTrack()const override{return looping_;}
@@ -484,4 +521,32 @@ public:
     bool seekCurrentMusic(const std::string& id,int permille,QString& why) override{
         return control({{"op","mix_seek"},{"id",QString::fromStdString(id)},{"permille",permille}},why);
     }
+};
+
+ // A logical Hour-Certa controller over the SAME AR worker, never another
+ // decoder process or socket. Its callbacks and synthetic clip IDs remain
+ // separate from the ordinary playlist cursor.
+class RemoteHourMixSession final : public AirMixSession {
+    QPointer<RemoteAirMixSession> owner_;
+public:
+    RemoteHourMixSession(RemoteAirMixSession* owner,QObject* parent):AirMixSession(parent),owner_(owner){}
+    bool start(const std::vector<catarina::Item>& i,const std::vector<catarina::mix::Profile>& p,
+        const QAudioDevice& d,double v,const std::vector<std::optional<catarina::AudioMarkers>>& m,
+        const std::vector<std::string>& b,QString& why,qint64=0,qint64=0)override{
+        if(!owner_){why="Motor AR indisponível";return false;}
+        return owner_->startAuxiliary(this,i,p,d,v,m,b,why);
+    }
+    bool active()const override{return owner_&&owner_->auxiliaryActive(this);}
+    bool paused()const override{return active()&&owner_->paused();}
+    void stop()override{if(owner_)owner_->stopAuxiliary(this);}
+    void pause()override{if(active())owner_->pause();}
+    void resume()override{if(active())owner_->resume();}
+    void setMasterVolume(double v)override{if(active())owner_->setMasterVolume(v);}
+    void setOutputDevice(const QAudioDevice& d)override{if(active())owner_->setOutputDevice(d);}
+    std::string currentCueItemId()const override{return active()?owner_->currentCueItemId():std::string{};}
+    QString currentPlaybackFile()const override{return active()?owner_->currentPlaybackFile():QString();}
+    qint64 currentPosition()const override{return active()?owner_->currentPosition():0;}
+    qint64 currentDuration()const override{return active()?owner_->currentDuration():0;}
+    qint64 currentRemaining()const override{return active()?owner_->currentRemaining():0;}
+    std::optional<qint64> millisecondsToNextCue()const override{return active()?owner_->millisecondsToNextCue():std::nullopt;}
 };
