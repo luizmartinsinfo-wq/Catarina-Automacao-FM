@@ -10,6 +10,8 @@
 #include <QAudioOutput>
 #include <QFileInfo>
 #include <QMediaPlayer>
+#include <QPointer>
+#include <utility>
 #include <QUrl>
 #include <algorithm>
 #include <cmath>
@@ -26,6 +28,21 @@ AirMixSession::AirMixSession(QObject* parent):QObject(parent){
     });
 }
 AirMixSession::~AirMixSession(){stop();}
+
+// Remove a retired deck from the active session before any backend calls.
+// Decoder signals can be emitted synchronously by stop()/setSource().
+static void retireDeck(QMediaPlayer*& player,QAudioOutput*& output,QObject* receiver){
+    auto* p=std::exchange(player,nullptr);
+    auto* o=std::exchange(output,nullptr);
+    if(p)QObject::disconnect(p,nullptr,receiver,nullptr);
+    if(o)o->setVolume(0);
+    if(p){
+        p->stop();
+        p->deleteLater();
+    }
+    // The player is destroyed first; both live until the event loop returns.
+    if(o)o->deleteLater();
+}
 
 void AirMixSession::observeAudioStart(QMediaPlayer* player,const catarina::Item& item){
     if(!onAudioStarted)return;
@@ -72,13 +89,16 @@ bool AirMixSession::start(const std::vector<catarina::Item>& items,
         if(onPlayerCreated)onPlayerCreated(player,output);
         observeAudioStart(player,items[k]);
         decks_.push_back({player,output,false,false,catarina::fileprefs::volumePercent(QString::fromStdString(items[k].path))});
-        connect(player,&QMediaPlayer::durationChanged,this,[this](qint64){
-            if(preparing_&&sourcesReady_)tryBegin();
-        });
-        connect(player,&QMediaPlayer::errorOccurred,this,[this,k](QMediaPlayer::Error e,const QString& why){
-            if(e!=QMediaPlayer::NoError&&active())
+        const QPointer<QMediaPlayer> guard(player);
+        connect(player,&QMediaPlayer::durationChanged,this,[this,guard](qint64){
+            if(guard&&preparing_&&sourcesReady_&&std::any_of(decks_.begin(),decks_.end(),
+                [&](const auto& d){return d.player==guard.data();}))tryBegin();
+        },Qt::QueuedConnection);
+        connect(player,&QMediaPlayer::errorOccurred,this,[this,guard,k](QMediaPlayer::Error e,const QString& why){
+            if(guard&&e!=QMediaPlayer::NoError&&active()&&std::any_of(decks_.begin(),decks_.end(),
+                [&](const auto& d){return d.player==guard.data();}))
                 fail(QString("Falha no deck %1: %2").arg(k+1).arg(why));
-        });
+        },Qt::QueuedConnection);
     }
     sourcesReady_=false;
     for(std::size_t k=0;k<items.size();++k){
@@ -160,9 +180,7 @@ bool AirMixSession::refreshFuture(QString& error){
     }
     // Cancela somente as leituras da fila ainda nao incorporadas.
     for(auto& deck:pendingDecks_){
-        if(deck.player){QObject::disconnect(deck.player,nullptr,this,nullptr);
-            deck.player->stop();deck.player->deleteLater();}
-        if(deck.output){deck.output->setVolume(0);deck.output->deleteLater();}
+        retireDeck(deck.player,deck.output,this);
     }
     pendingDecks_.clear();pendingItems_.clear();pendingProfiles_.clear();
     pendingMarkers_.clear();pendingBlockIds_.clear();pendingIntroMs_.clear();
@@ -175,9 +193,7 @@ bool AirMixSession::refreshFuture(QString& error){
     if(retain==0){error="Nenhum deck iniciado para reconciliar.";return false;}
     for(std::size_t k=retain;k<decks_.size();++k){
         auto& deck=decks_[k];
-        if(deck.player){QObject::disconnect(deck.player,nullptr,this,nullptr);
-            deck.player->stop();deck.player->deleteLater();}
-        if(deck.output){deck.output->setVolume(0);deck.output->deleteLater();}
+        retireDeck(deck.player,deck.output,this);
     }
     decks_.resize(retain);snapshot_.resize(retain);profiles_.resize(retain);
     introMs_.resize(retain);introTriggered_.resize(retain);
@@ -220,10 +236,21 @@ bool AirMixSession::append(const std::vector<catarina::Item>& items,
         if(onPlayerCreated)onPlayerCreated(player,output);
         observeAudioStart(player,items[k]);
         pendingDecks_.push_back({player,output,false,false,catarina::fileprefs::volumePercent(QString::fromStdString(items[k].path))});
-        connect(player,&QMediaPlayer::durationChanged,this,[this](qint64){tryExtend();});
-        connect(player,&QMediaPlayer::errorOccurred,this,[this](QMediaPlayer::Error e,const QString& why){
-            if(e!=QMediaPlayer::NoError && !pendingItems_.empty())rejectPending("Pre-carga: "+why);
-        });
+        const QPointer<QMediaPlayer> guard(player);
+        connect(player,&QMediaPlayer::durationChanged,this,[this,guard](qint64){
+            if(guard&&std::any_of(pendingDecks_.begin(),pendingDecks_.end(),
+                [&](const auto& d){return d.player==guard.data();}))tryExtend();
+        },Qt::QueuedConnection);
+        connect(player,&QMediaPlayer::errorOccurred,this,[this,guard](QMediaPlayer::Error e,const QString& why){
+            if(!guard||e==QMediaPlayer::NoError)return;
+            if(std::any_of(pendingDecks_.begin(),pendingDecks_.end(),
+                [&](const auto& d){return d.player==guard.data();})){
+                rejectPending("Pre-carga: "+why);
+            }else if(active()&&std::any_of(decks_.begin(),decks_.end(),
+                [&](const auto& d){return d.player==guard.data();})){
+                fail("Falha no deck incorporado: "+why);
+            }
+        },Qt::QueuedConnection);
     }
     for(std::size_t k=0;k<items.size();++k){
         const auto path=QString::fromStdString(items[k].path);
@@ -237,9 +264,7 @@ bool AirMixSession::append(const std::vector<catarina::Item>& items,
 
 void AirMixSession::rejectPending(const QString& why){
     for(auto& d:pendingDecks_){
-        if(d.output)d.output->setVolume(0);
-        if(d.player){d.player->stop();d.player->deleteLater();}
-        if(d.output)d.output->deleteLater();
+        retireDeck(d.player,d.output,this);
     }
     pendingDecks_.clear();pendingItems_.clear();pendingProfiles_.clear();
     pendingMarkers_.clear();pendingBlockIds_.clear();pendingIntroMs_.clear();
@@ -617,9 +642,8 @@ void AirMixSession::tick(){
             }else if(t>=cue.startMs+cue.durationMs&&!speechStillPlaying(k)){
                 if(onVoiceFinished && k<introMs_.size() && introMs_[k]>=0)
                     onVoiceFinished(snapshot_[k].id);
-                deck.finished=true;deck.output->setVolume(0);deck.player->stop();
-                deck.player->deleteLater();deck.output->deleteLater();
-                deck.player=nullptr;deck.output=nullptr;
+                deck.finished=true;
+                retireDeck(deck.player,deck.output,this);
                 if(static_cast<int>(k)==manualFadingCue_ && currentCue_!=manualFadingCue_){
                     manualClockActive_=false;
                     manualLeavingTrackCue_=-1;
@@ -723,16 +747,12 @@ void AirMixSession::stop(){
     lastAudioTimelineMs_=0;seekTargetMs_=-1;
     plan_.reset();
     for(auto& d:pendingDecks_){
-        if(d.output)d.output->setVolume(0);
-        if(d.player){d.player->stop();delete d.player;}
-        if(d.output)delete d.output;
+        retireDeck(d.player,d.output,this);
     }
     pendingDecks_.clear();pendingItems_.clear();pendingProfiles_.clear();
     pendingMarkers_.clear();pendingBlockIds_.clear();pendingIntroMs_.clear();lastPrefetchRequested_.clear();
     for(auto& d:decks_){
-        if(d.output)d.output->setVolume(0);
-        if(d.player){d.player->stop();delete d.player;}
-        if(d.output)delete d.output;
+        retireDeck(d.player,d.output,this);
     }
     decks_.clear();snapshot_.clear();profiles_.clear();markers_.clear();windows_.clear();blockIds_.clear();
     introMs_.clear();introTriggered_.clear();currentCue_=-1;
