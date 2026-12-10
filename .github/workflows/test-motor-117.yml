@@ -66,6 +66,19 @@ jobs:
           item="$(printf '{"id":"ci-1","code":"TEST","title":"TEST","path":"%s","block":"GRADE-CI","type":0,"profile":{"style":3,"overlapMs":2000,"duckDb":0,"fadeInMs":0,"fadeOutMs":0,"protectSpeech":false},"markers":{"recordId":"test","usefulStartMs":0}}' "$audio")"
           batch="$(printf '{"op":"mix_validate","date":"%s","items":[%s]}' "$date" "$item")"
           "$exe" --request "$name" "$batch" | grep -q '"count":1'
+          # Renewed reserve uses the same maximum of eight validated occurrences.
+          reserve=""
+          for i in {1..8}; do
+            entry="${item/ci-1/ci-$i}"
+            reserve="${reserve:+$reserve,}$entry"
+          done
+          batch8="$(printf '{"op":"mix_validate","date":"%s","items":[%s]}' "$date" "$reserve")"
+          "$exe" --request "$name" "$batch8" | grep -q '"count":8'
+          ninth="${item/ci-1/ci-9}"
+          batch9="$(printf '{"op":"mix_validate","date":"%s","items":[%s,%s]}' "$date" "$reserve" "$ninth")"
+          if "$exe" --request "$name" "$batch9"; then echo 'Oversized reserve accepted'; exit 1; fi
+          inactive="$(printf '{"op":"mix_append","date":"%s","tail":"ci-0","items":[%s]}' "$date" "$reserve")"
+          if "$exe" --request "$name" "$inactive"; then echo 'Inactive motor accepted reserve extension'; exit 1; fi
           duplicate="$(printf '{"op":"mix_validate","date":"%s","items":[%s,%s]}' "$date" "$item" "$item")"
           if "$exe" --request "$name" "$duplicate"; then echo 'Duplicate mix occurrence accepted'; exit 1; fi
           if "$exe" --request "$name" '{"op":"mix_validate","date":"invalid","items":[]}'; then echo 'Invalid batch accepted'; exit 1; fi
