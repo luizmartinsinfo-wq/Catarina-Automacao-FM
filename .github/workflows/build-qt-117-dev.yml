@@ -23,6 +23,7 @@ jobs:
   build-installer:
     # Offline retest: prepared dynamic future reconciliation, CI 48600983049 passed.
     # Retest studio restart, default independent motor and PCM VU; CI 48612013162 passed.
+    # Package waveform process isolation and native restart maximization; CI 48673546429 passed.
     # Explicit one-time offline packaging is not an approval of the complete
     # operational scope. The normal candidate gate remains unchanged.
     if: (github.event_name == 'push' && contains(github.event.head_commit.message, '[offline-installer]')) || (github.event_name == 'workflow_dispatch' && inputs.ready_for_homologation == true)
