@@ -227,6 +227,7 @@ private:
     mutable QVector<IndexedAudio> operationalCatalogEntries_;
     mutable QHash<QString,int> operationalFirst_,operationalLast_,operationalAliasFirst_,operationalAliasLast_;
     void mixSessionFailed(const QString& why);
+    void recoverRemoteMixExit(const std::string& lastRemoteId);
     void advance(bool withFade);
     void advanceNow();
     void stopOnAir();
@@ -561,6 +562,8 @@ private:
     bool loading_ = false;
     bool recoveryReady_ = false;
     bool recoveryHold_ = false;
+    QList<qint64> remoteFailureTimes_;
+    quint64 remoteRecoverySerial_=0;
     std::function<void()> recoveryCheckpointWriter_;
     QTimer* automaticBackupTimer_ = nullptr;
     bool automaticBackupBusy_ = false;
