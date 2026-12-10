@@ -77,9 +77,14 @@ jobs:
           if errorlevel 1 exit /b 1
           rc /nologo rec.rc
           if errorlevel 1 exit /b 1
-          cl /nologo /O2 /MT /EHsc /std:c++17 /utf-8 /FIpropsys.h /FIpropvarutil.h /I"%VCPKG_INSTALLATION_ROOT%\installed\x86-windows-static\include" /c rec.cpp
+          cl /nologo /O2 /MT /EHsc /std:c++17 /utf-8 /DNOMINMAX /DWINVER=0x0601 /D_WIN32_WINNT=0x0601 /FIpropsys.h /FIpropvarutil.h /I"%VCPKG_INSTALLATION_ROOT%\installed\x86-windows-static\include" /c rec.cpp
           if errorlevel 1 exit /b 1
-          link /nologo /OUT:CatarinaREC.exe /SUBSYSTEM:WINDOWS,6.01 /MACHINE:X86 rec.obj rec.res /LIBPATH:"%VCPKG_INSTALLATION_ROOT%\installed\x86-windows-static\lib" libmp3lame.lib ole32.lib uuid.lib ksuser.lib propsys.lib shell32.lib user32.lib gdi32.lib advapi32.lib comctl32.lib
+          set "LAME_LIB="
+          dir /b "%VCPKG_INSTALLATION_ROOT%\installed\x86-windows-static\lib\*.lib"
+          for %%L in ("%VCPKG_INSTALLATION_ROOT%\installed\x86-windows-static\lib\*lame*.lib") do if exist "%%~fL" set "LAME_LIB=%%~fL"
+          if not defined LAME_LIB (echo LAME static library not found & exit /b 1)
+          echo Using "%LAME_LIB%"
+          link /nologo /OUT:CatarinaREC.exe /SUBSYSTEM:WINDOWS,6.01 /MACHINE:X86 rec.obj rec.res /LIBPATH:"%VCPKG_INSTALLATION_ROOT%\installed\x86-windows-static\lib" "%LAME_LIB%" ole32.lib uuid.lib ksuser.lib propsys.lib shell32.lib user32.lib gdi32.lib advapi32.lib comctl32.lib
           if errorlevel 1 exit /b 1
           dumpbin /headers CatarinaREC.exe
           dumpbin /dependents CatarinaREC.exe
