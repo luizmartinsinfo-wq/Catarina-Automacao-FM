@@ -26,6 +26,9 @@ OperationalWindow fixedAudioWindow(const Timeline& timeline,const std::string& b
 std::string rigidWaitPredecessor(const Timeline& timeline,const std::string& blockId);
 // Prove an observed cue prefix without crossing operational barriers.
 bool verifiedRecoveryAdvance(const Timeline& timeline,const std::vector<std::string>& observed);
+// Exact next native clock command, after a verified playable prefix.
+std::optional<Timeline> clockBoundaryAfter(const Timeline& timeline,const std::string& tailId);
+OperationalWindow afterClockWindow(const Timeline& timeline,std::size_t maximum=8);
 // Prove a natural stream-to-file return from the checkpoint stream.
 bool verifiedStreamRecoveryAdvance(const Timeline& timeline,const std::vector<std::string>& observed);
 // True only if the entire prepared prefix after NO AR is still exact.

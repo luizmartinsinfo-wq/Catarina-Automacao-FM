@@ -206,6 +206,8 @@ private:
     bool configureStreaming(catarina::Item* item=nullptr,const QString& initialUrl=QString());
     QJsonObject streamContinuation(const catarina::Timeline& source,const QDateTime& end);
     QJsonObject fixedAudioPreparation(const std::string& blockId);
+    QJsonObject clockContinuation(const catarina::Timeline& source);
+    QJsonObject clockPreparation(const std::string& tailId);
     void beginStreaming(const catarina::Item& item);
     void tickStreaming();
     void resetStreaming();

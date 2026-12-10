@@ -508,11 +508,23 @@ MainWindow::MainWindow() {
     if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_)){
         remote->backgroundProfile=[this](const std::string& id){return radioProgramForItem(id);};
         remote->onWorkerExited=[this](const std::string& id){recoverRemoteMixExit(id);};
-        remote->onStreamResumed=[this](const QString& previous,std::vector<Item>& items,const std::vector<std::string>& blocks){
+        remote->onClockStarted=[this](const std::string& id,const QString& minute){
+            const auto next=timeline_.upcoming();
+            if(!next||next->id!=id||!isHoraCertaItem(*next)||!timeline_.next())return false;
+            timeline_.clearQueuedIds();mixRevision_=timeline_.revision();
+            QTimer::singleShot(0,this,[this,id,minute]{
+                appendOccurrence("HORA_CERTA_MOTOR",toQt(id)+" | "+minute);
+                sealThroughCurrentBlock();savePlan();if(recoveryCheckpointWriter_)recoveryCheckpointWriter_();
+                refreshPlaylist();refreshNowPlaying();updateRds();
+            });
+            return true;
+        };
+        remote->onStreamResumed=[this](const QString& previous,std::vector<Item>& items,const std::vector<std::string>& blocks,bool clock){
             const auto current=timeline_.current();
-            if(!current||streamId_!=previous||toQt(current->id)!=previous||
+            if(!current||toQt(current->id)!=previous||
+               (clock?!isHoraCertaItem(*current):streamId_!=previous)||
                items.empty()||items.size()!=blocks.size())return false;
-            const auto expected=catarina::mix::afterStreamWindow(timeline_,items.size());
+            const auto expected=clock?catarina::mix::afterClockWindow(timeline_,items.size()):catarina::mix::afterStreamWindow(timeline_,items.size());
             if(expected.items.size()!=items.size()||expected.blockIds!=blocks)return false;
             std::vector<std::string> ids;
             for(std::size_t i=0;i<items.size();++i){
@@ -523,9 +535,9 @@ MainWindow::MainWindow() {
             auto probe=timeline_;probe.clearQueuedIds();
             if(!probe.next()||!probe.current()||probe.current()->id!=ids.front()||!probe.protectQueuedIds(ids))return false;
             items=expected.items;timeline_=std::move(probe);mixRevision_=timeline_.revision();
-            resetStreaming();fixedWaiting_=false;flexPendingBlock_.clear();flexPendingSlot_.clear();
-            QTimer::singleShot(0,this,[this,previous]{
-                appendOccurrence("STREAMING_RETORNO_MOTOR",previous);
+            if(!clock)resetStreaming();fixedWaiting_=false;flexPendingBlock_.clear();flexPendingSlot_.clear();
+            QTimer::singleShot(0,this,[this,previous,clock]{
+                appendOccurrence(clock?"HORA_CERTA_RETORNO_MOTOR":"STREAMING_RETORNO_MOTOR",previous);
                 sealThroughCurrentBlock();savePlan();if(recoveryCheckpointWriter_)recoveryCheckpointWriter_();
                 refreshPlaylist();refreshNowPlaying();updateRds();
             });
@@ -7499,6 +7511,66 @@ QJsonObject MainWindow::streamContinuation(const catarina::Timeline& source,cons
     }
     streamContinuationCache_.insert(key,result);return result;
 }
+QJsonObject MainWindow::clockContinuation(const catarina::Timeline& source){
+    const auto clock=source.current();
+    if(!clock||!isHoraCertaItem(*clock)||unsavedChanges_||!fixedJournalUsable_||!mixOnPlay_||!mixOnPlay_->isChecked())return {};
+    const auto epoch=QDateTime::currentMSecsSinceEpoch();
+    if(streamContinuationContent_!=source.contentToken()||epoch<streamContinuationAt_||epoch-streamContinuationAt_>=30000){
+        streamContinuationCache_.clear();streamContinuationContent_=source.contentToken();streamContinuationAt_=epoch;
+    }
+    const QString key=QString("CLOCK_NEXT|")+toQt(clock->id);
+    if(streamContinuationCache_.contains(key))return streamContinuationCache_.value(key);
+    auto future=catarina::mix::afterClockWindow(source);
+    QHash<QString,QJsonObject> proofs;
+    std::size_t count=0;
+    for(const auto& item:future.items){
+        const QFileInfo f(toQt(item.path));
+        if(!f.isFile()||!f.isReadable()||backgroundIntroForItem(item.id)>=0||isRefrainTts(item))break;
+        if(item.type==ItemType::Tts){
+            if(!ttsItemReady(item))break;
+            const auto p=catarina::motor_tts::proof(toQt(item.path),toQt(item.id),toQt(item.code),QDate::currentDate().toString(Qt::ISODate),false);
+            if(p.isEmpty())break;
+            proofs.insert(toQt(item.id),p);
+        }
+        ++count;
+    }
+    future.items.resize(count);future.blockIds.resize(count);
+    QJsonObject result;
+    if(count){
+        std::vector<catarina::mix::Profile> rules;
+        std::vector<std::optional<catarina::AudioMarkers>> markers;QString why;
+        const auto original=future.items;
+        if(loadMixData(future.items,rules,markers,why)){
+            std::size_t valid=0;
+            while(valid<count&&future.items[valid].type==original[valid].type)++valid;
+            future.items.resize(valid);future.blockIds.resize(valid);rules.resize(valid);markers.resize(valid);
+            result=preparedMotorBatch(future.items,rules,markers,future.blockIds,proofs);
+        }
+    }
+    streamContinuationCache_.insert(key,result);return result;
+}
+QJsonObject MainWindow::clockPreparation(const std::string& tailId){
+    const auto probe=catarina::mix::clockBoundaryAfter(timeline_,tailId);
+    if(!probe||!probe->current()||!probe->currentBlockId())return {};
+    const auto item=*probe->current();
+    const auto block=std::find_if(timeline_.blocks().begin(),timeline_.blocks().end(),[&](const auto& b){return b.id==*probe->currentBlockId();});
+    if(block==timeline_.blocks().end()||block->date!=toStd(QDate::currentDate().toString(Qt::ISODate)))return {};
+    const auto next=clockContinuation(*probe);
+    const QString key=QString("CLOCK_PLAN|")+toQt(tailId)+"|"+toQt(item.id);
+    if(streamContinuationCache_.contains(key)){
+        auto result=streamContinuationCache_.value(key);result.insert("next",next);return result;
+    }
+    auto voice=item.code;
+    if(voice=="HORA_CERTA"){
+        const auto programs=readRadioPrograms();
+        if(const auto* program=catarina::radio::findProgram(programs,block->date,block->minuteOfDay))
+            if(!program->horaVoiceCode.empty())voice=program->horaVoiceCode;
+    }
+    QJsonObject result{{"id",toQt(item.id)},{"after",toQt(tailId)},{"command",toQt(voice)},
+        {"block",toQt(block->id)},{"date",toQt(block->date)},{"registry",qtFileName(registeredFoldersFile())},
+        {"catalog",qtFileName(catalogDataFile())},{"markers",MarkerStore::path()},{"next",next}};
+    streamContinuationCache_.insert(key,result);return result;
+}
 QJsonObject MainWindow::fixedAudioPreparation(const std::string& blockId){
     if(unsavedChanges_||!fixedJournalUsable_||!mixOnPlay_||!mixOnPlay_->isChecked())return {};
     const auto epoch=QDateTime::currentMSecsSinceEpoch();
@@ -9026,7 +9098,9 @@ void MainWindow::tickFixedSchedule() {
     auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);
     const auto clearRemoteGuard=[&]{
         if(remote&&remote->engineActive()){QString why;remote->syncRigidGuard({}, {},0,1.,why);
-            remote->syncFlexGuard({}, {},0,0,1.,why);}
+            remote->syncFlexGuard({}, {},0,0,1.,why);
+            if(remote->clockMode()&&timeline_.current())remote->syncClockNext(toQt(timeline_.current()->id),{},why);
+            else remote->syncClockPlan({},why);}
     };
     if(arDeviceNeedsConfirmation_ || !fixedJournalUsable_){clearRemoteGuard();setFixedFadeGain(1.0);return;}
     if(!timeline_.hasStarted() || loading_ || unsavedChanges_ || manuallyPaused_ ||
@@ -9042,6 +9116,10 @@ void MainWindow::tickFixedSchedule() {
     std::optional<std::int64_t> deadline;
     if(rigid)deadline=rigid->millisecondsUntil;
     if(remote&&remote->engineActive()){
+        QString clockWhy;
+        if(remote->clockMode()&&timeline_.current())remote->syncClockNext(toQt(timeline_.current()->id),clockContinuation(timeline_),clockWhy);
+        else if(!remote->streamMode()&&!remote->waitingForFixed()&&!horaCertaActive_&&!programmedPause_)
+            remote->syncClockPlan(clockPreparation(remote->preparedLastId()),clockWhy);
         if(rigid&&rigid->millisecondsUntil>0){
             const auto found=std::find_if(timeline_.blocks().begin(),timeline_.blocks().end(),
                 [&](const auto& b){return b.id==rigid->blockId;});
@@ -9547,6 +9625,7 @@ bool MainWindow::startMixOnPlay(qint64 recoveryOffsetMs,qint64 expectedUsefulDur
 
 void MainWindow::refillMixOnPlay(const std::string& tailId,bool manual){
     if(!flexPendingBlock_.isEmpty())return;
+    if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);remote&&remote->clockMode())return;
     if(!airMix_->active() || (airMix_->lastQueuedIsLoopTrack()&&!manual))return;
     // Motor remoto: renovar a reserva de dados a cada extensao, mantendo
     // apenas um novo decoder em preparacao. Comandos manuais seguem unitarios.

@@ -1,5 +1,6 @@
 #include "operational_window.hpp"
 #include "streaming_item.hpp"
+#include "playlist_forecast.hpp"
 #include <algorithm>
 
 namespace catarina::mix {
@@ -60,11 +61,11 @@ OperationalWindow operationalWindow(const Timeline& t,const std::string& anchor,
     out.stopReason="Fim da programacao disponivel";
     return out;
 }
-OperationalWindow afterStreamWindow(const Timeline& timeline,std::size_t maximum){
+static OperationalWindow afterBoundaryWindow(const Timeline& timeline,std::size_t maximum,bool clock){
     OperationalWindow out;
     const auto stream=timeline.current();
     const auto blockId=timeline.currentBlockId();
-    if(!stream||!streaming::isItem(*stream)||!blockId||maximum==0||maximum>8)return out;
+    if(!stream||!(clock?forecast::isHoraCertaCommand(*stream):streaming::isItem(*stream))||!blockId||maximum==0||maximum>8)return out;
     const auto& blocks=timeline.blocks();
     const auto block=std::find_if(blocks.begin(),blocks.end(),[&](const auto& b){return b.id==*blockId;});
     if(block==blocks.end())return out;
@@ -80,6 +81,30 @@ OperationalWindow afterStreamWindow(const Timeline& timeline,std::size_t maximum
         }
     }
     return out;
+}
+OperationalWindow afterStreamWindow(const Timeline& timeline,std::size_t maximum){
+    return afterBoundaryWindow(timeline,maximum,false);
+}
+OperationalWindow afterClockWindow(const Timeline& timeline,std::size_t maximum){
+    return afterBoundaryWindow(timeline,maximum,true);
+}
+std::optional<Timeline> clockBoundaryAfter(const Timeline& timeline,const std::string& tailId){
+    const auto current=timeline.current();
+    if(!current||tailId.empty())return {};
+    const auto prefix=operationalWindow(timeline,current->id,16,true);
+    const auto tail=std::find_if(prefix.items.begin(),prefix.items.end(),[&](const auto& item){return item.id==tailId;});
+    if(tail==prefix.items.end()||tail->type==ItemType::Track)return {};
+    auto probe=timeline;probe.clearQueuedIds();
+    for(auto i=prefix.items.begin();i!=tail;++i)if(!probe.next())return {};
+    const auto before=probe.currentBlockId();
+    if(!before||!probe.next()||!probe.current()||!forecast::isHoraCertaCommand(*probe.current()))return {};
+    const auto after=probe.currentBlockId();
+    if(!after)return {};
+    const auto& blocks=probe.blocks();
+    const auto b=std::find_if(blocks.begin(),blocks.end(),[&](const auto& x){return x.id==*before;});
+    const auto a=std::find_if(blocks.begin(),blocks.end(),[&](const auto& x){return x.id==*after;});
+    if(b==blocks.end()||a==blocks.end()||a->date!=b->date||(*before!=*after&&a->hardStart))return {};
+    return probe;
 }
 OperationalWindow fixedAudioWindow(const Timeline& timeline,const std::string& blockId,std::size_t maximum){
     if(maximum==0||maximum>8)return {};

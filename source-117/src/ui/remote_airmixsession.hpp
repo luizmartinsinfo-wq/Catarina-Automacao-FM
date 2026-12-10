@@ -112,7 +112,8 @@ class RemoteAirMixSession final : public AirMixSession {
     bool active_=false,paused_=false,uncertain_=false,stopping_=false;
     bool workerOwned_=false,adopted_=false;
     QString sessionId_;
-    QJsonObject rigidGuard_,flexGuard_,streamNextRequest_;
+    QJsonObject rigidGuard_,flexGuard_,streamNextRequest_,clockRequest_;
+    bool clockMode_=false;
     bool streamMode_=false,streamConnected_=false,waitingFixed_=false;
     QString streamMeters_;
     bool volumeTurn_=true;
@@ -273,7 +274,7 @@ class RemoteAirMixSession final : public AirMixSession {
             }else if(type=="stream_failed"){
                 if(onStreamFailed)onStreamFailed(e.value("detail").toString());
             }else if(type=="fixed_flex_limit"){
-                active_=false;paused_=false;auxiliary_.clear();rigidGuard_={};flexGuard_={};
+                clockMode_=false;clockRequest_={};active_=false;paused_=false;auxiliary_.clear();rigidGuard_={};flexGuard_={};
                 if(onFlexLimit)onFlexLimit(id,e.value("detail").toString());
                 else if(onFailure)onFailure("Limite flexível sem controlador operacional");
                 return;
@@ -282,14 +283,23 @@ class RemoteAirMixSession final : public AirMixSession {
             }else if(type=="fixed_stream_wait"){
                 if(onFixedStreamWaiting)onFixedStreamWaiting();
             }else if(type=="fixed_stream_started"){
-                active_=true;paused_=false;streamMode_=true;auxiliary_.clear();
+                active_=true;paused_=false;clockMode_=false;clockRequest_={};streamMode_=true;auxiliary_.clear();
                 rigidGuard_={};flexGuard_={};items_.clear();blocks_.clear();
                 streamNextRequest_={};
                 if(onFixedStreamStarted)onFixedStreamStarted(id,e.value("detail").toString(),e.value("streamId").toString());
                 else failRemote("FIXO streaming sem controlador operacional");
                 return;
-            }else if(type=="stream_resumed"||type=="fixed_audio_started"){
+            }else if(type=="clock_started"){
+                clockMode_=true;clockRequest_={};streamMode_=false;
+                items_.clear();blocks_.clear();
+                if(!onClockStarted||!onClockStarted(id,e.value("detail").toString())){
+                    failRemote("Hora Certa do motor diverge da programacao");return;
+                }
+            }else if(type=="clock_skipped"){
+                if(onPrefetchWarning)onPrefetchWarning("HORA CERTA: "+e.value("detail").toString());
+            }else if(type=="stream_resumed"||type=="clock_resumed"||type=="fixed_audio_started"){
                 const bool fixed=type=="fixed_audio_started";
+                const bool clock=type=="clock_resumed";
                 std::vector<catarina::Item> resumed;std::vector<std::string> blocks;
                 const auto live=e.value("live").toArray();
                 if(live.isEmpty()||live.size()>8){failRemote("Reserva de retorno do streaming inválida");return;}
@@ -300,13 +310,13 @@ class RemoteAirMixSession final : public AirMixSession {
                         static_cast<catarina::ItemType>(x.value("type").toInt(-1)),0});
                     blocks.push_back(x.value("block").toString().toStdString());
                 }
-                streamMode_=false;streamConnected_=false;streamNextRequest_={};streamMeters_.clear();
+                clockMode_=false;clockRequest_={};streamMode_=false;streamConnected_=false;streamNextRequest_={};streamMeters_.clear();
                 if(fixed){
                     rigidGuard_={};flexGuard_={};auxiliary_.clear();waitingFixed_=false;
                     if(!onFixedAudioStarted||!onFixedAudioStarted(id,e.value("detail").toString(),resumed,blocks,e.value("audioFinished").toBool())){
                         failRemote("FIXO de audio nao corresponde a programacao");return;
                     }
-                }else if(!onStreamResumed||!onStreamResumed(QString::fromStdString(id),resumed,blocks)){
+                }else if(!onStreamResumed||!onStreamResumed(QString::fromStdString(id),resumed,blocks,clock)){
                     failRemote("Retorno do streaming não corresponde à programação");return;
                 }
                 items_=std::move(resumed);blocks_=std::move(blocks);
@@ -315,12 +325,12 @@ class RemoteAirMixSession final : public AirMixSession {
                 flexGuard_={};
                 if(onPrefetchWarning)onPrefetchWarning("FIXO: "+e.value("detail").toString());
             }else if(type=="fixed_due"){
-                active_=false;paused_=false;auxiliary_.clear();rigidGuard_={};flexGuard_={};
+                clockMode_=false;clockRequest_={};active_=false;paused_=false;auxiliary_.clear();rigidGuard_={};flexGuard_={};
                 if(onRigidDue)onRigidDue(id,e.value("detail").toString());
                 else if(onFailure)onFailure("FIXO chegou sem controlador operacional");
                 return;
             }else if(type=="complete"){
-                active_=false;paused_=false;auxiliary_.clear();rigidGuard_={};flexGuard_={};
+                clockMode_=false;clockRequest_={};active_=false;paused_=false;auxiliary_.clear();rigidGuard_={};flexGuard_={};
                 if(receiver->onComplete)receiver->onComplete();
                 return;
             }else if(type=="stop"){
@@ -502,7 +512,24 @@ public:
     void stopAuxiliary(AirMixSession* p){if(auxiliary_==p)stop();}
     bool engineActive()const{return active_||uncertain_;}
 
-    std::function<bool(const QString&,std::vector<catarina::Item>&,const std::vector<std::string>&)> onStreamResumed;
+    std::function<bool(const QString&,std::vector<catarina::Item>&,const std::vector<std::string>&,bool)> onStreamResumed;
+    std::function<bool(const std::string&,const QString&)> onClockStarted;
+    bool clockMode()const{return clockMode_;}
+    std::string preparedLastId()const{return items_.empty()?current_.toStdString():items_.back().id;}
+    bool syncClockPlan(const QJsonObject& plan,QString& why){
+        if(!active_||uncertain_||auxiliary_||streamMode_||waitingFixed_||clockMode_)return false;
+        const QJsonObject r{{"op","mix_clock_plan"},{"plan",plan}};
+        if(r==clockRequest_)return true;
+        if(!control(r,why))return false;
+        clockRequest_=r;return true;
+    }
+    bool syncClockNext(const QString& id,const QJsonObject& next,QString& why){
+        if(!active_||uncertain_||!clockMode_)return false;
+        const QJsonObject r{{"op","mix_clock_next"},{"id",id},{"next",next}};
+        if(r==clockRequest_)return true;
+        if(!control(r,why))return false;
+        clockRequest_=r;return true;
+    }
     std::function<void()> onFixedStreamWaiting;
     std::function<void()> onStreamConnected;
     std::function<void(const QString&)> onStreamFailed;
@@ -595,7 +622,7 @@ public:
             r.insert("recoveryOffsetMs",recoveryOffsetMs);
             r.insert("recoveryDurationMs",expectedUsefulDurationMs);
         }
-        streamMode_=false;streamConnected_=false;streamMeters_.clear();
+        clockMode_=false;clockRequest_={};streamMode_=false;streamConnected_=false;streamMeters_.clear();
         route_=route;items_=items;blocks_=blocks;lastAudibleId_.clear();statusAge_.invalidate();rigidGuard_={};flexGuard_={};
         const auto result=command(r,why);
         if(!confirmed(result,why)){
@@ -628,12 +655,14 @@ public:
     bool manualNext(int fade,QString& why) override{return control({{"op","mix_next"},{"fadeMs",fade}},why);}
     bool manualFadeToBarrier(int fade,QString& why) override{return control({{"op","mix_fade"},{"fadeMs",fade}},why);}
     bool refreshFuture(QString& why) override{
+        if(clockMode_){clockRequest_={};return syncClockNext(current_,{},why);}
         if(streamMode_||waitingFixed_)return true; // no prepared file decks
+        clockRequest_={};
         if(!control({{"op","mix_refresh"}},why))return false;
         trimToTail();return true;
     }
     bool checkProcessedFuture() override{
-        if(!active_||streamMode_||waitingFixed_)return true;
+        if(!active_||streamMode_||waitingFixed_||clockMode_)return true;
         if(!workerOwned_||uncertain_)return false;
         QString why;
         const auto r=command({{"op","mix_check_processed"}},why);
@@ -643,7 +672,7 @@ public:
         return r.value("processed").toBool();
     }
     bool preparedFutureMatches(const catarina::Timeline& timeline)const override{
-        if(streamMode_)return true;
+        if(streamMode_||clockMode_)return true;
         const auto i=std::find_if(items_.begin(),items_.end(),[&](const auto& v){return v.id==current_.toStdString();});
         if(i==items_.end())return false;
         const auto offset=std::size_t(i-items_.begin());
@@ -653,7 +682,7 @@ public:
     }
     void stop() override{
         if(stopping_)return;
-        stopping_=true;++epoch_;volume_.reset();rigidGuard_={};flexGuard_={};streamNextRequest_={};
+        stopping_=true;++epoch_;volume_.reset();rigidGuard_={};flexGuard_={};streamNextRequest_={};clockRequest_={};clockMode_=false;
         if(workerOwned_&&(adopted_||worker_.state()==QProcess::Running)){
             QString why;const auto r=command({{"op","mix_stop"}},why);
             if(!confirmed(r,why)||r.value("active").toBool())terminateOwned();

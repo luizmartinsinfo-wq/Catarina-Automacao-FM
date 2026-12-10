@@ -6,6 +6,9 @@
 #include "fixed_fade.hpp"
 #include "fixojournal.hpp"
 #include "motor_prepared_tts.hpp"
+#include "motor_clock_bank.hpp"
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
 #include "stream_host.hpp"
 #include "programbackground.hpp"
 #include <QDateTime>
@@ -48,6 +51,26 @@ class MotorMixHost final {
     QJsonObject rigidStream_,streamNext_;
     bool waitingRigidStream_=false;
     QString lastCueId_;
+    QJsonObject clockPlan_;
+    QString clockId_,clockBankKey_,previousClockVoice_,previousClockPhrase_;
+    std::shared_ptr<catarina::motor_clock::Bank> clockBank_;
+    void clearClock(){clockPlan_={};clockId_.clear();}
+    void prepareClockBank(const QJsonObject& plan){
+        const auto registry=plan.value("registry").toString(),catalog=plan.value("catalog").toString(),markers=plan.value("markers").toString();
+        QString key;
+        for(const auto& path:{registry,catalog,markers}){
+            const QFileInfo file(path);
+            key+=path+"|"+QString::number(file.lastModified().toMSecsSinceEpoch())+"|"+QString::number(file.size())+";";
+        }
+        if(key==clockBankKey_)return;
+        clockBankKey_=key;clockBank_.reset();
+        auto* watcher=new QFutureWatcher<std::shared_ptr<catarina::motor_clock::Bank>>(&fixedClock_);
+        QObject::connect(watcher,&QFutureWatcherBase::finished,&fixedClock_,[this,watcher,key]{
+            if(key==clockBankKey_)clockBank_=watcher->result();
+            watcher->deleteLater();
+        });
+        watcher->setFuture(QtConcurrent::run([registry,catalog,markers]{return catarina::motor_clock::load(registry,catalog,markers);}));
+    }
     qint64 flexNominal_=0,flexDeadline_=0;
     QString flexSlot_,flexBlock_;
     QJsonObject flexAudio_;
@@ -83,7 +106,7 @@ class MotorMixHost final {
         if(!rigidDue&&!flexDue){
             // At the nominal time, finish only decks already on air.
             // Keep the scheduler's prepared future separate from this mix.
-            if(!flexAudio_.isEmpty()&&flexNominal_>0&&now>=flexNominal_&&!flexDraining_&&mix.active()){
+            if(!flexAudio_.isEmpty()&&flexNominal_>0&&now>=flexNominal_&&!flexDraining_&&mix.active()&&clockId_.isEmpty()){
                 flexDraining_=true;clearReserve();QString why;
                 if(!mix.refreshFuture(why))event("prefetch_warning",{},why);
                 event("fixed_flex_wait",flexBlock_,flexSlot_);
@@ -122,7 +145,7 @@ class MotorMixHost final {
                 if(waiting)event("complete");
                 return;
             }
-            clearReserve();mix.stop();stream.stop();background.stopAll();streamNext_={};
+            clearClock();clearReserve();mix.stop();stream.stop();background.stopAll();streamNext_={};
             backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();intros.clear();preparedTts_.clear();acceptedIds.clear();
             recoveredId.clear();recoveredOffset=0;commandedVolume_=volume;
             clearRigidGuard();clearFlexGuard();
@@ -136,7 +159,7 @@ class MotorMixHost final {
             event("fixed_stream_started",block,slot,{{"streamId",id}});
             return;
         }
-        clearReserve();mix.stop();stream.stop();background.stopAll();streamNext_={};clearRigidGuard();clearFlexGuard();
+        clearClock();clearReserve();mix.stop();stream.stop();background.stopAll();streamNext_={};clearRigidGuard();clearFlexGuard();
         event(rigidDue?"fixed_due":"fixed_flex_limit",block,slot);
     }
     QSet<QString> acceptedIds;
@@ -308,7 +331,7 @@ class MotorMixHost final {
             if(waiting||audioFinished)event("complete");
             return;
         }
-        clearReserve();mix.stop();stream.stop();background.stopAll();streamNext_={};
+        clearClock();clearReserve();mix.stop();stream.stop();background.stopAll();streamNext_={};
         backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();intros=batch.intros;preparedTts_=batch.ttsProofs;acceptedIds.clear();
         recoveredId.clear();recoveredOffset=0;lastCueId_.clear();lastError.clear();
         audioRoute_=dev;commandedVolume_=volume;
@@ -329,7 +352,7 @@ class MotorMixHost final {
             event("failure",{},lastError);
         }
     }
-    bool resumeAfterStream(const QString& streamId){
+    bool resumeAfterStream(const QString& streamId,bool clock=false){
         const auto plan=streamNext_;streamNext_={};
         const auto now=QDateTime::currentMSecsSinceEpoch();
         if(plan.isEmpty()||day!=today()||
@@ -356,12 +379,57 @@ class MotorMixHost final {
         // must follow it in the event journal. Never request another PLAY
         // if decoder startup fails after this transition.
         sessionStartSequence_=sequence;
-        event("stream_resumed",streamId,{},{{"live",live}});
+        event(clock?"clock_resumed":"stream_resumed",streamId,{},{{"live",live}});
         if(!mix.start(batch.items,batch.profiles,dev,commandedVolume_,batch.markers,batch.blocks,why)){
             clearReserve();mix.stop();acceptedIds.clear();lastError=why.isEmpty()?QString("stream successor failed to start"):why;
             event("failure",{},lastError);
         }
         return true;
+    }
+    void finishClock(){
+        const auto id=clockId_;
+        clockId_.clear();
+        if(!resumeAfterStream(id,true)){clearRigidGuard();clearFlexGuard();event("complete");}
+    }
+    void dispatchClock(){
+        const auto plan=clockPlan_;clockPlan_={};
+        clockId_=plan.value("id").toString();lastCueId_=clockId_;
+        streamNext_=plan.value("next").toObject();
+        const auto now=QTime::currentTime();
+        const auto bank=clockBank_;
+        catarina::hora_certa::Sequence sequence;
+        if(bank)sequence=catarina::hora_certa::resolveIndexed(bank->registry,bank->indexes,
+            plan.value("command").toString().toStdString(),now.hour(),now.minute(),
+            previousClockVoice_.toStdString(),previousClockPhrase_.toStdString());
+        const auto id=clockId_;
+        event("clock_started",id,now.toString("HH:mm"));
+        if(!sequence.ok){
+            event("clock_skipped",id,sequence.error.empty()?QString("Banco ainda indisponivel"):QString::fromStdString(sequence.error));
+            finishClock();return;
+        }
+        const auto dev=findDevice(QByteArray::fromBase64(sessionRoute_.toLatin1()));
+        Batch clips;
+        for(std::size_t n=0;n<sequence.clips.size();++n){
+            const auto path=catarina::motor_clock::pathString(sequence.clips[n]);
+            const QFileInfo file(path);
+            if(!file.isFile()||!file.isReadable()){event("clock_skipped",id,"Trecho indisponivel");finishClock();return;}
+            clips.items.push_back({("HCSEG|"+id+"|"+QString::number(n)).toStdString(),"HC_SEG",
+                file.fileName().toStdString(),path.toStdString(),catarina::ItemType::Other,0});
+            clips.profiles.push_back({catarina::mix::Style::DryOverlap,0,0,0,0});
+            const auto key=catarina::motor_clock::markerKey(path);
+            clips.markers.push_back(bank->markers.contains(key)?std::optional<catarina::AudioMarkers>{bank->markers.value(key)}:std::nullopt);
+            clips.blocks.push_back(plan.value("block").toString().toStdString());
+        }
+        if(dev.isNull()||clips.items.empty()){event("clock_skipped",id,"Saida AR ou banco indisponivel");finishClock();return;}
+        acceptedIds.clear();intros.clear();preparedTts_.clear();backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();clearReserve();
+        audioRoute_=dev;recoveredId.clear();recoveredOffset=0;lastError.clear();
+        for(const auto& item:clips.items)acceptedIds.insert(QString::fromStdString(item.id));
+        previousClockVoice_=QString::fromStdString(sequence.voiceCode);
+        previousClockPhrase_=sequence.hasIntro?catarina::motor_clock::pathString(sequence.clips.front()):QString();
+        QString why;
+        if(!mix.start(clips.items,clips.profiles,dev,commandedVolume_,clips.markers,clips.blocks,why)&&clockId_==id){
+            event("clock_skipped",id,why);finishClock();
+        }
     }
 public:
     MotorMixHost(){
@@ -384,6 +452,7 @@ public:
         mix.onCue=[this](const std::string& id){
             const auto q=QString::fromStdString(id);
             if(!acceptedIds.contains(q))return false;
+            if(!clockId_.isEmpty())return true; // HCSEG is not a new logical occurrence.
             if(preparedTts_.contains(q)&&!catarina::motor_tts::matches(preparedTts_.value(q),today(),false)){
                 event("prefetch_warning",q,"TTS preparado alterado ou vencido; reproducao recusada");
                 return false;
@@ -392,7 +461,7 @@ public:
             beginIntro(q);background.startVoice(q);lastVoice_=q;
             lastCueId_=q;event("cue",q);return true;
         };
-        mix.onAudioStarted=[this](const catarina::Item& item){event("audio_started",QString::fromStdString(item.id));};
+        mix.onAudioStarted=[this](const catarina::Item& item){if(clockId_.isEmpty())event("audio_started",QString::fromStdString(item.id));};
         mix.onComplete=[this]{
             clearReserve();background.stopAll();
             const auto now=QDateTime::currentMSecsSinceEpoch();
@@ -400,6 +469,7 @@ public:
                (rigidDeadline_==0||now<rigidDeadline_)){
                 dispatchFixedAudio(flexAudio_,flexSlot_,flexBlock_,now,true,true);return;
             }
+            if(!clockId_.isEmpty()){finishClock();return;}
             // Only the exact, naturally completed predecessor may wait.
             // Do not skip pending flexible appointments or another item.
             if(!rigidStream_.isEmpty()&&day==today()&&rigidDeadline_>0&&
@@ -410,11 +480,22 @@ public:
                 event("fixed_stream_wait",rigidBlock_,rigidSlot_);
                 tickRigidGuard();return;
             }
-            clearRigidGuard();clearFlexGuard();event("complete");
+            if(day==today()&&!clockPlan_.isEmpty()&&clockPlan_.value("after").toString()==lastCueId_&&
+               (rigidDeadline_==0||now<rigidDeadline_)&&(flexNominal_==0||now<flexNominal_)){
+                dispatchClock();return;
+            }
+            clockPlan_={};clearRigidGuard();clearFlexGuard();event("complete");
         };
-        mix.onFailure=[this](const QString& why){background.stopAll();clearReserve();clearRigidGuard();clearFlexGuard();lastError=why;event("failure",{},why);};
+        mix.onFailure=[this](const QString& why){
+            if(!clockId_.isEmpty()){
+                const auto id=clockId_;
+                QTimer::singleShot(0,&fixedClock_,[this,id,why]{if(clockId_==id){event("clock_skipped",id,why);finishClock();}});
+                return;
+            }
+            clearClock();background.stopAll();clearReserve();clearRigidGuard();clearFlexGuard();lastError=why;event("failure",{},why);
+        };
         mix.onNeedMore=[this](const std::string& tail){
-            if(flexDraining_)return;
+            if(flexDraining_||!clockId_.isEmpty())return;
             if(!refillFromReserve(tail))event("need_more",QString::fromStdString(tail));
         };
         mix.onQueueExtended=[this](const std::vector<std::string>& ids){
@@ -427,19 +508,19 @@ public:
         mix.onVoiceFinished=[this](const std::string& id){background.finishVoice(QString::fromStdString(id));event("voice_finished",QString::fromStdString(id));};
     }
     ~MotorMixHost(){fixedClock_.stop();background.stopAll();stream.stop();mix.stop();}
-    bool active() const{return mix.active()||stream.active()||waitingRigidStream_;}
-    void stop(){streamNext_={};background.stopAll();backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();clearReserve();stream.stop();mix.stop();clearRigidGuard();clearFlexGuard();acceptedIds.clear();intros.clear();preparedTts_.clear();recoveredId.clear();recoveredOffset=0;event("stop");}
+    bool active() const{return mix.active()||stream.active()||waitingRigidStream_||!clockId_.isEmpty();}
+    void stop(){clearClock();streamNext_={};background.stopAll();backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();clearReserve();stream.stop();mix.stop();clearRigidGuard();clearFlexGuard();acceptedIds.clear();intros.clear();preparedTts_.clear();recoveredId.clear();recoveredOffset=0;event("stop");}
     QJsonObject status(qint64 after=0) const {
         QJsonArray visible;
         for(const auto& v:events)if(v.toObject().value("seq").toInteger()>after)visible.append(v);
         const auto first=events.isEmpty()?sequence+1:events.first().toObject().value("seq").toInteger();
-        const auto current=stream.active()?stream.id():(waitingRigidStream_?lastCueId_:QString::fromStdString(mix.currentCueItemId()));
+        const auto current=!clockId_.isEmpty()?clockId_:(stream.active()?stream.id():(waitingRigidStream_?lastCueId_:QString::fromStdString(mix.currentCueItemId())));
         const auto offset=current==recoveredId&&mix.currentDuration()>0?recoveredOffset:0;
-        return {{"ok",true},{"active",active()},{"paused",mix.paused()},{"waitingFixed",waitingRigidStream_},{"stream",stream.active()},{"streamConnected",stream.connected()},{"streamMeters",stream.meters()},
+        return {{"ok",true},{"active",active()},{"paused",mix.paused()},{"waitingFixed",waitingRigidStream_},{"clock",!clockId_.isEmpty()},{"stream",stream.active()},{"streamConnected",stream.connected()},{"streamMeters",stream.meters()},
             {"current",current},{"session",sessionId_},{"route",sessionRoute_},{"date",day},
             {"rigidSlot",rigidSlot_},{"rigidDeadline",rigidDeadline_},{"flexSlot",flexSlot_},{"flexDeadline",flexDeadline_},
             {"position",stream.active()?stream.position():mix.currentPosition()+offset},{"duration",stream.active()?stream.duration():mix.currentDuration()+offset},
-            {"tail",stream.active()?stream.id():(waitingRigidStream_?lastCueId_:QString::fromStdString(mix.lastQueuedId()))},
+            {"tail",!clockId_.isEmpty()?clockId_:(stream.active()?stream.id():(waitingRigidStream_?lastCueId_:QString::fromStdString(mix.lastQueuedId())))},
             {"reserveTail",reserve_.items.empty()?QString():QString::fromStdString(reserve_.items.back().id)},
             {"tailLoop",mix.lastQueuedIsLoopTrack()},{"looping",mix.loopingTrack()},
             {"file",mix.currentPlaybackFile()},
@@ -475,7 +556,7 @@ public:
                 }
                 return result;
             }
-            if(!mix.active()||mix.currentDuration()<=0)return reject("no audible mix to attach");
+            if(!clockId_.isEmpty()||!mix.active()||mix.currentDuration()<=0)return reject("no ordinary audible mix to attach");
             const auto liveId=QString::fromStdString(mix.currentCueItemId());
             if(checkpointId.isEmpty()||liveId.isEmpty())return reject("missing recovery occurrence");
             QJsonArray advance;
@@ -550,7 +631,7 @@ public:
                !volume.isDouble()||volume.toDouble()<0||volume.toDouble()>1||
                !stream.start(r.value("id").toString(),QUrl(r.value("url").toString(),QUrl::StrictMode),dev,start,end,volume.toDouble()))
                 return reject("invalid stream, time window or output");
-            background.stopAll();backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();clearReserve();acceptedIds.clear();intros.clear();preparedTts_.clear();recoveredId.clear();recoveredOffset=0;lastError.clear();
+            clearClock();background.stopAll();backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();clearReserve();acceptedIds.clear();intros.clear();preparedTts_.clear();recoveredId.clear();recoveredOffset=0;lastError.clear();
             day=today();sessionStartSequence_=sequence;sessionId_=QUuid::createUuid().toString(QUuid::WithoutBraces);
             sessionRoute_=QString::fromLatin1(dev.id().toBase64());commandedVolume_=volume.toDouble();
             clearRigidGuard();clearFlexGuard();streamNext_={};
@@ -558,6 +639,32 @@ public:
             const auto plan=r.value("next").toObject();
             if(validateStreamNext(plan,stream.id(),next,why))streamNext_=plan;
             event("stream_start",stream.id());return status();
+        }
+        if(op=="mix_clock_plan"){
+            if(!queueStopped||!active()||stream.active()||waitingRigidStream_||!clockId_.isEmpty())return reject("clock plan requires ordinary AR");
+            const auto plan=r.value("plan").toObject();
+            if(plan.isEmpty()){clockPlan_={};return status();}
+            const auto id=plan.value("id").toString(),after=plan.value("after").toString();
+            if(id.isEmpty()||id.size()>480||after.isEmpty()||after==id||!acceptedIds.contains(after)||
+               plan.value("date").toString()!=today()||plan.value("block").toString().isEmpty()||
+               plan.value("command").toString().isEmpty())return reject("invalid clock boundary");
+            for(const auto& key:{"registry","catalog","markers"})
+                if(!QDir::isAbsolutePath(plan.value(key).toString()))return reject("invalid clock catalog path");
+            const auto next=plan.value("next").toObject();
+            if(!next.isEmpty()){
+                Batch b;QString why;if(!validateStreamNext(next,id,b,why))return reject(why);
+            }
+            clockPlan_=plan;prepareClockBank(plan);return status();
+        }
+        if(op=="mix_clock_next"){
+            if(!queueStopped||clockId_.isEmpty()||r.value("id").toString()!=clockId_)return reject("clock occurrence changed");
+            const auto next=r.value("next").toObject();
+            streamNext_={};
+            if(!next.isEmpty()){
+                Batch b;QString why;if(!validateStreamNext(next,clockId_,b,why))return reject(why);
+                streamNext_=next;
+            }
+            return status();
         }
         if(op=="mix_stream_next"){
             if(!queueStopped||!stream.active()||r.value("id").toString()!=stream.id())return reject("stream changed");
@@ -593,7 +700,7 @@ public:
                        batch.intros.value(QString::fromStdString(batch.items.front().id),-1)>=0)
                         return reject("invalid musical recovery point");
                 }
-                streamNext_={};acceptedIds.clear();intros=batch.intros;preparedTts_=batch.ttsProofs;backgrounds_=batch.backgrounds;voiceFiles_=batch.voiceFiles;audioRoute_=dev;lastVoice_.clear();lastError.clear();day=today();
+                clearClock();streamNext_={};acceptedIds.clear();intros=batch.intros;preparedTts_=batch.ttsProofs;backgrounds_=batch.backgrounds;voiceFiles_=batch.voiceFiles;audioRoute_=dev;lastVoice_.clear();lastError.clear();day=today();
                 commandedVolume_=volume.toDouble();clearRigidGuard();clearFlexGuard();
                 lastCueId_.clear();sessionStartSequence_=sequence;
                 sessionId_=QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -613,7 +720,7 @@ public:
                 }
                 event("start");return status();
             }
-            if(flexDraining_)return reject("FIXO flexivel aguardando fim do audio");
+            if(flexDraining_||!clockId_.isEmpty())return reject("FIXO ou Hora Certa controla a sequencia");
             if(!mix.active()||day!=today()||r.value("tail").toString()!=QString::fromStdString(mix.lastQueuedId()))
                 return reject("stale or inactive mix tail");
             // AirMixSession rejects IDs already in its live snapshot. A future
@@ -753,6 +860,7 @@ public:
         }else if(op=="mix_next"||op=="mix_fade"){
             qint64 fade;QString why;
             if(!integer(r,"fadeMs",fade,0,10000))return reject("invalid fade");
+            if(op=="mix_next"&&!clockId_.isEmpty())return reject("Hora Certa: use fade ate o proximo item");
             if(!(op=="mix_next"?mix.manualNext(int(fade),why):mix.manualFadeToBarrier(int(fade),why)))return reject(why);
         }else if(op=="mix_seek"){
             if(recoveredOffset>0&&QString::fromStdString(mix.currentCueItemId())==recoveredId)
@@ -764,6 +872,7 @@ public:
             const bool processed=mix.checkProcessedFuture();
             auto result=status();result.insert("processed",processed);return result;
         }else if(op=="mix_refresh"){
+            clockPlan_={};
             clearReserve(); // invalidate before refresh can synchronously request another deck
             QString why;if(!mix.refreshFuture(why))return reject(why);
         }else return reject("unknown mix op");

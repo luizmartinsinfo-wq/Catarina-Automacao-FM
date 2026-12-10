@@ -131,6 +131,22 @@ int main(){try{
     CHECK(nextFixed.addBlock(b("F",540,{a("f")},BlockType::Musical,true)));
     CHECK(nextFixed.startFromBeginning());
     CHECK(afterStreamWindow(nextFixed).items.empty());
+    // Native hour is a logical occurrence, never a guessed future minute.
+    Timeline clockTimeline;
+    Item clock{"clock","HORA_CERTA","HORA CERTA (SORTEIO DE VOZ)","",ItemType::Other,0};
+    CHECK(clockTimeline.addBlock(b("CLOCK",480,{a("before"),clock,a("afterclock")})));
+    CHECK(clockTimeline.addBlock(b("CLOCKFIX",490,{a("fixedclock")},BlockType::Musical,true)));
+    CHECK(clockTimeline.startFromBeginning());
+    const auto clockProbe=clockBoundaryAfter(clockTimeline,"before");
+    CHECK(clockProbe&&clockProbe->current()->id=="clock");
+    CHECK(clockTimeline.current()->id=="before");
+    CHECK(afterClockWindow(*clockProbe).items.size()==1&&afterClockWindow(*clockProbe).items.front().id=="afterclock");
+    CHECK(!clockBoundaryAfter(clockTimeline,"afterclock"));
+    Timeline clockFixed;
+    CHECK(clockFixed.addBlock(b("PRE",480,{a("pre")})));
+    CHECK(clockFixed.addBlock(b("FIX",490,{clock,a("post")},BlockType::Commercial,true)));
+    CHECK(clockFixed.startFromBeginning());
+    CHECK(!clockBoundaryAfter(clockFixed,"pre"));
     // Ensaiar 65 itens repartidos em 5 blocos: nenhuma perda durante refills.
     Timeline stress;
     for(int k=0;k<5;++k){
