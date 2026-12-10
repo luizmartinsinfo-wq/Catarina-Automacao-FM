@@ -1,4 +1,5 @@
 #include "fixojournal.hpp"
+#include "motor_prepared_tts.hpp"
 #include <QCoreApplication>
 #include <QFile>
 #include <QJsonDocument>
@@ -17,6 +18,29 @@ int main(int argc,char** argv) {
     QCoreApplication app(argc,argv);
     QTemporaryDir temp;
     check(temp.isValid(),"pasta temporaria");
+    const QString wav=temp.path()+"/voice.wav",date="2026-11-18";
+    const QByteArray audio=QByteArray("RIFFxxxxWAVE")+QByteArray(128,'a');
+    const auto sha=QString::fromLatin1(QCryptographicHash::hash(audio,QCryptographicHash::Sha256).toHex());
+    const QString signature(64,'a');
+    auto write=[&](const QString& path,const QByteArray& data){
+        QFile f(path);return f.open(QIODevice::WriteOnly|QIODevice::Truncate)&&f.write(data)==data.size();
+    };
+    QJsonObject job{{"occurrenceId","tts1"},{"commandId","cmd"},{"code","TTS_AVISO"},{"outputPath",wav},
+        {"dataReferencia",date},{"validadeAudio","diario"},{"signature",signature},{"isHour",false}};
+    QJsonObject meta{{"occurrenceId","tts1"},{"commandId","cmd"},{"signature",signature},{"audioSha256",sha},{"dataReferencia",date}};
+    check(write(wav,audio)&&write(wav+".job.json",QJsonDocument(job).toJson())&&
+        write(wav+".json",QJsonDocument(meta).toJson()),"TTS fixture");
+    const auto p=catarina::motor_tts::proof(wav,"tts1","TTS_AVISO",date,true);
+    check(!p.isEmpty()&&catarina::motor_tts::matches(p,date,true),"TTS pronto e autentico");
+    check(!catarina::motor_tts::matches(p,"2026-11-19",true),"TTS de outro dia bloqueado");
+    check(catarina::motor_tts::proof(wav,"tts2","TTS_AVISO",date,true).isEmpty(),"outra ocorrencia bloqueada");
+    job.insert("isHour",true);
+    check(write(wav+".job.json",QJsonDocument(job).toJson()),"hora dinamica");
+    check(!catarina::motor_tts::matches(p,date,true),"hora certa fora da reserva");
+    job.insert("isHour",false);
+    check(write(wav+".job.json",QJsonDocument(job).toJson()),"restaurar locucao");
+    check(write(wav,audio+"x"),"alterar WAV");
+    check(!catarina::motor_tts::matches(p,date,true),"WAV alterado bloqueado");
     const QString file=temp.path()+"/fixos.json";
     QString error;
     std::set<std::string> registeredSlots;

@@ -5,6 +5,7 @@
 #include "airmixsession.hpp"
 #include "fixed_fade.hpp"
 #include "fixojournal.hpp"
+#include "motor_prepared_tts.hpp"
 #include "stream_host.hpp"
 #include "programbackground.hpp"
 #include <QDateTime>
@@ -122,7 +123,7 @@ class MotorMixHost final {
                 return;
             }
             clearReserve();mix.stop();stream.stop();background.stopAll();streamNext_={};
-            backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();intros.clear();acceptedIds.clear();
+            backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();intros.clear();preparedTts_.clear();acceptedIds.clear();
             recoveredId.clear();recoveredOffset=0;commandedVolume_=volume;
             clearRigidGuard();clearFlexGuard();
             if(!stream.start(id,url,dev,begin,end,volume)){
@@ -139,6 +140,7 @@ class MotorMixHost final {
         event(rigidDue?"fixed_due":"fixed_flex_limit",block,slot);
     }
     QSet<QString> acceptedIds;
+    QHash<QString,QJsonObject> preparedTts_;
     QHash<QString,int> intros;
     struct Batch {
         std::vector<catarina::Item> items;
@@ -146,6 +148,7 @@ class MotorMixHost final {
         std::vector<std::optional<catarina::AudioMarkers>> markers;
         std::vector<std::string> blocks;
         QHash<QString,int> intros;
+        QHash<QString,QJsonObject> ttsProofs;
         QHash<QString,catarina::radio::Program> backgrounds;
         QHash<QString,QString> voiceFiles;
     };
@@ -253,6 +256,15 @@ class MotorMixHost final {
                 p.ducking=b.value("ducking").toBool();p.bgLoop=b.value("loop").toBool();
                 out.backgrounds.insert(id,p);out.voiceFiles.insert(id,path);
             }
+            if(o.contains("ttsProof")){
+                const auto p=o.value("ttsProof").toObject();
+                if(type!=int(catarina::ItemType::Tts)||p.value("id").toString()!=id||
+                   p.value("path").toString()!=path||p.value("code")!=o.value("code")||
+                   !catarina::motor_tts::matches(p,today(),true)){
+                    why="prepared TTS expired or changed";return false;
+                }
+                out.ttsProofs.insert(id,p);
+            }
             out.intros.insert(id,int(intro));
             ids.insert(id);
             out.items.push_back({id.toStdString(),o.value("code").toString().toStdString(),
@@ -268,7 +280,8 @@ class MotorMixHost final {
         for(const auto& item:batch.items){
             const auto id=QString::fromStdString(item.id);
             if(id==streamId||batch.intros.value(id,-1)>=0||
-               (item.type!=catarina::ItemType::Music&&item.type!=catarina::ItemType::Vinheta&&item.type!=catarina::ItemType::Commercial)){
+               (item.type!=catarina::ItemType::Music&&item.type!=catarina::ItemType::Vinheta&&item.type!=catarina::ItemType::Commercial&&
+                !(item.type==catarina::ItemType::Tts&&batch.ttsProofs.contains(id)))){
                 why="unsafe stream successor";return false;
             }
         }
@@ -296,7 +309,7 @@ class MotorMixHost final {
             return;
         }
         clearReserve();mix.stop();stream.stop();background.stopAll();streamNext_={};
-        backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();intros=batch.intros;acceptedIds.clear();
+        backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();intros=batch.intros;preparedTts_=batch.ttsProofs;acceptedIds.clear();
         recoveredId.clear();recoveredOffset=0;lastCueId_.clear();lastError.clear();
         audioRoute_=dev;commandedVolume_=volume;
         clearRigidGuard();clearFlexGuard();
@@ -328,7 +341,7 @@ class MotorMixHost final {
             event("prefetch_warning",{},why.isEmpty()?QString("stream successor unavailable"):why);return false;
         }
         background.stopAll();backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();
-        acceptedIds.clear();intros=batch.intros;audioRoute_=dev;
+        acceptedIds.clear();intros=batch.intros;preparedTts_=batch.ttsProofs;audioRoute_=dev;
         recoveredId.clear();recoveredOffset=0;lastCueId_.clear();lastError.clear();clearReserve();
         QJsonArray live;
         for(std::size_t i=0;i<batch.items.size();++i){
@@ -371,6 +384,10 @@ public:
         mix.onCue=[this](const std::string& id){
             const auto q=QString::fromStdString(id);
             if(!acceptedIds.contains(q))return false;
+            if(preparedTts_.contains(q)&&!catarina::motor_tts::matches(preparedTts_.value(q),today(),false)){
+                event("prefetch_warning",q,"TTS preparado alterado ou vencido; reproducao recusada");
+                return false;
+            }
             if(!lastVoice_.isEmpty()&&lastVoice_!=q)background.finishVoice(lastVoice_);
             beginIntro(q);background.startVoice(q);lastVoice_=q;
             lastCueId_=q;event("cue",q);return true;
@@ -411,7 +428,7 @@ public:
     }
     ~MotorMixHost(){fixedClock_.stop();background.stopAll();stream.stop();mix.stop();}
     bool active() const{return mix.active()||stream.active()||waitingRigidStream_;}
-    void stop(){streamNext_={};background.stopAll();backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();clearReserve();stream.stop();mix.stop();clearRigidGuard();clearFlexGuard();acceptedIds.clear();intros.clear();recoveredId.clear();recoveredOffset=0;event("stop");}
+    void stop(){streamNext_={};background.stopAll();backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();clearReserve();stream.stop();mix.stop();clearRigidGuard();clearFlexGuard();acceptedIds.clear();intros.clear();preparedTts_.clear();recoveredId.clear();recoveredOffset=0;event("stop");}
     QJsonObject status(qint64 after=0) const {
         QJsonArray visible;
         for(const auto& v:events)if(v.toObject().value("seq").toInteger()>after)visible.append(v);
@@ -507,7 +524,7 @@ public:
                !volume.isDouble()||volume.toDouble()<0||volume.toDouble()>1||
                !stream.start(r.value("id").toString(),QUrl(r.value("url").toString(),QUrl::StrictMode),dev,start,end,volume.toDouble()))
                 return reject("invalid stream, time window or output");
-            background.stopAll();backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();clearReserve();acceptedIds.clear();intros.clear();recoveredId.clear();recoveredOffset=0;lastError.clear();
+            background.stopAll();backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();clearReserve();acceptedIds.clear();intros.clear();preparedTts_.clear();recoveredId.clear();recoveredOffset=0;lastError.clear();
             day=today();sessionId_=QUuid::createUuid().toString(QUuid::WithoutBraces);
             sessionRoute_=QString::fromLatin1(dev.id().toBase64());commandedVolume_=volume.toDouble();
             clearRigidGuard();clearFlexGuard();streamNext_={};
@@ -550,7 +567,7 @@ public:
                        batch.intros.value(QString::fromStdString(batch.items.front().id),-1)>=0)
                         return reject("invalid musical recovery point");
                 }
-                streamNext_={};acceptedIds.clear();intros=batch.intros;backgrounds_=batch.backgrounds;voiceFiles_=batch.voiceFiles;audioRoute_=dev;lastVoice_.clear();lastError.clear();day=today();
+                streamNext_={};acceptedIds.clear();intros=batch.intros;preparedTts_=batch.ttsProofs;backgrounds_=batch.backgrounds;voiceFiles_=batch.voiceFiles;audioRoute_=dev;lastVoice_.clear();lastError.clear();day=today();
                 commandedVolume_=volume.toDouble();clearRigidGuard();clearFlexGuard();
                 lastCueId_.clear();sessionStartSequence_=sequence;
                 sessionId_=QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -584,6 +601,8 @@ public:
             clearReserve(); // a new explicit operational append supersedes old reserve
             acceptedIds.unite(added);
             for(auto it=batch.intros.cbegin();it!=batch.intros.cend();++it)intros.insert(it.key(),it.value());
+            for(const auto& item:batch.items)preparedTts_.remove(QString::fromStdString(item.id));
+            for(auto it=batch.ttsProofs.cbegin();it!=batch.ttsProofs.cend();++it)preparedTts_.insert(it.key(),it.value());
             for(auto it=batch.backgrounds.cbegin();it!=batch.backgrounds.cend();++it)backgrounds_.insert(it.key(),it.value());
             for(auto it=batch.voiceFiles.cbegin();it!=batch.voiceFiles.cend();++it)voiceFiles_.insert(it.key(),it.value());
             const bool manual=r.value("manualAfterLoop").toBool();

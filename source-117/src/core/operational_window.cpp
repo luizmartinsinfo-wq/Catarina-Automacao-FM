@@ -74,7 +74,7 @@ OperationalWindow afterStreamWindow(const Timeline& timeline,std::size_t maximum
         if(b->date!=block->date||(b!=block&&b->hardStart&&!b->items.empty()))break;
         for(auto i=b==block?at+1:b->items.begin();i!=b->items.end();++i){
             if(i->path.empty()||streaming::isItem(*i)||
-               (i->type!=ItemType::Music&&i->type!=ItemType::Vinheta&&i->type!=ItemType::Commercial))return out;
+               (i->type!=ItemType::Music&&i->type!=ItemType::Vinheta&&i->type!=ItemType::Commercial&&i->type!=ItemType::Tts))return out;
             out.items.push_back(*i);out.blockIds.push_back(b->id);
             if(out.items.size()==maximum)return out;
         }
@@ -90,7 +90,7 @@ OperationalWindow fixedAudioWindow(const Timeline& timeline,const std::string& b
     auto out=operationalWindow(probe,first->id,maximum,true);
     std::size_t valid=0;
     for(const auto& item:out.items){
-        if(item.type!=ItemType::Music&&item.type!=ItemType::Vinheta&&item.type!=ItemType::Commercial)break;
+        if(item.type!=ItemType::Music&&item.type!=ItemType::Vinheta&&item.type!=ItemType::Commercial&&item.type!=ItemType::Tts)break;
         ++valid;
     }
     out.items.resize(valid);out.blockIds.resize(valid);

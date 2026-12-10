@@ -58,6 +58,7 @@
 #include "playlistmixlabdialog.hpp"
 #include "airmixsession.hpp"
 #include "remote_airmixsession.hpp"
+#include "motor_prepared_tts.hpp"
 #include <QLockFile>
 #include "playlist_mix_lab.hpp"
 #include "playlist_forecast.hpp"
@@ -7451,6 +7452,19 @@ void MainWindow::startStreamingAttempt(const QUrl& url){
         streamFx_->start(url,arOutput_->device(),arOutput_->isMuted()?0.:arVolume_->value()/100.*fixedFadeGain_);
     }else{arPlayer_->setSource(url);arPlayer_->play();}
 }
+static QJsonObject preparedMotorBatch(const std::vector<catarina::Item>& items,
+    const std::vector<catarina::mix::Profile>& rules,const std::vector<std::optional<catarina::AudioMarkers>>& markers,
+    const std::vector<std::string>& blocks,const QHash<QString,QJsonObject>& proofs){
+    auto result=motorMixBatch("mix_start",items,rules,markers,blocks);
+    if(result.isEmpty())return {};
+    auto array=result.value("items").toArray();
+    for(qsizetype i=0;i<array.size();++i){
+        auto item=array[i].toObject();
+        const auto id=item.value("id").toString();
+        if(proofs.contains(id)){item.insert("ttsProof",proofs.value(id));array[i]=item;}
+    }
+    result.insert("items",array);return result;
+}
 QJsonObject MainWindow::streamContinuation(const catarina::Timeline& source,const QDateTime& end){
     const auto stream=source.current();
     const auto now=QDateTime::currentDateTime();
@@ -7468,10 +7482,18 @@ QJsonObject MainWindow::streamContinuation(const catarina::Timeline& source,cons
     const QString key=toQt(stream->id);
     if(streamContinuationCache_.contains(key))return streamContinuationCache_.value(key);
     auto future=catarina::mix::afterStreamWindow(source);
+    QHash<QString,QJsonObject> proofs;
     std::size_t count=0;
     for(const auto& item:future.items){
         const QFileInfo f(toQt(item.path));
         if(!f.isFile()||!f.isReadable()||backgroundIntroForItem(item.id)>=0||isRefrainTts(item))break;
+        if(item.type==ItemType::Tts){
+            if(!ttsItemReady(item))break;
+            const auto p=catarina::motor_tts::proof(toQt(item.path),toQt(item.id),toQt(item.code),
+                QDate::currentDate().toString(Qt::ISODate),false);
+            if(p.isEmpty())break;
+            proofs.insert(toQt(item.id),p);
+        }
         ++count;
     }
     future.items.resize(count);future.blockIds.resize(count);
@@ -7484,7 +7506,7 @@ QJsonObject MainWindow::streamContinuation(const catarina::Timeline& source,cons
             std::size_t valid=0;
             while(valid<count&&future.items[valid].type==original[valid].type)++valid;
             future.items.resize(valid);future.blockIds.resize(valid);rules.resize(valid);markers.resize(valid);
-            result=motorMixBatch("mix_start",future.items,rules,markers,future.blockIds);
+            result=preparedMotorBatch(future.items,rules,markers,future.blockIds,proofs);
         }
     }
     streamContinuationCache_.insert(key,result);return result;
@@ -7498,10 +7520,18 @@ QJsonObject MainWindow::fixedAudioPreparation(const std::string& blockId){
     const QString key=QString("FIXO|")+toQt(blockId);
     if(streamContinuationCache_.contains(key))return streamContinuationCache_.value(key);
     auto future=catarina::mix::fixedAudioWindow(timeline_,blockId);
+    QHash<QString,QJsonObject> proofs;
     std::size_t count=0;
     for(const auto& item:future.items){
         const QFileInfo f(toQt(item.path));
         if(!f.isFile()||!f.isReadable()||backgroundIntroForItem(item.id)>=0||isHoraCertaItem(item)||isRefrainTts(item))break;
+        if(item.type==ItemType::Tts){
+            if(!ttsItemReady(item))break;
+            const auto p=catarina::motor_tts::proof(toQt(item.path),toQt(item.id),toQt(item.code),
+                QDate::currentDate().toString(Qt::ISODate),false);
+            if(p.isEmpty())break;
+            proofs.insert(toQt(item.id),p);
+        }
         ++count;
     }
     future.items.resize(count);future.blockIds.resize(count);
@@ -7514,7 +7544,7 @@ QJsonObject MainWindow::fixedAudioPreparation(const std::string& blockId){
             std::size_t valid=0;
             while(valid<count&&future.items[valid].type==original[valid].type)++valid;
             future.items.resize(valid);future.blockIds.resize(valid);rules.resize(valid);markers.resize(valid);
-            result=motorMixBatch("mix_start",future.items,rules,markers,future.blockIds);
+            result=preparedMotorBatch(future.items,rules,markers,future.blockIds,proofs);
         }
     }
     streamContinuationCache_.insert(key,result);return result;

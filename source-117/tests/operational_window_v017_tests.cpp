@@ -73,6 +73,10 @@ int main(){try{
     CHECK(fixedAudio.blockIds[0]=="F"&&fixedAudio.blockIds[1]=="B");
     CHECK(fixedAudioWindow(f,"F",1).items.size()==1);
     CHECK(fixedAudioWindow(f,"B").items.empty());
+    CHECK(f.insertItem("F",a("prepared_tts",ItemType::Tts),"fixed",InsertSide::After));
+    const auto withTts=fixedAudioWindow(f,"F");
+    CHECK(withTts.items.size()==3&&withTts.items[1].type==ItemType::Tts);
+    CHECK(f.deleteItem("prepared_tts"));
     CHECK(fixedAudioWindow(f,"A").items.empty());
     CHECK(rigidWaitPredecessor(f,"A").empty());
     CHECK(rigidWaitPredecessor(f,"B").empty());
