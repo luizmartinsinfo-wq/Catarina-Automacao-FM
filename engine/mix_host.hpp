@@ -686,6 +686,13 @@ public:
             }
             if(live.size()>qsizetype(catarina::mix::operationalReserveLimit))return reject("live snapshot exceeds recovery window");
             auto result=status(sequence);result.insert("live",live);result.insert("advance",advance);
+            bool audible=false;
+            for(const auto& value:events){
+                const auto e=value.toObject();
+                if(e.value("seq").toInteger()>sessionStartSequence_&&
+                   e.value("type").toString()=="audio_started"&&e.value("id").toString()==liveId)audible=true;
+            }
+            result.insert("audible",audible);
             if(!streamOrigin.isEmpty())result.insert("streamOrigin",streamOrigin);
             if(!clockOrigin.isEmpty())result.insert("clockOrigin",clockOrigin);
             return result;

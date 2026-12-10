@@ -389,8 +389,10 @@ MainWindow::MainWindow() {
     airMix_ = QCoreApplication::arguments().contains("--motor-ar")
         ? static_cast<AirMixSession*>(new RemoteAirMixSession(this))
         : new AirMixSession(this);
-    if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_))horaMix_=new RemoteHourMixSession(remote,this);
-    else horaMix_=new AirMixSession(this);
+    if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_)){
+        horaMix_=new RemoteHourMixSession(remote,this);
+        setWindowTitle("Catarina Automação FM — 1.0.17 | Motor independente (TESTE)");
+    }else horaMix_=new AirMixSession(this);
     voiceBackground_=new ProgramBackground(this);
     previewBackground_=new ProgramBackground(this);
     prePlayer_ = new QMediaPlayer(this);
@@ -4190,7 +4192,8 @@ void MainWindow::buildConnections() {
             const QString warning=statusLabel_->text().toUpper();
             const bool urgent=warning.contains("ERRO")||warning.contains("FALHA")||
                 warning.contains("BLOQUEADO")||warning.contains("NÃO ENCONTRADO")||
-                warning.contains("INDISPONÍVEL")||warning.contains("AUSENTE");
+                warning.contains("INDISPONÍVEL")||warning.contains("AUSENTE")||
+                warning.startsWith("REINÍCIO")||warning.startsWith("REINICIO");
             statusLabel_->setVisible(urgent);
             if(urgent){
                 const QString style="color:#ffe7bc;background:#653426;border-radius:6px;padding:4px 9px;font-weight:bold;";
@@ -10337,34 +10340,46 @@ void MainWindow::refreshInterfaceWithoutStoppingAudio(){
 }
 
 void MainWindow::requestInterfaceRestart(){
-    if(!CatarinaUsers::mayOperate())return;
+    // Every refusal must be visible and durable. Do not interrupt AR
+    // merely to display an error; use a modeless operator notice.
+    const auto refused=[this](const QString& why){
+        const QString message="REINÍCIO NÃO EFETUADO: "+why;
+        statusLabel_->setText(message);statusLabel_->show();
+        appendOccurrence("INTERFACE_REINICIO_BLOQUEADO",why);
+        auto* notice=new QMessageBox(QMessageBox::Information,"Reinício da interface",why,QMessageBox::Ok,this);
+        notice->setAttribute(Qt::WA_DeleteOnClose);notice->setModal(false);notice->show();
+    };
+    if(!CatarinaUsers::mayOperate()){refused("Usuário sem permissão para operar.");return;}
     auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);
     const auto current=timeline_.current();
     QString why;
-    if(!remote||!current||(current->type!=ItemType::Music&&!remote->streamMode()&&!remote->waitingForFixed())||!timeline_.hasStarted()||
-       !arRouteReady()||unsavedChanges_||loading_||transitioning_||fixedFading_||
-       manuallyPaused_||programmedPause_||programmedLeituraActive()||horaCertaActive_||
-       !fixedJournalUsable_||!interfaceRestartHandler_){
-        statusLabel_->setText("REINICIO INDISPONIVEL: aguarde musica estavel no motor independente e salve a grade.");
-        return;
+    if(!remote){refused("Modo convencional ativo. Abra pelo atalho Motor independente (TESTE).");return;}
+    if(!current||!timeline_.hasStarted()){refused("Inicie a programação pelo PLAY principal.");return;}
+    if(current->type!=ItemType::Music&&!remote->streamMode()&&!remote->waitingForFixed()){
+        refused("Aguarde uma música estável; esta ocorrência não permite reinício seguro.");return;
     }
+    if(!arRouteReady()){refused("Saída AR não confirmada.");return;}
+    if(unsavedChanges_){refused("Salve a GRADE antes de reiniciar.");return;}
+    if(loading_||transitioning_||fixedFading_){refused("Carregamento ou transição em andamento.");return;}
+    if(manuallyPaused_||programmedPause_||programmedLeituraActive()||horaCertaActive_){
+        refused("Pausa, leitura ou Hora Certa em andamento.");return;
+    }
+    if(!fixedJournalUsable_||!interfaceRestartHandler_){refused("Registro FIXO ou rotina de reinício indisponível.");return;}
     const auto now=QDateTime::currentDateTime();
     for(const auto& block:timeline_.blocks()){
         if(!block.hardStart||block.date!=toStd(now.date().toString(Qt::ISODate)))continue;
         const auto ms=QDateTime(now.date(),QTime(block.minuteOfDay/60,block.minuteOfDay%60)).toMSecsSinceEpoch()-now.toMSecsSinceEpoch();
-        if(ms>=0&&ms<60000){statusLabel_->setText("REINICIO ADIADO: bloco FIXO proximo.");return;}
+        if(ms>=0&&ms<60000){refused("Bloco FIXO previsto no próximo minuto.");return;}
     }
-    if(now.time().msecsSinceStartOfDay()>86400000-60000||
-       !remote->canPreserveForRestart(why)){
-        statusLabel_->setText("REINICIO ADIADO: "+why);return;
-    }
+    if(now.time().msecsSinceStartOfDay()>86400000-60000){refused("Mudança de dia próxima.");return;}
+    if(!remote->canPreserveForRestart(current->id,why)){refused(why);return;}
     const auto cp=recoveryCheckpoint();
-    if(cp.value("motor_session").toString().isEmpty()||!cp.value("continuar").toBool())return;
+    if(cp.value("motor_session").toString().isEmpty()||!cp.value("continuar").toBool()){
+        refused("Checkpoint de continuidade não autorizado.");return;
+    }
     if(studioHost_)QSettings().setValue("studio/painel_estado",studioHost_->saveState(1));
     QSettings().sync();
-    if(!interfaceRestartHandler_(cp,why)){
-        statusLabel_->setText("REINICIO NAO EFETUADO: "+why);return;
-    }
+    if(!interfaceRestartHandler_(cp,why)){refused(why);return;}
     remote->preserveForInterfaceRestart();
     appendOccurrence("INTERFACE_REINICIO","Reabertura solicitada; motor AR preservado.");
     QCoreApplication::quit();

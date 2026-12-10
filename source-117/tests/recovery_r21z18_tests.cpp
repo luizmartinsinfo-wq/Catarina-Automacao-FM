@@ -21,6 +21,12 @@ int main(){
  check(!health.failed(149000)); // clock discontinuity resets evidence
  check(!health.failed(149100));
  check(!health.failed(149200));
+ check(recovery::interfaceRestartWindow(true,10000,180000,80000));
+ check(recovery::interfaceRestartWindow(true,10000,55000,std::nullopt));
+ check(!recovery::interfaceRestartWindow(false,10000,180000,80000));
+ check(!recovery::interfaceRestartWindow(true,140000,180000,std::nullopt));
+ check(!recovery::interfaceRestartWindow(true,10000,180000,44999));
+ check(!recovery::interfaceRestartWindow(true,-1,180000,std::nullopt));
  check(recovery::mayRestart({},now));
  check(recovery::mayRestart({now-600000,now-50},now)); // fronteira expirada
  check(!recovery::mayRestart({now-120000,now-100},now));

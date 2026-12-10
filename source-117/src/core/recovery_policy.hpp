@@ -20,6 +20,13 @@ struct WorkerHealth {
         return failedProbes>=minimumFailedProbes&&nowMs-*firstFailure>=minimumFailureMs;
     }
 };
+// Restart admission uses live worker evidence, not the age of cached UI polling.
+inline bool interfaceRestartWindow(bool audible,std::int64_t position,std::int64_t duration,
+                                   std::optional<std::int64_t> nextCueMs){
+    constexpr std::int64_t margin=45000;
+    return audible&&position>=0&&duration>position&&duration-position>=margin&&
+           (!nextCueMs||*nextCueMs>=margin);
+}
 // Circuit breaker: no maximo duas tentativas em dez minutos.
 std::vector<std::int64_t> recentRestarts(const std::vector<std::int64_t>& history,
                                          std::int64_t nowMs,

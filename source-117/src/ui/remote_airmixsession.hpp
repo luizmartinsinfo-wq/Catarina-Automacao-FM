@@ -482,20 +482,38 @@ public:
             if(!active_&&!uncertain_){QString why;command({{"op","mix_release_idle"}},why);}
         }else terminateOwned();
     }
-    bool canPreserveForRestart(QString& why){
+    bool canPreserveForRestart(const std::string& expectedId,QString& why){
 #ifndef Q_OS_WIN
-        why="Reinicio independente disponivel no Windows";return false;
+        why="Reinício independente disponível no Windows";return false;
 #endif
-        if(!active_||uncertain_||paused_||auxiliary_||!workerOwned_||current_.isEmpty()||
-           (!streamMode_&&!waitingFixed_&&(!hasFreshAudiblePoint(current_.toStdString())||
-           currentRemaining()<45000||(next_&&*next_<45000)))||
-           (streamMode_&&currentRemaining()<45000)){
-            why="Aguarde uma ocorrencia estavel antes do reinicio da interface.";return false;
+        why.clear();
+        if(!workerOwned_||!active_||sessionId_.isEmpty()){
+            why="Motor independente sem sessão de reprodução ativa.";return false;
         }
-        auto r=command({{"op","mix_attach"},{"session",sessionId_},{"current",current_},
+        if(uncertain_||paused_||auxiliary_||stopping_){
+            why="Motor pausado, ocupado ou com comunicação incerta.";return false;
+        }
+        if(expectedId.empty()||route_.isNull()){
+            why="Ocorrência ou saída de áudio não confirmada.";return false;
+        }
+        // Polling may be delayed by the UI. Ask the worker now, using the
+        // logical cursor that will actually be recorded in the checkpoint.
+        auto r=command({{"op","mix_attach"},{"session",sessionId_},{"current",QString::fromStdString(expectedId)},
                         {"route",QString::fromLatin1(route_.id().toBase64())}},why);
-        if(!confirmed(r,why)||!r.value("active").toBool()||r.value("live").toArray().isEmpty())return false;
-        return true;
+        if(!confirmed(r,why)||!r.value("active").toBool()||r.value("live").toArray().isEmpty()){
+            if(why.isEmpty())why="Motor não confirmou uma sessão recuperável.";
+            return false;
+        }
+        if(r.value("current").toString()!=QString::fromStdString(expectedId)){
+            why="A faixa mudou durante a verificação; aguarde a sincronização.";return false;
+        }
+        const bool waiting=r.value("waitingFixed").toBool(),stream=r.value("stream").toBool();
+        const auto next=r.value("nextCueMs").isDouble()?std::optional<std::int64_t>(r.value("nextCueMs").toInteger()):std::nullopt;
+        if(!waiting&&!catarina::recovery::interfaceRestartWindow(stream?r.value("streamConnected").toBool():r.value("audible").toBool(),
+                r.value("position").toInteger(),r.value("duration").toInteger(),stream?std::nullopt:next)){
+            why="A reprodução ainda não está confirmada ou restam menos de 45 segundos seguros.";return false;
+        }
+        statusFields(r);workerHealth_.healthy();return true;
     }
     void preserveForInterfaceRestart(){preserveOnExit_=true;poll_.stop();stopping_=true;}
     bool readyForPlayback(QString& why){
