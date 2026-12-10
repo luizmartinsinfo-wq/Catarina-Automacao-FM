@@ -1,0 +1,18 @@
+CATARINA AUTOMACAO FM - R21C - MIXAGEM AUTOMATICA SEM FADE
+Data: 20/11/2026
+Base: pacote original R21B aprovado (biblioteca e playlist).
+
+TESTES AUTOMATIZADOS:
+CMake C++20 / GCC GNU Linux, CATARINA_BUILD_GUI=OFF
+CTest: 42/42 testes passaram.
+Inclui MixerSaidaR21C: 5s musica -> vinheta, 2s vinheta -> proximo,
+comerciais em qualquer passagem, marcadores individuais, audio isolado
+antes da pausa e ausencia de fade/ducking no perfil gerado.
+
+LIMITACOES DE VALIDACAO:
+A interface Qt6 e o backend de audio QMediaPlayer/Windows NAO foram
+compilados nem ouvidos neste ambiente (Qt6 Windows nao disponivel).
+Aprovar o AR somente apos teste fisico no Windows com transmissor isolado.
+
+ARQUIVO ORIGINAL R21B NAO EDITADO: R21C copia dados para identidade propria.
+Sem alteracao de backup/instalador nesta etapa.

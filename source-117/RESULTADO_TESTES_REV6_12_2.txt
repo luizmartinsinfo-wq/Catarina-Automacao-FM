@@ -1,0 +1,16 @@
+Internal ctest changing into directory: /tmp/cat-build
+Test project /tmp/cat-build
+    Start  4: StreamingRev612
+1/5 Test  #4: StreamingRev612 ..................   Passed    0.00 sec
+    Start 12: CadastroManualPastasV08
+2/5 Test #12: CadastroManualPastasV08 ..........   Passed    0.00 sec
+    Start 14: RodizioComercialV091
+3/5 Test #14: RodizioComercialV091 .............   Passed    0.00 sec
+    Start 79: CategoriaGeralRev691
+4/5 Test #79: CategoriaGeralRev691 .............   Passed    0.00 sec
+    Start 80: AcervoLivreRev6122
+5/5 Test #80: AcervoLivreRev6122 ...............   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 5
+
+Total Test time (real) =   0.02 sec

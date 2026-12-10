@@ -1,0 +1,9 @@
+normalizar: -41.8 -> -9.0 LUFS (esperado -9.0) OK
+somente aumentar: -41.8 -> -9.0 LUFS (esperado -9.0) OK
+normalizar: -21.8 -> -9.0 LUFS (esperado -9.0) OK
+somente aumentar: -21.8 -> -9.0 LUFS (esperado -9.0) OK
+normalizar: -5.8 -> -9.0 LUFS (esperado -9.0) OK
+somente aumentar: -5.8 -> -5.8 LUFS (esperado -5.8) OK
+6/6 casos de filtro aprovados; originais intactos.
+
+CMake configurado com GUI=OFF; núcleo e testes existentes inalterados em relação à FIXC. Não foram recompilados nesta revisão. Bash -n: OK. Qt/Windows e testes de GUI pendentes.

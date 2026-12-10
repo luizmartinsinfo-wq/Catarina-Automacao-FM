@@ -1,0 +1,11 @@
+CATARINA AUTOMACAO FM - REV6.2 - DIAGNOSTICO VISIVEL TTS
+
+Base REV6.1. Codigo-fonte para compilar no Windows com GERAR_EXE_WINDOWS.bat.
+
+- A validação de TTS agora devolve motivo especifico quando o WAV gerado nao pode ser tocado (arquivo inexistente, WAV incompleto, JSON/manifesto inexistente, cadastro modificado, texto fora da validade, hora diferente, SHA divergente).
+- A GRADE mostra painel compacto ao selecionar locucao TTS, com estado operacional, existencia do WAV, voz e modo; botoes OUVIR e DETALHES.
+- Em DETALHES: texto da locucao (quando disponivel), hora, locutor, caminho, estado e motivo de bloqueio; Ouvir/Pre, Gerar, Abrir Pasta.
+- O operador recebe a razao no status e nos registros quando TTS e pulado na execucao; protecoes de anti-voz antiga permanecem.
+- Nao altera APIs, credenciais ou banco nativo HORA_CERTA.
+
+IMPORTANTE: Esta versao prioriza a observabilidade e nao e uma homologacao do motor de audio. Qt6 ainda precisa compilar/testar no Windows. Nao substituir programa estavel; saida AR isolada durante testes.

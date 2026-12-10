@@ -1,0 +1,8 @@
+CATARINA AUTOMACAO FM R21F — GRADE VISUAL MODERNA
+
+44 testes do nucleo C++: 44 aprovados, 0 falhas.
+Os testes nao exercitam a janela Qt, porque o Qt 6 (Widgets/Multimedia) nao esta instalado no ambiente de teste.
+Mudancas de tela: 3 colunas operacionais, header oculto, dois cartoes destacados.
+Sem alteracoes no motor, mixer, metadados de drag/drop, FIXO, PAUSA, TRILHA ou biblioteca.
+
+CONFERIR NO WINDOWS PELO SCRIPT COMPILAR_E_ABRIR_R21F.bat

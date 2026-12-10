@@ -1,0 +1,16 @@
+Internal ctest changing into directory: /tmp/cat14a-build
+Test project /tmp/cat14a-build
+    Start 24: MarcadoresContratoV010
+1/5 Test #24: MarcadoresContratoV010 ...........   Passed    0.00 sec
+    Start 32: TemposMarcadoresGradeV0162
+2/5 Test #32: TemposMarcadoresGradeV0162 .......   Passed    0.00 sec
+    Start 42: MarcadoresHerancaR11
+3/5 Test #42: MarcadoresHerancaR11 .............   Passed    0.00 sec
+    Start 95: RefrainRangeRev61314
+4/5 Test #95: RefrainRangeRev61314 .............   Passed    0.00 sec
+    Start 96: MarkerWaveRev61314A
+5/5 Test #96: MarkerWaveRev61314A ..............   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 5
+
+Total Test time (real) =   0.01 sec

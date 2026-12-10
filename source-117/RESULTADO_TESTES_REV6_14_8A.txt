@@ -1,0 +1,8 @@
+Correcao: optional de marcadores testado antes de acessar value().
+Inspecao da rotina: perfil de fala continua armazenado mesmo sem marcadores ativos.
+Testes Linux recompilados:
+PASS protected voice before/after; marked mix cannot override; music unchanged (C++20).
+PASS streaming manual, silence, loud after quiet, peak protection.
+bash -n COMPILAR_MSYS2.sh: OK.
+Sem Qt instalado; compilacao e abertura no Windows ainda nao verificadas.
+Script de diagnostico Windows incluido, nao executado no Linux.

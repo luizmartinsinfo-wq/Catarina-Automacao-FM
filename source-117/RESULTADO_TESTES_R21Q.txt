@@ -1,0 +1,6 @@
+CATARINA AUTOMACAO FM R21Q
+TESTES C++ SEM GUI - 2026-11-21
+CMake + Ninja / C++20 / -DCATARINA_BUILD_GUI=OFF
+48/48 testes ctest passaram (incluindo BotoneiraR21QSequencias).
+Ver logs de teste gerados na origem.
+ATENCAO: interface Qt6/Multimedia nao compilada neste ambiente. A compilacao da GUI e a validacao das placas/sinais de audio DEVEM ser feitas no Windows.

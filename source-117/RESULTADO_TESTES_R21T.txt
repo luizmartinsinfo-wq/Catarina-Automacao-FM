@@ -1,0 +1,8 @@
+CATARINA FM R21T — 21/11/2026
+
+cmake -DCATARINA_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release
+ctest --output-on-failure
+48 de 48 testes do núcleo C++ passaram.
+GUI Qt 6: não compilada neste ambiente (bibliotecas Qt6 de desenvolvimento indisponíveis).
+Somente código-fonte da GUI foi atualizado; compilação e teste funcional da GUI ficam para o Windows da rádio.
+R21S preservada; R21T com identidade e caminhos próprios.

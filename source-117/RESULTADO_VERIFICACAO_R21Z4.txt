@@ -1,0 +1,7 @@
+CATARINA AUTOMACAO FM R21Z4 - RESULTADO DE VALIDACAO
+
+55/55 testes C++ do nucleo aprovados no ambiente Linux (CMake Debug).
+Teste novo MapaLeituraHoraCertaR21Z4: 38 verificacoes (leitor TXT real do MAPA, tokens, insercao, barreira, continuidade, historico protegido).
+Arquivos alterados: src/ui/mainwindow.cpp, src/core/audio_catalog.cpp, src/ui/main.cpp, CMakeLists.txt, testes e scripts completos Windows.
+Sem compilacao da GUI Qt6 ou EXE Windows neste ambiente; executar GERAR_EXE_WINDOWS.bat no Windows com Qt6/MSYS2.
+Protecao: testar AR isolado do transmissor. Nao substituir a versao que ja esta no ar.

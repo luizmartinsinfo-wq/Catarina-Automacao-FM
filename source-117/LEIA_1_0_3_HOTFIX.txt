@@ -1,0 +1,10 @@
+CATARINA AUTOMACAO FM 1.0.3 - CANDIDATO DE CORRECAO
+Base: 1.0.2. Sem mudancas nos componentes do motor de audio e mixagem.
+
+- Editar codigos: leitura, validacao e serializacao do novo cadastro em worker; arquivo temporario separado. Publicacao na UI com verificacao exata da fotografia e substituicao atomica. Cancelamento nao altera cadastro. Ainda ha I/O de conferencia e publicacao na UI.
+- Acervo: paginacao de 250 registros, filtro pesquisa a pasta toda, colunas sem ResizeToContents automatico. Selecao multipla na pagina. Grupos de sorteio nao sao avisos de duplicidade.
+- Hora Certa: bancos aparecem como comandos individuais na Biblioteca, sem selecao de voz na insercao. Indexacao dos bancos fora da UI a cada 30s e ao abrir/fechar cadastro; previsao provisoria sem varrer diretorios. Bancos novos precisam estar indexados; aviso/log de falha. Compatibilidade H/M e HORA_/MIN_ preservada. Precisa validar a reproducao real e causa especifica do HORACC pulado.
+- Previsao visual periodica e inicio de sondas adiados enquanto dialogo modal estiver aberto. Sincronizacao da programacao nao foi desativada.
+
+Testes: 4 suites do nucleo Linux sem Qt, incluindo 35 verificacoes de edicao preparada, 148 de grupos e Hora Certa e 38 de MAPA. Interface e Windows nao compilados nem homologados nesta etapa.
+Pendencias: isolamento do motor de audio em processo independente, migracao completa dos leitores de duracao, gravacoes de pastas e reindexacoes restantes. Nao instalar no AR sem homologacao e backup.

@@ -1,0 +1,19 @@
+.wav direto +12 dB: -31.1 -> -26.3 LUFS; pico -0.30 dBFS; RMS antes/depois -34.20/-34.20
+.wav direto +24 dB: -31.1 -> -19.2 LUFS; pico -0.30 dBFS; RMS antes/depois -22.21/-22.21
+.wav direto +36 dB: -31.1 -> -8.2 LUFS; pico -0.30 dBFS; RMS antes/depois -10.35/-10.35
+.wav direto +48 dB: -31.1 -> -1.3 LUFS; pico -0.30 dBFS; RMS antes/depois -3.36/-3.36
+.wav direto +60 dB: -31.1 -> 0.8 LUFS; pico -0.30 dBFS; RMS antes/depois -1.29/-1.29
+.wav normalizado +5 dB: -31.1 -> -18.3 LUFS; pico -3.23 dBFS; RMS antes/depois -24.59/-25.67
+.wav normalizado +24 dB: -31.1 -> -3.1 LUFS; pico -0.30 dBFS; RMS antes/depois -6.01/-6.99
+.mp3 direto +12 dB: -31.3 -> -26.4 LUFS; pico -0.30 dBFS; RMS antes/depois -34.47/-34.47
+.mp3 direto +24 dB: -31.3 -> -19.4 LUFS; pico -0.30 dBFS; RMS antes/depois -22.47/-22.47
+.mp3 direto +36 dB: -31.3 -> -8.5 LUFS; pico -0.30 dBFS; RMS antes/depois -10.60/-10.60
+.mp3 direto +48 dB: -31.3 -> -1.4 LUFS; pico -0.30 dBFS; RMS antes/depois -3.41/-3.41
+.mp3 direto +60 dB: -31.3 -> 0.8 LUFS; pico -0.30 dBFS; RMS antes/depois -1.32/-1.32
+.mp3 normalizado +5 dB: -31.4 -> -18.2 LUFS; pico -3.23 dBFS; RMS antes/depois -24.56/-25.64
+.mp3 normalizado +24 dB: -31.4 -> -3.1 LUFS; pico -0.30 dBFS; RMS antes/depois -5.98/-6.96
+PASS 14 casos; pico isolado sem abaixar trecho posterior no ganho direto.
+
+Captura do vídeo (104 s, trecho ~10 s) +12 dB: -28.6 -> -22.3 LUFS (não é o arquivo original nem a saída AR).
+Captura do vídeo (104 s, trecho ~10 s) +24 dB: -28.6 -> -10.5 LUFS (não é o arquivo original nem a saída AR).
+Captura do vídeo (104 s, trecho ~10 s) +36 dB: -28.6 -> -3.2 LUFS (não é o arquivo original nem a saída AR).

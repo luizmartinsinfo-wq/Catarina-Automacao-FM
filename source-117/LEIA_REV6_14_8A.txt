@@ -1,0 +1,9 @@
+REV6.14.8A - correcao de inicializacao
+Na previsao da GRADE, a protecao de fala retorna marcadores ausentes.
+A versao 6.14.8 desreferenciava esse optional vazio, comportamento indefinido.
+Agora a rotina verifica a presenca do valor antes de acessar os marcadores.
+Perfil de protecao de fala, streaming, FX de arquivos e configuracoes preservados.
+Extraia em pasta nova, compile pelo GERAR_EXE_WINDOWS.bat e teste fora do AR.
+Feche a outra instancia normalmente antes de abrir a nova.
+Caso nao abra, execute DIAGNOSTICAR_ABERTURA.bat e envie DIAGNOSTICO_ABERTURA.txt.
+Nenhum EXE incluido. Qt/Windows nao testado nesta origem.

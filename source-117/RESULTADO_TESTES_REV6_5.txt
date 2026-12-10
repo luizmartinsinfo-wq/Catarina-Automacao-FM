@@ -1,0 +1,11 @@
+REV6.5 - TESTES EXECUTADOS
+CMake -DCATARINA_BUILD_GUI=OFF: configuracao aprovada
+Testes isolados de nucleo TTS:
+- CodigosTtsGradeR21Z18F: PASSOU
+- ValidadeDiariaTtsR21Z18FRev2: PASSOU
+- TxtCodigosTtsR21Z18F: PASSOU
+Total: 3/3 testes passaram.
+
+Limitacao: interfaces mainwindow.cpp e batch_tts.cpp dependem de Qt6 e
+nao foram compiladas nesta sessao: nao ha Qt6 no Linux de trabalho.
+O teste final de reproducao/WAV em Windows permanece necessario.

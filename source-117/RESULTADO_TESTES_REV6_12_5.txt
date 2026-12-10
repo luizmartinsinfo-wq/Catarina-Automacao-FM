@@ -1,0 +1,32 @@
+Internal ctest changing into directory: /tmp/cat615-build
+Test project /tmp/cat615-build
+      Start  4: StreamingRev612
+ 1/13 Test  #4: StreamingRev612 ..........................   Passed    0.00 sec
+      Start 11: GradeMapaStagingV07
+ 2/13 Test #11: GradeMapaStagingV07 ......................   Passed    0.00 sec
+      Start 12: CadastroManualPastasV08
+ 3/13 Test #12: CadastroManualPastasV08 ..................   Passed    0.00 sec
+      Start 13: CargaDiretaV09
+ 4/13 Test #13: CargaDiretaV09 ...........................   Passed    0.00 sec
+      Start 14: RodizioComercialV091
+ 5/13 Test #14: RodizioComercialV091 .....................   Passed    0.00 sec
+      Start 34: PlaylistOperacionalContinuaV017
+ 6/13 Test #34: PlaylistOperacionalContinuaV017 ..........   Passed    0.00 sec
+      Start 62: SyncProximoNoMesmoBlocoR21Z8
+ 7/13 Test #62: SyncProximoNoMesmoBlocoR21Z8 .............   Passed    0.00 sec
+      Start 66: SyncTXTRealAcervoPendenteR21Z11
+ 8/13 Test #66: SyncTXTRealAcervoPendenteR21Z11 ..........   Passed    0.00 sec
+      Start 67: SyncTxtTrocaEExclusaoSemDuplicarR21Z12
+ 9/13 Test #67: SyncTxtTrocaEExclusaoSemDuplicarR21Z12 ...   Passed    0.00 sec
+      Start 80: AcervoLivreRev6122
+10/13 Test #80: AcervoLivreRev6122 .......................   Passed    0.00 sec
+      Start 81: CatalogSnapshotRev6123
+11/13 Test #81: CatalogSnapshotRev6123 ...................   Passed    0.00 sec
+      Start 82: PlaylistPerformanceRev6124
+12/13 Test #82: PlaylistPerformanceRev6124 ...............   Passed    0.02 sec
+      Start 83: VinhetasVinculosRev6125
+13/13 Test #83: VinhetasVinculosRev6125 ..................   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 13
+
+Total Test time (real) =   0.06 sec

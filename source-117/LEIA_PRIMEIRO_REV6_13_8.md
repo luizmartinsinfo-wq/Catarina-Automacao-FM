@@ -1,0 +1,11 @@
+# REV6.13.8 — Sorteios inteligentes e desempenho
+Base: REV6.13.7A (tooltip de meteorologia, cabeçalho horizontal limpo, nomes laterais, onda e recuperação das vinhetas preservados).
+
+## Sorteios novos
+Configurações > Regras musicais > Sorteios inteligentes de novas músicas na GRADE (ligado por padrão; pode desligar). A suspensão geral e a opção de verificar programação também desligam a preferência. Aplica-se aos novos comandos de pasta MUSICA durante a preparação dos TXT, não a escolhas fixadas no journal, músicas indicadas por nome/código, MAPA ou rodízio comercial. Considera as músicas anteriores da janela de montagem, inclusive escolhas fixadas e explícitas, em ordem de leitura. Estima horários com 180 s para música, 8 s para vinheta, 30 s para os demais itens, sem gravar durações artificiais. Prioriza evitar a mesma música, depois artista e pasta; em empate prefere arquivo ainda não usado no bloco e usa a ordem determinística do sorteio original. Se todas as opções conflitam, escolhe a melhor disponível sem abrir janela. Histórico real e itens posteriores ao ponto de sorteio ainda não são considerados nessa seleção automática; continuam disponíveis na verificação manual. Não altera o TXT. Não apague os sorteios existentes para testar.
+
+## Desempenho
+Cache limitado da representação serializada dos blocos (até 4000 blocos e 15000 itens). Compara todos os campos do bloco e de cada item antes de reaproveitar. Mantém validação, SHA-256, lock e publicação atômica do manifesto; não é cache de integridade. Evita a dupla enumeração das pastas do Acervo. O salvamento oficial e seu espelho ainda são síncronos. Não se promete edição instantânea. O cache consome memória adicional limitada pela quantidade de itens e blocos.
+
+## Validação e instalação
+Oito testes selecionados do núcleo em Linux (CMake sem GUI, Debug) aprovados, incluindo novo teste de sorteios e cache, vinhetas, rodízio comercial e GRADE/MAPA. Consulte RESULTADO_TESTES_REV6_13_8.txt. Não foi compilada a interface Qt nem executado teste real Windows. Extraia em pasta separada, execute GERAR_EXE_WINDOWS.bat, preserve os dados e o executável anterior. Nenhum EXE foi gerado nesta entrega. Vinhetas pontes automáticas e gravação oficial assíncrona ficam para etapa futura.

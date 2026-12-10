@@ -1,0 +1,18 @@
+CATARINA AUTOMACAO FM R21Z18F REV6.1 - CORRECAO HORA CERTA TTS
+
+Base: REV6. R21Z18E e banco nativo de Hora Certa preservados.
+
+DEFEITO IDENTIFICADO:
+- O WAV gerado para Hora Certa era rejeitado porque a GRADE exigia dataTexto==hoje no cadastro. Hora Certa gera seu proprio texto por minuto e nao usa dataTexto.
+- Antes da janela de geracao automatica (ate 75 s da entrada, sendo proximo item), a tela dizia SEM WAV. Agora indica AGUARDA.
+- Gerar manualmente uma Hora Certa varios minutos antes da entrada criava audio do minuto errado; agora o pedido fica armado e o sintetizador so tenta preparar perto da execucao. Se reiniciar o programa antes disso, deve solicitar novamente o preparo manual (a marcacao em memoria nao persiste).
+
+IMPORTANTE:
+- A Hora Certa Google sintetiza perto do momento REAL de entrada e apenas toca no minuto atual. Se o WAV nao ficar pronto a tempo, o item e pulado.
+- O modo automatico gera sozinho quando a Hora Certa passa a ser o proximo item e faltam ate 75 segundos na saida AR; antes disso AGUARDA nao significa falha.
+- Se escolher manual, clique direito em Gerar/Atualizar: isso arma a geracao para quando o item ficar proximo.
+- O banco nativo HORA_CERTA continua inalterado.
+- Esta e uma revisao de FONTE: Qt6 e operacao AR ainda nao foram compiladas/homologadas em Windows neste ambiente.
+
+COMPILACAO: extrair ZIP em pasta NOVA, executar GERAR_EXE_WINDOWS.bat e conferir pasta dist.
+TESTAR com saida AR isolada do transmissor; nao alterar versao em uso.

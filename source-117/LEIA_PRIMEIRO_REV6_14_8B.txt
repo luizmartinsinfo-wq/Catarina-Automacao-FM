@@ -1,0 +1,5 @@
+REV6.14.8B - recuperacao do streaming
+Base: REV6.14.8A. Extrair em pasta nova e compilar GERAR_EXE_WINDOWS.bat.
+Se o FX ao vivo falhar apos as reconexoes configuradas, tenta a fonte original pelo Qt, sem tratamento, apenas se a saida AR estiver confirmada. O aviso FALHA FX permanece visivel. Se o Qt falhar tambem, retoma a fila. Nao altera a configuracao FX salva. A pre-escuta FX continua exigindo uma placa PRE separada.
+Teste inicial: Configuracoes > Streaming e retransmissao > Configurar retransmissao. Desmarque o FX, teste conexao e salve. Reproduza fora do AR. Depois reative FX e teste na PRE separada. Registre eventual aviso e o erro exibido.
+O tratamento dos arquivos longos (Voz do Brasil baixada) nao foi modificado nesta revisao. Validacao Qt/Windows pendente.

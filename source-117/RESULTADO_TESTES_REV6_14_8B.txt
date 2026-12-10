@@ -1,0 +1,1 @@
+Linux: teste DSP live_stream_fx_test.cpp aprovado (3 intensidades, ganho manual, silencio e picos). Teste speech_protection_rev148.cpp aprovado com implementacoes core vinculadas. bash -n COMPILAR_MSYS2.sh aprovado. Qt e Windows indisponiveis: recuperacao da conexao, saida PCM, dialogo e fluxo Qt nao executados.

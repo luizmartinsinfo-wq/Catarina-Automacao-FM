@@ -1,0 +1,11 @@
+REV6.14.9F - validacao local Linux, C++ Release, GUI OFF
+5/5 testes CTest selecionados aprovados:
+SpeechProtectionRev148
+FileVolumeRev6146B
+FixoFlexRev6149D
+AvisoFixoRev6149E
+FixoFadeRev6149F (78 verificacoes)
+
+Sintaxe bash de COMPILAR_MSYS2.sh aprovada.
+Motor FX, TTS, streaming DSP, mixagem e regras do nucleo FIXO da 9E byte a byte preservados. Mudanca de volume temporaria no MainWindow.
+Qt/Windows e audio real nao homologados neste ambiente.

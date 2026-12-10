@@ -1,0 +1,16 @@
+CATARINA AUTOMACAO FM R21N - TESTES E AUDITORIA
+
+Data: 2026-11-20
+Ambiente: Linux (core C++, sem Qt 6 GUI).
+- cmake -DCATARINA_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release: OK
+- compilacao integral dos alvos core: OK
+- ctest --output-on-failure: 46/46 PASSARAM.
+- Auditoria estatica: os widgets de cartao da grade sao obtidos por cellWidget() da linha visivel. Nao ha mais procura findChild() que possa retornar cartao antigo em deleteLater().
+- Auditoria: o timer visual de 0ms e separado do timer de registro de 2600ms.
+- Centralizacao/T: trecho do algoritmo idêntico byte a byte a R21L.
+- Fontes do motor de audio, mixer e Qt AirMixSession: identicos a R21L.
+- Core completo src/core/*: SHA256 identico a R21L.
+- R21N usa identificacao propria, arquivo executavel proprio e cache de compilacao isolado; importa preferencias da R21L sem sobrescrever.
+
+LIMITACAO:
+Nao ha compilacao da GUI Qt 6 nem teste de reproducao real no Windows neste ambiente. A interface e o instante exato da troca de cor precisam ser verificados na maquina da radio com AR isolado.

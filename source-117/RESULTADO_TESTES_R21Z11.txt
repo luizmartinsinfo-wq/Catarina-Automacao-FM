@@ -1,0 +1,14 @@
+CATARINA AUTOMACAO FM R21Z11 - TESTES DO NUCLEO C++
+Compilacao: Debug, Qt GUI desabilitada (este Linux nao possui Qt 6)
+CMake/CTest: 62 testes aprovados, 0 falhas
+Cenarios novos:
+- Substituicao da musica pelo TXT diario com VHT repetida
+- Mesma posicao alterada por operador e TXT: preservar ambos
+- Fonte anterior sem baseline: exige escolha explicita
+- Nome ambiguo em outro slot: preserva audio anterior e permite troca valida
+- Leitura real de GRADE/dd-mm-aaaa.txt + acervo + duas VHTs iguais
+- Recuperacao explicita de extra legado (~txt-), mesmo com nome ambiguo
+Compilacao Release limitada a tres alvos de regressao: 3 testes executados com asserts habilitados e aprovados.
+A compilacao integral dos testes em Release excedeu o limite do ambiente.
+NAO foi possivel compilar a interface Qt6 nem o .exe Windows neste ambiente.
+Nao considerar esta versao homologada para transmissao.

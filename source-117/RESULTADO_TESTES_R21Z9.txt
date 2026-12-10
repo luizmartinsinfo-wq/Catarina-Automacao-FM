@@ -1,0 +1,6 @@
+CATARINA AUTOMACAO FM - R21Z9 - HORA CERTA E CONTADORES
+Validacao realizada em Linux sem Qt6: compilacao do nucleo C++20 e 59/59 testes CTest aprovados.
+Teste novo HoraCertaContadoresR21Z9: APROVADO.
+Compilacao de interface Qt6 Windows: NAO executada neste ambiente, somente via MSYS2 no Windows.
+Arquivos do ZIP: projeto completo, fontes, recursos, testes, gerador automatico do EXE no Windows.
+Nao contem EXE Windows precompilado; nao interrompa a automacao que esta no ar.

@@ -1,0 +1,9 @@
+CATARINA AUTOMACAO FM R21U - REFINAMENTOS VISUAIS
+
+Validacao executada: 2026-11-21
+Compilacao do nucleo C++ (CATARINA_BUILD_GUI=OFF): SUCESSO
+ctest: 48/48 testes aprovados (0 falhas)
+Verificacao estatica: 11/11 verificacoes de requisitos visuais aprovadas
+
+A interface Qt 6 nao foi compilada nem verificada em operacao no Windows neste ambiente.
+Teste ao vivo necessario com AR isolado. Motor de audio / Timeline nao alterados.

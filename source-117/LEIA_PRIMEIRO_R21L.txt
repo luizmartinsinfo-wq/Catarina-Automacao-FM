@@ -1,0 +1,48 @@
+CATARINA AUTOMACAO FM R21L - ESTUDIO VISUAL REFINADO
+
+INSTALACAO/TESTE WINDOWS:
+1. Extraia este projeto em uma pasta NOVA. Nao sobrescreva R21K.
+2. Execute COMPILAR_E_ABRIR_R21L.bat.
+3. Se a compilacao falhar, envie COMPILACAO_WINDOWS_LOG.txt.
+4. Teste primeiro com a saida AR isolada da transmissao.
+
+AJUSTES VISUAIS:
+- Nome e logo compactos, sem a tarja ESTUDIO NATIVO / ESTUDIO PREMIUM.
+- Quatro cartoes numericos: em execucao, proximo audio, proxima pausa, proximo bloco.
+- Clima e relogio com data sem bordas/cartoes.
+- Forma de onda laranja translucida; nome em destaque na propria onda,
+  marcadores de inicio/MIX/final e cursor visual fluido (30 FPS).
+- Cartões AGORA/PRÓXIMO ocupam linhas reais dentro da Playlist rolável;
+  não ficam presos no topo, nem aparecem duas vezes.
+- Ao CENTRALIZAR (T), os 6 históricos anteriores ficam acima do AGORA
+  sempre que a altura disponível permitir; os futuros ficam abaixo.
+- PROXIMO pode ser movido com arrastar/soltar, comandos de subida/descida,
+  ou botão direito > Trocar com a faixa seguinte deste bloco.
+- Áudio NO AR e históricos protegidos de alterações; futuros editáveis.
+- Menu direito nos cartões da grade e na onda para editar marcadores
+  e pré-escutar sem alterar a seleção ativa ou a saída AR.
+- Seleção da grade em amarelo de alto contraste, incluindo uma borda
+  no cartão selecionado; cores personalizáveis em Ajustes.
+
+- Toolbar junto ao controle do AR; menos textos de ajuda.
+- Ocultado aviso visual FIXO, sem remover motor de horarios FIXOS.
+- Playlist/Biblioteca: divisores mais flexiveis e controle de largura em Ajustes.
+
+METEOROLOGIA:
+- Fonte MET Norway (CC BY 4.0), uso comercial permitido com atribuição.
+- Para HABILITAR, abra Ajustes > Estudio e Visual, leia e aceite os Termos
+  MET Norway e ative Consulta online. Nao ha pedido automatico sem aceite.
+- Temperatura exibida e PREVISAO para hora atual, nao medicao em estacao.
+- API exige User-Agent, respeito a Expires e limite de atualizacao.
+- Sem internet, mostra 'SEM DADOS' em vez de inventar temperatura.
+- Coordenadas padrao Sao Joao do Sul/SC (-29.22, -49.81).
+- Termos oficiais https://docs.api.met.no/doc/TermsOfService
+- Licenca https://creativecommons.org/licenses/by/4.0/
+
+O MOTOR DE AUDIO, MIXER, TXT, GRADE/MAPA, FIXOS E AR NAO FORAM MODIFICADOS.
+E necessario validar compilacao da interface Qt6 e visual no Windows.
+
+TESTES:
+- O núcleo C++ é compilado/testado separadamente no ambiente Linux.
+- Não há Qt6 instalado no ambiente gerador; compilação gráfica e execução
+  de áudio real devem ser confirmadas no Windows via BAT fornecido.

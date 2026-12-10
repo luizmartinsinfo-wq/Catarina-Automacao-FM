@@ -1,0 +1,10 @@
+CATARINA AUTOMACAO FM R21Z16 - RESULTADO TESTES C++
+Data: 22-11-2026
+Ambiente: Linux, GCC/CMake, CATARINA_BUILD_GUI=OFF (Qt6 GUI nao disponivel aqui)
+Teste: ctest --output-on-failure
+RESULTADO: 68 / 68 PASSARAM
+- R21Z15: SyncRepeticoes1225R21Z15 PASSED
+- R21Z16: ProgramacaoR21Z16 PASSED
+- R21Z16: HoraCertaMarcadoresR21Z16 PASSED
+OBS: interface Qt6, placas de audio AR, playback e ducking carecem de prova de fogo no Windows.
+Este ZIP nao contem EXE, DLLs ou instaladores prontos.

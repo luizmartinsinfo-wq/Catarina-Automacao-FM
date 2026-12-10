@@ -1,0 +1,24 @@
+REV6.13.2 — Testes selecionados
+Linux, C++20, Release, CATARINA_BUILD_GUI=OFF
+
+Internal ctest changing into directory: /tmp/cat632-build
+Test project /tmp/cat632-build
+    Start 82: PlaylistPerformanceRev6124
+1/6 Test #82: PlaylistPerformanceRev6124 .......   Passed    0.02 sec
+    Start 84: VinhetasRecadastradasRev6126
+2/6 Test #84: VinhetasRecadastradasRev6126 .....   Passed    0.00 sec
+    Start 85: VinhetasMapaRev6127
+3/6 Test #85: VinhetasMapaRev6127 ..............   Passed    0.00 sec
+    Start 86: TimelineCacheRev6130
+4/6 Test #86: TimelineCacheRev6130 .............   Passed    0.01 sec
+    Start 87: AirRouteRev6131
+5/6 Test #87: AirRouteRev6131 ..................   Passed    0.00 sec
+    Start 88: PerformanceMonitorRev6132
+6/6 Test #88: PerformanceMonitorRev6132 ........   Passed    0.01 sec
+
+100% tests passed, 0 tests failed out of 6
+
+Total Test time (real) =   0.06 sec
+Monitor: agregacao, limiar, buffer circular, atraso, escopos e memoria aprovados. Tamanho: 1208 bytes
+
+Qt6 Widgets/Windows indisponiveis neste ambiente; GUI e APIs Windows nao compiladas/testadas.

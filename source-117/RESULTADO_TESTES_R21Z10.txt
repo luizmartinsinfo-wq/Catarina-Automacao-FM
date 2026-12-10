@@ -1,0 +1,5 @@
+CATARINA AUTOMACAO FM R21Z10 - ORIGEM TXT VS OPERADOR
+60/60 testes C++ do nucleo aprovados em Linux (CTest) em 22-11-2026.
+Incluido teste SyncOrigemTXTvsOperadorR21Z10: TXT sozinho substitui mesmo se houver marca manual legada; operador+TXT no mesmo slot preserva os dois; mudancas em posicoes diferentes nao duplicam; itens ambiguos em outros slots sao preservados; fonte legada sem baseline pede escolha explicita; nao duplica em atualizacao repetida.
+Qt6 GUI: nao compilada nem executada no Linux; a compilacao integral e o teste de audio precisam ocorrer no Windows com MSYS2 Qt6.
+Este ZIP nao contem EXE Windows compilado. Testar somente com saida AR isolada.

@@ -1,0 +1,7 @@
+CATARINA AUTOMACAO FM R21R — DELETE NA PLAYLIST
+Data: 21/11/2026
+Origem: base completa R21Q, atalho Delete adicionado na Playlist.
+Compilacao de teste: Linux, CMake/Ninja, C++20, CATARINA_BUILD_GUI=OFF.
+Resultado: 48/48 testes ctest aprovados; 0 falhas.
+A GUI Qt6 NAO foi compilada nem exercitada no Windows neste ambiente.
+Executar COMPILAR_E_ABRIR_R21R.bat e testar o AR ISOLADO.

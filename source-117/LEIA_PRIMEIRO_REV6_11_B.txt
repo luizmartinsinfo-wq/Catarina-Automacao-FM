@@ -1,0 +1,8 @@
+CATARINA AUTOMACAO FM R21Z18F REV6.11 B - METEORED (FONTE PARA TESTE)
+Base REV6.11 A; alteracoes restritas ao modulo meteorologico, menu de variaveis e nome do pacote.
+Compile com GERAR_EXE_WINDOWS.bat. Nao substitua a versao no ar antes dos testes.
+Em Ajustes, Meteorologia: habilite consulta online, priorize Meteored, confirme os termos de uso da radio, informe o hash real da cidade e cadastre a chave. A chave fica no Windows Credential Manager, nao no QSettings/ZIP.
+Use TESTAR / ATUALIZAR PREVISAO; veja o cartao e o tooltip de diagnostico. Intervalo minimo 60 minutos (dois endpoints por ciclo bem-sucedido), ajuste conforme a quota real. MET Norway alternativo somente com seus termos aceitos.
+Confirme a unidade de vento e precipitacao antes de habilitar seus valores para TTS. Temperaturas em Celsius e percentuais assumidos conforme apresentacao da documentacao. A resposta horaria e diaria foi modelada conforme esquemas fornecidos; requer teste real. Sem tabela de simbolos confirmada: condicao textual e fase lunar Meteored ainda nao traduzidas; nao inventar. A previsao de amanha so aparece se houver registro correspondente. Cartao compacto: sensacao, chuva diaria, minima/maxima, detalhes via tooltip; largura herdada da REV6.11 A.
+Teste: hash correto e incorreto, chave correta e invalida, sem internet, HTTP 429, troca de fonte, ocultacao do cartao e variaveis TTS. Verifique cidade, fusos, unidades, quota e autorizacao de uso antes do AR.
+Validacao: revisao estatica e integridade ZIP; compilacao Qt/Windows e chamada autenticada nao realizadas neste ambiente.

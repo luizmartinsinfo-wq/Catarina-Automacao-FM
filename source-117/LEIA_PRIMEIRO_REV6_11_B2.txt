@@ -1,0 +1,7 @@
+CATARINA AUTOMACAO FM - REV6.11 B2 - SOMENTE METEORED
+Base B1; removidos fonte alternativa MET Norway, controles e integracao TTS associados.
+Em Ajustes, card Meteorologia - Meteored: ativar, confirmar termos de uso na radio, cadastrar chave e hash, ajustar intervalo e testar.
+Chave existente preservada no Windows Credential Manager. Configuracoes antigas nao sao apagadas, mas nao sao usadas para consultar outra fonte.
+Sem dados validos, nao ha troca de fornecedor nem valor manual automatico. Texto manual fica disponivel apenas com consulta online desativada.
+Unidades de vento e chuva, hash, quota e termos ainda precisam ser confirmados. Simbolos meteorologicos e lunares continuam sem tabela de traducao confirmada.
+Compile com GERAR_EXE_WINDOWS.bat; teste fora do AR. Validacao estatica e integridade do ZIP; nao compilado no Windows nem testado com chave real.

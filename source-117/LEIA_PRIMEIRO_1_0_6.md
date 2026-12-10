@@ -1,0 +1,12 @@
+# Catarina Automação FM 1.0.6 — candidato
+Base: fonte publicado 1.0.5 (SHA256 f6f69ac2fc5a16a2b0cc4f0612ae9f8d8e492263c12a3d987e4f9386cea18cf2).
+
+- Acervo: botão APARÊNCIA ao lado da busca. Ajuste imediato das pastas reais; salvar memoriza preferências QSettings; cancelar restaura; restaurar volta ao padrão. Ícones, tamanho, altura mínima (automática se necessário), fonte, negrito, entrelinhas, margens, distância horizontal/vertical, colunas automáticas/manuais, ícone lateral, categorias, cinco cores, borda, cantos e presets. A altura cresce para acomodar os títulos. Ícones existentes preservados.
+- Marcadores: cartões com ícones, cores vinculadas à onda, botões marcar/ir/limpar, áreas coloridas e guia. Pré-escuta de entrada/saída (trechos do próprio arquivo, não simulação entre dois decks). Não altera a semântica dos marcadores nem a reprodução operacional.
+- Carimbo: cor magenta, seleção na onda, duplicação, atalhos de pastas cadastradas VINHETA/JINGLE no seletor, controles existentes preservados (até oito carimbos, volumes, fades, teste e arquivo original intacto). Faixas sem duração conhecida usam a representação anterior provisória até renderização.
+- Forma de onda: conectar os sinais antes de carregar fonte, aplicar duração da análise e cache na janela atual, cancelar resultados antigos. A confirmação da correção da primeira abertura depende de teste Qt no Windows.
+- Pendentes: prévia de transição real entre dois áudios usando marcas ainda não salvas e presets específicos do editor por categoria. Nenhuma mudança no motor, formatos dos marcadores/carimbos ou núcleo.
+
+Validação: oito testes de regressão de núcleo existentes executados em Debug Linux, CATARINA_BUILD_GUI=OFF; ver TESTES_1_0_6_NUCLEO.txt. Não houve compilação Qt nem inspeção visual real, teste de placas de áudio ou teste de estabilidade no Windows. Antes de instalar, compilar e homologar fora do AR; manter backup e a 1.0.5 disponível. Não instalar automaticamente.
+
+Checklist Windows: abrir Acervo > APARÊNCIA; testar 0 px em ambos espaços, fonte 8–28, ícones 12–100, títulos longos, janela estreita, colunas e contorno; confirmar persistência e Cancelar. Abrir áudio sem cache pela primeira vez, aguardar decodificação, verificar onda, arrastar/alças, confirmar troca de fonte e cancelar. Conferir pré-escuta em placa isolada do AR e carimbos preexistentes, duplicar e salvar em áudio de teste. Testar 05:00 FIXO, pontualidade, Hora Certa e mixagem antes de usar no ar.

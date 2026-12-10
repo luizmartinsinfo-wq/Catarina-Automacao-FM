@@ -1,0 +1,23 @@
+CATARINA AUTOMACAO FM — R21Z18 (SOURCE PACKAGE)
+Data: 2026-11-22
+
+COMPILACAO DISPONIVEL NESTE AMBIENTE:
+  cmake -S . -B build_core -DCATARINA_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release
+  cmake --build build_core --parallel 4
+  ctest --test-dir build_core --output-on-failure
+
+RESULTADO:
+  69 / 69 TESTES DO NUCLEO PASSARAM.
+  R21Z18: RecuperacaoSemReplayR21Z18 PASSOU.
+
+TESTE GUI/BACKUP QT6:
+  Arquivo novo: tests/backup_r21z18_tests.cpp
+  CMake target: catarina_backup_r21z18_tests
+  Teste: BackupDadosSemAudioR21Z18
+  Ainda nao executado neste ambiente (Qt6 Widgets/Core Multimedia nao instalado).
+  GERAR_EXE_WINDOWS.bat compila e roda o teste de backup no Windows.
+
+ATENCAO:
+  Supervisor Win32, GUI de restauracao, audio AR e transicoes da interface
+  requerem teste efetivo no Windows com saida AR isolada.
+  Nenhum executavel gerado nesta entrega.

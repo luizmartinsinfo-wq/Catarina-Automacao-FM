@@ -1,0 +1,22 @@
+# REV6.12.3 — Desempenho e estabilidade (primeira etapa)
+
+Base: REV6.12.2 ACERVO LIVRE. Não altera o motor de reprodução, lógica da GRADE/MAPA, rotas de áudio, streaming, TTS ou mixagem. A organização livre e os comandos de recuperação de vínculos permanecem disponíveis.
+
+## Alterações
+- Cadastro, atualização e recuperação de vínculos: leitura em QtConcurrent, sem gravação do catálogo ativo no worker. A interface mantém o loop de eventos durante a leitura. O botão CANCELAR LEITURA fecha a janela sem publicar o resultado; uma leitura de disco bloqueada pode continuar em segundo plano até o sistema operacional retornar. Para cadastro novo, a pasta já registrada permanece; atualize-a depois. Uma segunda leitura manual não inicia enquanto a primeira ainda estiver executando.
+- Antes de aplicar o resultado, comparar os conteúdos exatos dos arquivos de catálogo e pastas. Em caso de mudança, rejeitar resultado desatualizado. A gravação final ainda ocorre na thread de interface, usando a substituição atômica existente. Recuperação com alterações exige backup. Não é uma trava interprocessos: não execute duas instâncias operacionais sobre os mesmos dados simultaneamente.
+- Cadastro automático: tarefa em segundo plano; no máximo uma varredura automática em andamento, pausa o início e a publicação enquanto houver diálogo modal. Continua limitado a oito novos registros por ciclo de 30 segundos. Invalida resultados quando há recarga de registros. Não altera os critérios de assinatura, identidade ou geração de códigos.
+- Disponibilidade de arquivos na tabela do Acervo (inclusive rodízio): verificação em segundo plano. A coluna SITUAÇÃO mostra VERIFICANDO... até receber o resultado da seleção atual. Solicitações de filtro são agrupadas; resultados antigos são descartados. Não se confunde disponibilidade visual com elegibilidade para reprodução.
+- Filtro: debounce de 250 ms. Onda superior: cache do caminho geométrico, invalidado por dados novos, mudança de faixa, escala ou duração; evita calcular a mesma geometria em cada quadro do cursor. Reduz solicitações de pintura durante decodificação. Cursor segue em 30 FPS quando visível. Sem interferência na posição real do áudio.
+- Cache de previsão de sequências da Hora Certa: limpeza acima de 512 entradas. Evita reaplicar o mesmo estilo de alerta a cada segundo.
+
+## Compilar e testar
+1. Faça backup de configurações e catálogo da instalação existente. Extraia o ZIP em pasta nova, execute GERAR_EXE_WINDOWS.bat. O script verifica as ferramentas já instaladas, compila e executa testes antes de gerar dist\CatarinaFM_R21Z18F_REV6_12_3_DESEMPENHO.exe. Não copie por cima da versão em transmissão antes de validar.
+2. Teste com saída AR isolada do transmissor e uma cópia dos dados. Abra o Acervo, troque de pasta, digite filtros rapidamente, atualize e recupere os vínculos da VHT; teste cancelamento. Verifique IDs, códigos, marcadores e GRADE/MAPA. A coluna SITUAÇÃO pode aparecer como VERIFICANDO... durante a leitura.
+3. Confira reprodução, streaming, TTS, botoneira, mixagem e cinco saídas. Observe se há cortes ou apenas atraso visual. Faça comparação no Gerenciador de Tarefas com as mesmas pastas e programação, por pelo menos 30 minutos; depois faça teste prolongado de 24 horas, fora do ar.
+4. Se ocorrer novo congelamento, informe operação, consumo de CPU, RAM e disco e se o áudio continuou tocando. Em caso de falha na compilação, envie COMPILACAO_WINDOWS_LOG.txt (ou arquivo de log gerado pelo script).
+
+## Validação e limites
+Seis testes C++ de núcleo executados no Linux: StreamingRev612, CadastroManualPastasV08, RodizioComercialV091, CategoriaGeralRev691, AcervoLivreRev6122, CatalogSnapshotRev6123; todos aprovados. O novo teste cobre leitura sem gravação, preservação de identidade, rejeição de alterações no catálogo/registro de pastas inclusive com data/tamanho iguais e recusa de arquivo inválido.
+
+O Qt 6.8/MSYS2 Windows não está disponível neste ambiente. A interface Qt, a concorrência dos callbacks em execução, o EXE, a reprodução real e o ganho de desempenho no PC da rádio não foram validados aqui. Ainda há operações síncronas (gravação final, montagem de tabelas, previsão, consulta a arquivos da programação e outras) a investigar. A etapa não promete eliminar todos os travamentos nem isolar completamente o motor de áudio. Não foram alteradas regras de temporização do motor nem reduzida a frequência de verificação de GRADE/MAPA.

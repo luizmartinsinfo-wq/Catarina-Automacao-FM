@@ -1,0 +1,4 @@
+CATARINA AUTOMAÇÃO FM R21V — RESULTADO DE TESTES
+49/49 testes C++ do núcleo passaram (ctest).
+Inclui PlaylistForecastR21V: marcador MIX, início previsto, PAUSA manual, TRILHA loop, TXT e duração desconhecida.
+Validação visual Qt6 não executada neste ambiente; testar no Windows.

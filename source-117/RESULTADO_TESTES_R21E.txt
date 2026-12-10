@@ -1,0 +1,15 @@
+CATARINA AUTOMACAO FM - R21E - CENTRAL DE CONFIGURACOES
+
+TESTE DO NUCLEO C++ (Linux / sem Qt GUI):
+44 testes de regressao executados, 44 aprovados, 0 falhas.
+
+ALTERACOES ESPECIFICAS R21E (GUI Qt 6):
+- Menu lateral e paginas de configuracao reorganizadas.
+- Visibilidade individual por pasta (QSettings biblioteca/ocultas).
+- LEITURA/TXT padrao nao reaparece quando oculta.
+- Preferencias e dados da R21D copiados, preservando a R21D intacta.
+- Nenhuma alteracao no motor de audio, playlist, sorteio, ou arquivos de musica.
+
+IMPORTANTE: interface Qt 6 / Windows NAO compilada nesta maquina de teste
+(Qt6 Widgets e Multimedia nao estao instalados neste ambiente).
+Validar por COMPILAR_E_ABRIR_R21E.bat no Windows, com AR isolado.

@@ -1,0 +1,16 @@
+REV6.14.6D — testes isolados
+Ganho +12 dB: -39.8 -> -27.8 LUFS, diferença +12.0 dB, duração 6.000s, original intacto
+Ganho -12 dB: -39.8 -> -51.8 LUFS, diferença -12.0 dB, duração 6.000s, original intacto
+Ganho +20 dB: -39.8 -> -19.8 LUFS, diferença +20.0 dB, duração 6.000s, original intacto
+Compressor 1 / LUFS -14: -39.8 -> -14.0 LUFS, diferença +25.8 dB, duração 6.000s, original intacto
+Compressor 2 / LUFS -14: -39.8 -> -14.0 LUFS, diferença +25.8 dB, duração 6.000s, original intacto
+Compressor 3 / LUFS -14: -39.8 -> -14.0 LUFS, diferença +25.8 dB, duração 6.000s, original intacto
+Compressor 4 / LUFS -14: -39.8 -> -14.0 LUFS, diferença +25.8 dB, duração 6.000s, original intacto
+
+CTest: binários da compilação B, 205 arquivos de núcleo/testes/CMake byte a byte idênticos; reexecução:
+104/105 Test #105: FileVolumeRev6146B .......................   Passed    0.00 sec
+105/105 Test #100: RollingViewEquivalenceRev6140 ............   Passed    0.85 sec
+
+100% tests passed, 0 tests failed out of 105
+
+Total Test time (real) =   0.85 sec

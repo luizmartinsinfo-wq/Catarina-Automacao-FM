@@ -1,0 +1,25 @@
+CATARINA AUTOMACAO FM R21Z15 — VALIDACAO DO NUCLEO
+
+Fonte: ZIP R21Z14 enviado pelo operador e TXT do dia 22/11/2026.
+Teste especifico reproduz a linha REAL 12:25 do TXT, contendo 11 itens,
+CA_TA_RI_NA_FM duas vezes, e MARILIA MENDONCA - supera (ao vivo).
+
+Com o codigo R21Z14 original, o teste reproduziu o defeito:
+R21Z15 FALHOU: o bloco das 12h25 deveria atualizar.
+
+Depois da correcao:
+- Debug: 66 testes / 66 aprovados, sem falhas (CTest no Linux).
+- Release: teste 12h25 aprovado com verificacao de asserts.
+- Inclusao de vinheta no inicio e repetida em outro ponto: aprovada.
+- Troca de musica pelo TXT e remocao da antiga: aprovada.
+- Repeticao da leitura sem duplicar: aprovada.
+- Restaurar apenas bloco futuro pelo TXT: aprovado no nucleo.
+- NO AR e historico preservados: aprovado no nucleo.
+- ITEM PENDENTE conta zero e nao bloqueia horario seguinte: aprovado.
+- Manutencao da rotina de desfazer esvaziamento por 5 min: teste antigo aprovado.
+- Ambiguidade real sem identidade unica: nao selecionar arquivo ao acaso;
+  exibir ITEM PENDENTE e manter as demais alteracoes validas.
+
+A interface Qt6 e o EXE Windows nao foram compilados neste ambiente;
+precisam de validacao isolada, com saida AR longe do transmissor.
+Nao considerar homologacao operacional completa antes desse teste.

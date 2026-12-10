@@ -1,0 +1,22 @@
+Internal ctest changing into directory: /tmp/build127
+Test project /tmp/build127
+    Start 11: GradeMapaStagingV07
+1/8 Test #11: GradeMapaStagingV07 ..............   Passed    0.01 sec
+    Start 12: CadastroManualPastasV08
+2/8 Test #12: CadastroManualPastasV08 ..........   Passed    0.00 sec
+    Start 14: RodizioComercialV091
+3/8 Test #14: RodizioComercialV091 .............   Passed    0.01 sec
+    Start 70: SyncRepeticoes1225R21Z15
+4/8 Test #70: SyncRepeticoes1225R21Z15 .........   Passed    0.00 sec
+    Start 82: PlaylistPerformanceRev6124
+5/8 Test #82: PlaylistPerformanceRev6124 .......   Passed    0.02 sec
+    Start 83: VinhetasVinculosRev6125
+6/8 Test #83: VinhetasVinculosRev6125 ..........   Passed    0.01 sec
+    Start 84: VinhetasRecadastradasRev6126
+7/8 Test #84: VinhetasRecadastradasRev6126 .....   Passed    0.00 sec
+    Start 85: VinhetasMapaRev6127
+8/8 Test #85: VinhetasMapaRev6127 ..............   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 8
+
+Total Test time (real) =   0.06 sec

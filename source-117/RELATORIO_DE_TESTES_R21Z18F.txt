@@ -1,0 +1,35 @@
+CATARINA AUTOMACAO FM — R21Z18F | INTEGRACAO UNICA TTS V6.5
+Data: 23/11/2026
+
+BASE DO OPERADOR
+ZIP base R21Z18E: Catarina_Automacao_FM_R21Z18E_HORA_CERTA_ARRASTAR_PONTUALIDADE_COMPLETA(1).zip
+SHA-256 base: 09cca85291c6d9aa5a224e567317582ab71dfebb400afd65928fd30e8f148abb
+ZIP ponte TTS R21Z18F: CATARINA_TTS_V6_5_PONTE_R21Z18F_REVISAO_GRADE_FONTE_TESTE(1).zip
+SHA-256 ponte: 32f231a580997dac311696b71bea03a2f8c333516a0b98c4b4ad1cd05eca0892
+
+APLICACAO DO PATCH CONSERVADOR
+R21Z18E + core_mods.py + ui_mods.py: OK, sem alterar os arquivos de entrada.
+Janela de producao TTS: codigo embutido no executavel principal.
+Processamento de comandos: o mesmo CatarinaAutomacaoFM.exe processa --catarina-job em processo filho (sem bloquear o AR).
+Dados do editor TTS: reutiliza pasta legada Catarina FM/CatarinaTTS no Windows.
+Dados operacionais: pasta separada R21Z18F; copia anterior apenas se encontrada e validada.
+
+VALIDACAO EXECUTADA AQUI
+Linux/GCC C++14 + CMake (CATARINA_BUILD_GUI=OFF): COMPILE SUCCESS
+CTest nucleo: 75/75 OK, falhas 0.
+Verificacoes estruturais da integracao: 13/13 OK.
+
+NAO VALIDADO NESTE AMBIENTE
+- Qt 6.8 GUI (nao instalado no ambiente de execucao).
+- Compilacao / execucao de EXE Windows (toolchain Qt6 MinGW nao instalado).
+- API Google, credenciais do Windows, geracao real, audio no AR.
+- FFmpeg/MP3 real: codigo presente; verificar caminho do ffmpeg no Windows.
+
+PARA TESTAR NO WINDOWS
+1. Extraia o ZIP completo numa pasta nova; NAO sobrescreva a R21Z18E instalada.
+2. Execute GERAR_EXE_WINDOWS.bat com MSYS2 + Qt6.8+ previamente instalados.
+3. Envie COMPILACAO_WINDOWS_LOG.txt em caso de erro.
+4. Confirme no dist CatarinaFM_R21Z18F_TTS_UNIFICADO.exe e as DLLs.
+5. Teste com o AR fisicamente isolado do transmissor.
+
+AVISO: gerar ZIP de fonte e executar testes C++ nao equivalem a homologacao do software em Windows.

@@ -1,0 +1,5 @@
+R21Z5 - GRADE DIARIA EM LINHA UNICA
+Testes core C++ (Linux, GUI off): 56/56 OK
+Interface Qt6 Windows: nao compilada neste ambiente; compilar com GERAR_EXE_WINDOWS.bat no Windows.
+TXT existente: nao sobrescrito automaticamente; botao para regenerar com copia em BACKUP_GRADE_TXT.
+Nomes exatos de audio, sem extensao, separados por virgulas por horario; MODELOS semanais inalterados.

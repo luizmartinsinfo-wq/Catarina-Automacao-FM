@@ -1,0 +1,22 @@
+--- a/src/ui/tts_shortcuts.cpp
++++ b/src/ui/tts_shortcuts.cpp
+@@ -31,7 +31,7 @@
+         QPushButton::mouseReleaseEvent(e);
+     }
+ };
+-QJsonObject byId(const QJsonArray& arr,const QString& id){
++QJsonObject lookupJsonObjectById(const QJsonArray& arr,const QString& id){
+     for(const auto& v:arr){const auto o=v.toObject();if(o.value("id").toString()==id)return o;}
+     return {};
+ }
+@@ -113,8 +113,8 @@
+         static const QRegularExpression codePattern("^TTS_[A-Z0-9_]{3,28}$");
+         if(!codePattern.match(e.code).hasMatch())continue;
+         e.programId=o.value("programaId").toString();
+-        e.command=o;e.voice=byId(voices,o.value("locutorId").toString());
+-        e.program=byId(programs,e.programId);e.programName=e.program.value("nome").toString("SEM PROGRAMA");
++        e.command=o;e.voice=lookupJsonObjectById(voices,o.value("locutorId").toString());
++        e.program=lookupJsonObjectById(programs,e.programId);e.programName=e.program.value("nome").toString("SEM PROGRAMA");
+         if(!e.id.isEmpty()&&!e.title.isEmpty())commands_.push_back(e);
+     }
+     const QString previous=program_->currentData().toString();

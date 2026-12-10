@@ -1,0 +1,7 @@
+CATARINA AUTOMACAO FM R21Z6 - SENHA OPCIONAL
+Nucleo C++ (Linux, CATARINA_BUILD_GUI=OFF): 56/56 testes passaram em 22-11-2026.
+Interface Qt6 (Windows/MSYS2): nao foi compilada neste ambiente. Teste necessario no Windows.
+Alteracoes: hash e salt podem ser ambos vazios para perfil sem senha; senha anterior PBKDF2 preservada;
+Administrador sem senha permitido na instalacao inicial; novo operador sem senha; edicao com remocao explicita;
+campo senha oculto para perfil sem senha; cadastro anterior R21Z5 copiado sem sobrescrever fonte.
+Pacote: codigo-fonte completo e gerador do EXE Windows. Nao contem EXE compilado.

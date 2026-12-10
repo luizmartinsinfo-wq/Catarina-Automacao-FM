@@ -1,0 +1,18 @@
+CATARINA AUTOMACAO FM R21K - CARTOES AGORA E PROXIMO EDITAVEIS
+
+Projeto COMPLETO baseado na R21J corrigida, sem patches e sem sobrescrever a R21J.
+
+1. Extraia o ZIP inteiro numa PASTA NOVA.
+2. Entre em CATARINA_R21K_COMPLETA.
+3. Execute COMPILAR_E_ABRIR_R21K.bat.
+4. Clique com botao direito em QUALQUER PARTE do cartao AGORA ou PROXIMO da playlist.
+5. Selecione EDITAR MARCADORES DESTE AUDIO. Tambem funciona nos dois cartoes
+   superiores e na onda panoramica do audio no ar.
+6. A opcao PRE-ESCUTAR ESTE AUDIO utiliza apenas o canal de pre-escuta.
+7. Editar marcadores do audio no ar nao interrompe a execucao; a nova
+   marcacao aplica-se a proximas reproducoes (nao reprograma o deck em curso).
+
+45 testes do nucleo foram executados no ambiente Linux; compilacao grafica
+Qt6/Windows e teste de audio real pendentes na maquina Windows.
+
+A versao anterior R21J e seus cadastros permanecem preservados.

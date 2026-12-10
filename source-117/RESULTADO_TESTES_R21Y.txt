@@ -1,0 +1,3 @@
+R21Y: 51/51 testes automatizados do nucleo C++ passaram em modo Debug.
+A interface Qt 6 nao foi compilada neste ambiente (Qt6 indisponivel).
+Requer validacao Windows da Botoneira, cadastro automatico e TXT ao vivo.

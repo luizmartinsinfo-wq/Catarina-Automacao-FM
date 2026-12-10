@@ -1,0 +1,10 @@
+CATARINA AUTOMACAO FM R21Z1 — CORRECAO INTEGRAL
+Log de origem: COMPILACAO_WINDOWS_LOG(20261122-021559).txt
+
+1) src/ui/mainwindow.cpp:3581: const char* + const char[]
+   Corrigido: concatenar com QString.
+2) src/ui/mainwindow.cpp:4691: optional<Item> versus nullptr
+   Corrigido: snapshot std::optional<Item>, ponteiro seguro para publishMusic.
+
+Codigo completo; sem remendos. Instalar lado a lado com a R21Z/R21Y.
+A compilacao Qt6 Windows deve ser confirmada no computador da radio.

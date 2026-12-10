@@ -1,0 +1,8 @@
+REV6.11 B1 - CORRECAO DE COMPILACAO
+
+Corrigida a declaracao duplicada de interval em MainWindow::buildSettingsWindow().
+A variavel exclusiva da Meteored passou a se chamar meteoredInterval, incluindo todas as referencias nas linhas 2142 e 2143.
+A variavel interval do backup e todas as outras funcoes foram preservadas.
+
+Extraia o ZIP completo em uma pasta separada e execute GERAR_EXE_WINDOWS.bat.
+Validacao: integridade ZIP e comparacao de arquivos. Compilacao Windows ainda pendente.

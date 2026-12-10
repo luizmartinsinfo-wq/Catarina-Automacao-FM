@@ -1,0 +1,24 @@
+CATARINA V0.17.0-R3 — JANELA 24H LEVE
+
+O que muda:
+- Na TELA somente os itens do dia atual (00:00 a 23:59).
+- Mostra ate 6 musicas anteriores para conferencia e 72 proximas por padrao.
+- CARREGAR +50 ITENS: expande somente quando solicitado.
+- IR PARA HORA: consulta outro horario do dia, sem alterar o audio.
+- AGORA / NO AR (T): retorna a visualizacao da execucao.
+- O proximo FIXO pode ser localizado mesmo que esteja fora da janela visual.
+- Colunas dimensionadas sem redimensionamento automatico caro.
+
+IMPORTANTE:
+A programacao completa continua no MOTOR, inclusive os dias futuros ja
+salvos, para nao causar falha na virada da meia-noite. Apenas a TELA
+mostra o dia atual e os itens de interesse. Nao apaga programacoes futuras
+preexistentes. Nao mexe nos audios nem nas configuracoes de crossfade.
+
+TESTE NO WINDOWS: COMPILAR_E_ABRIR_V0170_R3.bat
+Saida AR desconectada do transmissor. Compare com a R1 funcional.
+Informe se a tela ainda trava ao inserir, subir/descer ou trocar de bloco.
+
+AVISO: nao foi compilado com Qt Windows neste ambiente. A interface so sera
+validada quando o compilador do Windows executar o BAT. Antes do AR, compare
+o desempenho com o da R1 que estava funcionando.

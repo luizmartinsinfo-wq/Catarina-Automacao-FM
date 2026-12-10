@@ -1,0 +1,14 @@
+CATARINA AUTOMACAO FM R21K - VALIDACAO
+
+Base: R21J corrigida, preservada.
+
+45/45 testes do nucleo C++: APROVADOS no Linux em modo Release com CATARINA_BUILD_GUI=OFF.
+Integridade do pacote completo: verificada.
+Verificacao estatica: menus em AGORA, PROXIMO e painel da forma de onda; identificacao
+por ID da timeline; edicao no cadastro permanente sem depender de linha selecionada.
+
+AINDA NAO TESTADOS: compilacao da GUI Qt6/MSYS2 no Windows, clique
+real nos cartoes e reproducao AR durante a edicao dos marcadores.
+
+O projeto nao altera o motor AR, regras de transicao, pausar, FIXO ou MIXER.
+A edicao durante um audio no ar nao altera retroativamente o deck em curso.

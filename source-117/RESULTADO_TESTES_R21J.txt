@@ -1,0 +1,18 @@
+CATARINA AUTOMAÇÃO FM R21J — TESTES
+
+BASE: código-fonte completo R21I (aprovada) copiado para R21J independente.
+
+Comando: cmake -S ... -B ... -DCATARINA_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release
+         cmake --build ... -j 4
+         ctest --test-dir ... --output-on-failure -j 4
+Resultado: 45/45 testes do núcleo C++ aprovados. Nenhuma falha.
+Verificações estáticas: novos módulos waveform/meteo integrados no CMake,
+launcher R21J independente, Qt6Network, persistência dos ajustes via QSettings.
+
+LIMITAÇÃO DO AMBIENTE DE CRIAÇÃO: Qt 6 Widgets/Multimedia/Network
+não estão instalados no Linux; não foi possível compilar/abrir o GUI.
+Nenhum resultado simulado do GUI. Compilar e validar no Windows com Qt6/MSYS2.
+
+MIXER, motor, FX, FIXO, Biblioteca e Playlist: não foram alterados.
+Previsão online: opção desativada por padrão, só cliente licenciado Open-Meteo.
+L/R da onda = picos do arquivo decodificado; NÃO é VU calibrado da saída AR.

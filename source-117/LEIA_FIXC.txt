@@ -1,0 +1,9 @@
+REV6.14.6D FIXC - PUBLICACAO WAV
+
+Correção pontual sobre FIXB. O WAV do FFmpeg agora é criado em uma pasta temporária exclusiva dentro do cache, sem QTemporaryFile mantendo o handle aberto. Após validar o WAV, o código tenta publicar com QFile::rename, com até quatro tentativas e diagnóstico detalhado de falha. O original nunca é alterado. O cache e as configurações existentes permanecem compatíveis. O perfil e os filtros de áudio não mudaram.
+
+Extraia em uma pasta nova CATARINA_R21Z18F_REV6_14_6D_FIXC. Execute GERAR_EXE_WINDOWS.bat. O log deve mostrar [FIXC] Publicacao WAV: fonte corrigida confirmada. O executável identificado é CatarinaFM_R21Z18F_REV6_14_6D_FIXC.exe. Teste fora do AR, com ffmpeg.exe junto do executável. Nos marcadores, use PROCESSAR AGORA e confira PRONTO e as medições; selecione a saída de pré-escuta e OUVIR PROCESSADO. Se falhar, envie a mensagem completa. Não apagar o cache enquanto o programa estiver reproduzindo.
+
+Validação local: teste de filtros FFmpeg e simulação de publicação com arquivo temporário fechado no Linux; não é uma compilação Qt/Windows nem valida os bloqueios nativos de Windows. Não foi gerado EXE.
+
+Testes adicionais: TESTE_FORMATOS_REV6_14_6D_FIXC.py e RESULTADO_FORMATOS_FIXC.txt. 24 casos FFmpeg (MP3, WAV, FLAC, OGG, AAC, M4A, WMA, OPUS): ganho +12 dB, perfil Rádio Comercial -14 LUFS, e perfil Rádio Comercial -14 LUFS com +5 dB. Todos aprovados em áudio sintético; saída WAV PCM 16 bits / 48 kHz / estéreo, original intacto, duração próxima à fonte (padding dos codecs). A publicação foi simulada por rename no Linux; ainda é necessário confirmar a operação Qt no Windows. O perfil novo mais agressivo ainda não foi acrescentado nesta correção pontual; para testar mais força use o perfil atual com +5 dB, em pré-escuta baixa e fora do AR. O limitador pode reduzir o ganho efetivo em material com picos altos.

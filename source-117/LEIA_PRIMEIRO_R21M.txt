@@ -1,0 +1,26 @@
+CATARINA AUTOMACAO FM R21N - CORES E ATUALIZACAO DOS CARTOES
+
+ORIGEM:
+- Projeto COMPLETO baseado na R21L aprovada, sem alterar centralizacao e historico de 6 itens.
+- A R21L permanece intacta e a R21N utiliza cadastro e pasta proprios, com importacao inicial por copia.
+
+CORRECOES:
+1. Os cartoes AGORA/PROXIMO sao estilizados consultando o widget real da celula atual, nao um antigo aguardando exclusao.
+2. Todas as cores escolhidas em Ajustes/Aparencia da Playlist sao aplicadas aos novos widgets na mesma atualizacao, com borda de selecao independente.
+3. Cada entrada automatica do mixer agenda um redesenho visual pelo loop de eventos, sem a espera anterior de 2,6 s.
+4. O timer de 2,6 s continua apenas para registro/persistencia operacional, fora da entrada do audio.
+
+PRESERVADO:
+- Motor AR, MIX, transicoes, botoes, FIXOS, PAUSA, TXT, Biblioteca e MAPA/Grade.
+- Centralizar automatico, comando T e 6 itens executados na tela. Nenhuma mudanca no algoritmo.
+
+COMO TESTAR NO WINDOWS 11:
+1. Extraia esta versao em pasta NOVA (nao substituir R21L).
+2. Execute COMPILAR_E_ABRIR_R21N.bat na pasta CATARINA_R21N_COMPLETA.
+3. Se falhar, envie COMPILACAO_WINDOWS_LOG.txt.
+4. Teste inicialmente com saida AR isolada da transmissao.
+5. Configure cor de AGORA e PROXIMO em Ferramentas/Ajustes > Aparencia da Playlist.
+6. Deixe tocar diversas transicoes, inclusive MAPA/Grade, e confirme que as cores permanecem e os nomes mudam de imediato.
+
+NOTA:
+- Testes de nucleo em Linux nao substituem compilacao real GUI Qt 6/Windows.

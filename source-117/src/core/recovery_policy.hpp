@@ -1,0 +1,18 @@
+#pragma once
+#include "timeline.hpp"
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace catarina::recovery {
+// Circuit breaker: no maximo duas tentativas em dez minutos.
+std::vector<std::int64_t> recentRestarts(const std::vector<std::int64_t>& history,
+                                         std::int64_t nowMs,
+                                         std::int64_t windowMs=600000);
+bool mayRestart(const std::vector<std::int64_t>& history,std::int64_t nowMs,
+                int maximum=2);
+// Nao aceitar proximo ID arbitrario ou legado apos mudanca da GRADE.
+// O candidato deve vir IMEDIATAMENTE apos o ultimo ID registrado no diario.
+bool verifiedFollowingItem(const Timeline& timeline,const std::string& previousId,
+                           const std::string& nextId);
+}

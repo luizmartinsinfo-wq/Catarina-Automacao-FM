@@ -1,0 +1,18 @@
+Internal ctest changing into directory: /tmp/cat144build
+Test project /tmp/cat144build
+    Start  18: ContratoDiarioV095
+1/5 Test  #18: ContratoDiarioV095 ...............   Passed    0.00 sec
+    Start 100: RollingViewEquivalenceRev6140
+2/5 Test #100: RollingViewEquivalenceRev6140 ....   Passed    0.71 sec
+    Start 101: TtsRefrainRev6141
+3/5 Test #101: TtsRefrainRev6141 ................   Passed    0.00 sec
+    Start 102: LocalDeleteRev6141
+4/5 Test #102: LocalDeleteRev6141 ...............   Passed    0.00 sec
+    Start 103: DayPreparationRev6144
+5/5 Test #103: DayPreparationRev6144 ............   Passed    0.03 sec
+
+100% tests passed, 0 tests failed out of 5
+
+Total Test time (real) =   0.75 sec
+
+Qt/Windows: nao executado; testes Qt atualizados e incluidos no BAT.

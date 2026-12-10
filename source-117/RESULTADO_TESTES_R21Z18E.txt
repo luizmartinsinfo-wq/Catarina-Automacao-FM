@@ -1,0 +1,8 @@
+CATARINA FM R21Z18E - RESULTADO DA VERIFICACAO DO CODIGO
+Versao base: R21Z18D completa enviada na conversa
+CMake C++ core sem GUI no Linux: OK
+Compilacao C++ core: OK
+CTEST: 73/73 testes aprovados, inclusive regressao HORA CERTA com 1 unico banco.
+Bash syntax COMPILAR_MSYS2.sh: OK
+Teste de interface Qt Windows: NAO EXECUTADO neste ambiente (Qt nao instalado).
+Nao foi gerado nenhum EXE. Testar com AR isolado antes de usar em producao.

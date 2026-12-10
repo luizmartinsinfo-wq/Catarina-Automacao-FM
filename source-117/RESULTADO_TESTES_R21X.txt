@@ -1,0 +1,9 @@
+CATARINA AUTOMACAO FM — R21X
+
+Teste do nucleo C++ (ctest, Linux, Debug): 50 de 50 APROVADOS.
+Verificacoes estaticas da integracao UI: barra na Playlist, Mini Playlist,
+botoneira, dados R21W e scripts de compilacao — APROVADAS no codigo-fonte.
+
+ATENCAO: Qt 6/Multimedia nao esta instalado para compilacao GUI neste ambiente.
+Nenhuma compilacao da interface ou validacao de audio real em Windows ocorreu aqui.
+Compilar localmente via COMPILAR_E_ABRIR_R21X.bat com AR isolado.

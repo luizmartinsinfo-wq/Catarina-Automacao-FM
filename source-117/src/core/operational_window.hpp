@@ -1,0 +1,23 @@
+#pragma once
+#include "timeline.hpp"
+#include <cstddef>
+#include <string>
+#include <vector>
+
+namespace catarina::mix {
+// Leitura da playlist REAL (sem alterar cursor ou inventar vinhetas).
+// O bloco FIXO e comandos especiais sao barreiras de pre-carregamento.
+struct OperationalWindow {
+    std::vector<Item> items;
+    std::vector<std::string> blockIds;
+    std::string stopReason;
+};
+OperationalWindow operationalWindow(const Timeline& timeline,
+                                    const std::string& anchorId,
+                                    std::size_t maximum,
+                                    bool includeAnchor);
+// True only if the entire prepared prefix after NO AR is still exact.
+// A zero-length future must be refreshed to discover a new insertion.
+bool preparedFutureMatches(const Timeline& timeline, const std::vector<Item>& prepared,
+                           const std::vector<std::string>& blockIds);
+} // namespace catarina::mix

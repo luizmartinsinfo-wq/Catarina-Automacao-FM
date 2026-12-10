@@ -1,0 +1,40 @@
+Testes selecionados C++ / Linux, CATARINA_BUILD_GUI=OFF.
+GUI Qt/Windows não compilada.
+
+Internal ctest changing into directory: /tmp/build9d
+Test project /tmp/build9d
+      Start   4: StreamingRev612
+ 1/14 Test   #4: StreamingRev612 ...................   Passed    0.00 sec
+      Start   5: StreamingFxRev148
+ 2/14 Test   #5: StreamingFxRev148 .................   Passed    0.73 sec
+      Start   6: SpeechProtectionRev148
+ 3/14 Test   #6: SpeechProtectionRev148 ............   Passed    0.00 sec
+      Start   8: TimelineCore
+ 4/14 Test   #8: TimelineCore ......................   Passed    0.04 sec
+      Start  11: GradeMapaTxtReader
+ 5/14 Test  #11: GradeMapaTxtReader ................   Passed    0.01 sec
+      Start  13: GradeMapaStagingV07
+ 6/14 Test  #13: GradeMapaStagingV07 ...............   Passed    0.01 sec
+      Start  22: FixoV097
+ 7/14 Test  #22: FixoV097 ..........................   Passed    0.00 sec
+      Start  23: IndicadorFixoV098
+ 8/14 Test  #23: IndicadorFixoV098 .................   Passed    0.00 sec
+      Start  24: FixoGuardV099
+ 9/14 Test  #24: FixoGuardV099 .....................   Passed    0.01 sec
+      Start  36: PlaylistOperacionalContinuaV017
+10/14 Test  #36: PlaylistOperacionalContinuaV017 ...   Passed    0.00 sec
+      Start  64: SyncProximoNoMesmoBlocoR21Z8
+11/14 Test  #64: SyncProximoNoMesmoBlocoR21Z8 ......   Passed    0.00 sec
+      Start  68: SyncTXTRealAcervoPendenteR21Z11
+12/14 Test  #68: SyncTXTRealAcervoPendenteR21Z11 ...   Passed    0.02 sec
+      Start  88: TimelineCacheRev6130
+13/14 Test  #88: TimelineCacheRev6130 ..............   Passed    0.01 sec
+      Start 108: FixoFlexRev6149D
+14/14 Test #108: FixoFlexRev6149D ..................   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 14
+
+Total Test time (real) =   0.86 sec
+
+FIXO FLEX REV6.14.9D: 60 verificacoes OK
+FIXO V0.9.7: 46 verificacoes OK

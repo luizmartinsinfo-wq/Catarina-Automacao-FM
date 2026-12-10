@@ -1,0 +1,28 @@
+CATARINA AUTOMACAO FM - R21Z18F REV6 - FONTE PARA TESTE WINDOWS
+
+BASE: REV5, mantendo os recursos da R21Z18E e as integracoes TTS existentes.
+
+CORRECOES DESTA REVISAO
+1. WAV TTS passa a ser validado pela assinatura do comando, locutor, programa, contexto e modelos usados.
+   Alterar outro comando ou outras configuracoes nao invalida um audio corretamente gerado.
+2. Verificacao rigorosa de WAV, manifesto SHA256, validade diaria e minuto real para Hora Certa.
+3. GRADE: coluna ESTADO mostra PRONTO, GERANDO, HORA PREV., ERRO, MANUAL ou SEM WAV;
+   clique sobre o item para ver no tooltip nome completo, codigo, destino WAV e estado.
+4. PRODUCAO TTS > PROGRAMAS: nova lista de BLOCOS livre, sem modelos predefinidos.
+   Salve o programa, clique + BLOCO, informe nome, texto opcional, prompt, locutor e validade.
+   O bloco e registrado no mesmo cadastro de comandos TTS, aparecendo automaticamente
+   na botoneira para arrastar a GRADE; edicoes e exclusoes permanecem associadas ao ID.
+5. Nao confundir item gerado com tocando: o AR deve estar em reproducao para executar.
+
+LIMITE IMPORTANTE: o recurso de mini-playlist TTS por bloco (vinheta+trilha+locucao)
+NAO foi integrado nesta revisao. Os blocos criam atalhos de texto/voz;
+a locucao ao vivo tambem requer futura integracao de janela de leitura.
+
+TESTES LOCAIS: nucleo C++ 76/76. NAO foi possivel compilar a interface Qt6 nem testar Windows.
+
+COMPILACAO WINDOWS: extraia tudo em pasta NOVA e execute GERAR_EXE_WINDOWS.bat.
+EXE ESPERADO: dist\CatarinaFM_R21Z18F_REV6_TTS_GRADE.exe
+Envie COMPILACAO_WINDOWS_LOG.txt se falhar.
+
+NAO usar em transmissao ate testar com saida AR isolada.
+Preserve a ultima versao homologada, R21Z18E.

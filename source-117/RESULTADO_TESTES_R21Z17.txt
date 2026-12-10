@@ -1,0 +1,15 @@
+CATARINA AUTOMACAO FM - R21Z17 - VERIFICACAO DISPONIVEL NESTE AMBIENTE
+
+Base: ZIP completo da R21Z16 fornecido na conversa.
+Alteracoes: pre-escuta unificada na GRADE e Biblioteca, diagnostico do arquivo e
+roteamento para a saida PRÉ, preview de locucao A/B com BG de programa quando
+configurado, cancelamento pelo STOP PRÉ e mudanca de placa de pré-escuta.
+
+Linux / CMake com CATARINA_BUILD_GUI=OFF / Release:
+  CTest: 68 de 68 testes do nucleo passaram.
+
+LIMITACAO: O Qt6 Multimedia/Widgets nao esta instalado neste ambiente.
+Nao foi possivel compilar nem testar a interface e a reproducao fisica no Windows.
+O teste com placas de som/saida AR isolada e obrigatorio antes de uso ao vivo.
+
+Nenhum EXE foi gerado ou incluido neste pacote.

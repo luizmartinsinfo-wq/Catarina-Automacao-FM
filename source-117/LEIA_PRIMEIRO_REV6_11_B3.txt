@@ -1,0 +1,11 @@
+CATARINA AUTOMACAO FM - REV6.11 B3 - PESQUISA DE CIDADES METEORED
+Base: REV6.11 B2 (somente Meteored). Nenhum EXE incluido.
+1. Extraia o ZIP e execute GERAR_EXE_WINDOWS.bat.
+2. Em Ajustes > Meteorologia - Meteored, confirme termos e cadastre a chave (Windows Credential Manager).
+3. Digite o nome da cidade e clique PESQUISAR CIDADE. A consulta usa GET /api/location/v1/search/txt/{text}, com codificacao URL e sem espacos nas pontas.
+4. Escolha a localizacao correta pela descricao e pais. Clique SALVAR CIDADE E ATUALIZAR. Ative a previsao para carregar os dados. Se ja estava ativa, a consulta e solicitada automaticamente ao trocar a cidade.
+5. O hash fica somente para consulta em Mostrar identificador tecnico (avancado). A cidade e o hash sao salvos juntos. Se ja tinha um hash manual na B2, permanece salvo; pesquise novamente para confirmar a correspondencia.
+6. Pesquisa vazia ou falha nao altera a cidade ativa. Ao trocar a cidade os dados anteriores sao invalidados e respostas com hash diferente sao descartadas. Limites de consultas continuam sendo respeitados; HTTP 429 aciona espera compartilhada em memoria.
+7. Nova variavel TTS {CIDADE_PREVISAO}: nome retornado pela API. Use no lugar de nomes fixos em prompts de meteorologia. Locucoes ja geradas nao sao modificadas; regenere-as quando necessario.
+8. Continua sem MET Norway. Nao ha troca automatica de fornecedor. Sem dados validos, nao inventar valores.
+Validacao: revisao estatica e integridade/comparacao ZIP. Qt 6.8 e compilacao Windows nao disponiveis neste ambiente; teste compilacao e pesquisa autenticada fora do AR. Limite do plano, termos, unidades e tabela de simbolos continuam a confirmar.

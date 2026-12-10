@@ -1,0 +1,11 @@
+CATARINA AUTOMACAO FM - R19 NOVA BIBLIOTECA - PACOTE INDEPENDENTE
+
+1. Extraia este ZIP na pasta C:\CATARINA_R19_INDEPENDENTE (ou qualquer outra pasta).
+2. Abra CATARINA_R19_INDEPENDENTE.
+3. Execute COMPILAR_E_ABRIR_R19_INDEPENDENTE.bat.
+4. A primeira compilacao precisa compilar todo o projeto. As proximas, na mesma pasta, sao incrementais.
+5. Esta copia nao usa C:\CATBUILD\v0170r19 (cache da R19 anterior).
+6. Logs: COMPILACAO_WINDOWS_LOG.txt.
+7. Somente testar com AR isolado do transmissor; manter R18 preservada.
+
+Central de Configuracoes nao incluida. A interface Qt precisa do teste real no Windows.

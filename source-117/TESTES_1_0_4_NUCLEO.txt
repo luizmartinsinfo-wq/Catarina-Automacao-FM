@@ -1,0 +1,30 @@
+Internal ctest changing into directory: /tmp/cat104-build
+Test project /tmp/cat104-build
+      Start   8: TimelineCore
+ 1/12 Test   #8: TimelineCore ......................   Passed    0.03 sec
+      Start  13: GradeMapaStagingV07
+ 2/12 Test  #13: GradeMapaStagingV07 ...............   Passed    0.00 sec
+      Start  15: CargaDiretaV09
+ 3/12 Test  #15: CargaDiretaV09 ....................   Passed    0.00 sec
+      Start  16: RodizioComercialV091
+ 4/12 Test  #16: RodizioComercialV091 ..............   Passed    0.00 sec
+      Start  77: PrevisaoEstendidaR21Z18D
+ 5/12 Test  #77: PrevisaoEstendidaR21Z18D ..........   Passed    0.00 sec
+      Start  88: TimelineCacheRev6130
+ 6/12 Test  #88: TimelineCacheRev6130 ..............   Passed    0.01 sec
+      Start  90: PerformanceMonitorRev6132
+ 7/12 Test  #90: PerformanceMonitorRev6132 .........   Passed    0.00 sec
+      Start 102: RollingViewEquivalenceRev6140
+ 8/12 Test #102: RollingViewEquivalenceRev6140 .....   Passed    0.74 sec
+      Start 111: Release101DefaultsMissingLegacy
+ 9/12 Test #111: Release101DefaultsMissingLegacy ...   Passed    0.01 sec
+      Start 112: AusentesTempo101
+10/12 Test #112: AusentesTempo101 ..................   Passed    0.00 sec
+      Start 113: Release102GroupsNativeClock
+11/12 Test #113: Release102GroupsNativeClock .......   Passed    0.00 sec
+      Start 114: Release103CodeEditStaged
+12/12 Test #114: Release103CodeEditStaged ..........   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 12
+
+Total Test time (real) =   0.82 sec

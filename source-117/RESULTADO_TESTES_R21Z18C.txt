@@ -1,0 +1,18 @@
+CATARINA AUTOMACAO FM R21Z18C — VERIFICACAO DO FONTE
+
+BASE INTEGRAL: R21Z18B
+EXECUTADO NESTE AMBIENTE (Linux):
+- cmake -DCATARINA_BUILD_GUI=OFF: OK
+- cmake --build --parallel 4: OK
+- ctest --output-on-failure: 70/70 APROVADOS
+- bash -n COMPILAR_MSYS2.sh: OK
+
+AINDA NAO VALIDADO NESTE AMBIENTE:
+- Build completo da interface Qt6/Multimedia (Qt nao instalado aqui).
+- Audio PCM real dos players de AR no Windows.
+- Comportamento de 3 estilos do VU com saida AR isolada.
+- Adaptacao do cabecalho em resolucoes diferentes no Windows.
+- Teste real do backup/restore/supervisor em Windows.
+
+A compilacao local requer Qt 6.8 ou superior.  Este ZIP NAO inclui EXE.
+A versao operacional existente deve permanecer preservada durante testes.

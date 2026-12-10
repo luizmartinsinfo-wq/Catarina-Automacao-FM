@@ -1,0 +1,74 @@
+#include "operational_window.hpp"
+#include "streaming_item.hpp"
+#include <algorithm>
+
+namespace catarina::mix {
+namespace {
+bool playable(const Item& i) {
+    return !streaming::isItem(i) && !i.path.empty() && (i.type==ItemType::Music || i.type==ItemType::Vinheta ||
+                               i.type==ItemType::Commercial || i.type==ItemType::Tts ||
+                               i.type==ItemType::Other || i.type==ItemType::Track);
+}
+}
+OperationalWindow operationalWindow(const Timeline& t,const std::string& anchor,
+                                     std::size_t maximum,bool includeAnchor) {
+    OperationalWindow out;
+    if(!t.hasStarted() || anchor.empty() || maximum==0 || maximum>16){out.stopReason="Cursor invalido";return out;}
+    const auto& blocks=t.blocks();
+    std::size_t anchorB=blocks.size(),anchorI=0;
+    std::size_t currentB=blocks.size(),currentI=0;
+    auto current=t.current();
+    for(std::size_t b=0;b<blocks.size();++b)for(std::size_t i=0;i<blocks[b].items.size();++i){
+        if(blocks[b].items[i].id==anchor){anchorB=b;anchorI=i;}
+        if(current && blocks[b].items[i].id==current->id){currentB=b;currentI=i;}
+    }
+    if(anchorB==blocks.size() || currentB==blocks.size() ||
+       anchorB<currentB || (anchorB==currentB&&anchorI<currentI)){
+        out.stopReason="Ancora nao pertence ao futuro operacional";return out;
+    }
+    // Nao permitir enfileirar alem de uma PAUSA/TXT/FIXO ja existente entre o AR e a ancora.
+    for(std::size_t b=currentB;b<=anchorB;++b){
+        if(b>currentB && blocks[b].hardStart && !blocks[b].items.empty()){
+            out.stopReason="Barreira de FIXO";return out;
+        }
+        for(std::size_t i=(b==currentB?currentI:0);i<blocks[b].items.size();++i){
+            if(b==anchorB && i>anchorI)break;
+            if(!playable(blocks[b].items[i])){out.stopReason="Barreira de PAUSA ou comando";return out;}
+        }
+    }
+    if(!includeAnchor && blocks[anchorB].items[anchorI].type==ItemType::Track){
+        out.stopReason="TRILHA em LOOP: aguardando PROXIMO";return out;
+    }
+    for(std::size_t b=anchorB;b<blocks.size();++b){
+        if(b>anchorB && blocks[b].hardStart && !blocks[b].items.empty()){
+            out.stopReason="Proximo bloco FIXO";return out;
+        }
+        const auto start=b==anchorB?anchorI+(includeAnchor?0U:1U):0U;
+        for(std::size_t i=start;i<blocks[b].items.size();++i){
+            const auto& item=blocks[b].items[i];
+            if(!playable(item)){out.stopReason="PAUSA/TXT/TTS ou item sem arquivo";return out;}
+            out.items.push_back(item);out.blockIds.push_back(blocks[b].id);
+            if(item.type==ItemType::Track){
+                out.stopReason="TRILHA em LOOP: aguardando PROXIMO";return out;
+            }
+            if(out.items.size()==maximum)return out;
+        }
+    }
+    out.stopReason="Fim da programacao disponivel";
+    return out;
+}
+bool preparedFutureMatches(const Timeline& timeline, const std::vector<Item>& prepared,
+                           const std::vector<std::string>& blockIds){
+    if(prepared.size()<2 || prepared.size()>16 || blockIds.size()!=prepared.size())return false;
+    const auto current=timeline.current();
+    if(!current || current->id!=prepared.front().id)return false;
+    const auto expected=operationalWindow(timeline,current->id,prepared.size(),true);
+    if(expected.items.size()!=prepared.size() || expected.blockIds!=blockIds)return false;
+    for(std::size_t i=0;i<prepared.size();++i){
+        const auto& a=prepared[i];const auto& b=expected.items[i];
+        if(a.id!=b.id || a.code!=b.code || a.path!=b.path || a.type!=b.type ||
+           a.title!=b.title || (i>0 && a.durationSeconds!=b.durationSeconds))return false;
+    }
+    return true;
+}
+} // namespace catarina::mix

@@ -1,0 +1,19 @@
+REV6.13.1 — Release, Linux, CATARINA_BUILD_GUI=OFF
+Internal ctest changing into directory: /tmp/cat631-build
+Test project /tmp/cat631-build
+    Start 82: PlaylistPerformanceRev6124
+1/5 Test #82: PlaylistPerformanceRev6124 .......   Passed    0.03 sec
+    Start 84: VinhetasRecadastradasRev6126
+2/5 Test #84: VinhetasRecadastradasRev6126 .....   Passed    0.01 sec
+    Start 85: VinhetasMapaRev6127
+3/5 Test #85: VinhetasMapaRev6127 ..............   Passed    0.01 sec
+    Start 86: TimelineCacheRev6130
+4/5 Test #86: TimelineCacheRev6130 .............   Passed    0.02 sec
+    Start 87: AirRouteRev6131
+5/5 Test #87: AirRouteRev6131 ..................   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 5
+
+Total Test time (real) =   0.06 sec
+AirRouteRev6131: 12 cenarios de decisao, nao simulacao de hardware/Qt.
+Qt6 ausente; nenhum EXE Windows produzido.

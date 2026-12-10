@@ -1,0 +1,15 @@
+{
+  "single_automation_target": true,
+  "single_tts_not_built": true,
+  "main_gui_single_entry": true,
+  "headless_job_same_exe": true,
+  "headless_job_before_ar_lock": true,
+  "TTS_ui_inside_project": true,
+  "TTS_production_retains_format": true,
+  "MP3_encoder_imported": true,
+  "core_tests_on_tree": true,
+  "gui_find_package": true,
+  "qt_runtime_concurrent_copy": true,
+  "base_app_name_separate": true,
+  "register_old_r21z18e_for_import": true
+}

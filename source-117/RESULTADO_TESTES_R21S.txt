@@ -1,0 +1,6 @@
+CATARINA AUTOMACAO FM R21S — BARRA PERSONALIZAVEL E ATALHOS BOTONEIRA
+Origem: codigo-fonte R21R completo, alteracoes integradas em R21S.
+Ambiente: Linux/CMake/Ninja, C++20, CATARINA_BUILD_GUI=OFF.
+Resultado: 48/48 testes automatizados do nucleo C++ aprovados.
+QT GUI: nao compilada/testada neste ambiente (Qt6 de desenvolvimento nao instalado).
+Nao afirmar homologacao de audio ou interface ate teste no Windows.

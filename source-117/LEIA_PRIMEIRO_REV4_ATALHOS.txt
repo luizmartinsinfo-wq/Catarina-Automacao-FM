@@ -1,0 +1,30 @@
+CATARINA AUTOMACAO FM R21Z18F REV4 - CADASTRO DIRETO DE ATALHOS TTS
+
+ORIGEM: R21Z18F REV3 - DIAGNOSTICO APIS (preservada).
+
+ALTERACAO DESTA REVISAO
+- Aba TTS da botoneira: botao + NOVO COMANDO, sem passar pelo produtor TTS.
+- Campo de nome, validade diaria/permanente, locutor, programa opcional e texto.
+- Codigo GRADE TTS_ gerado automaticamente, com verificacao de duplicidade.
+- Gravacao atomica no mesmo cadastro TTS (sem tocar em chaves ou dados da R21Z18E).
+- Conciliacao de comandos no produtor TTS evita apagar atalhos criados/alterados pela botoneira com as janelas abertas.
+- Atalho salvo aparece imediatamente; filtros sao resetados para exibir o novo botao.
+- Edicao e exclusao existentes continuam no menu do botao direito.
+- Se o texto diario estiver ausente ou antigo, a GRADE nao toca WAV do passado.
+- Se nao houver locutor cadastrado, o cadastro orienta abrir a Producao TTS.
+
+NAO INCLUIDO NESTA REVISAO
+- Mini playlist TTS com vinheta/trilha/locucao ao vivo (especificacao futura).
+- Hora Certa Google diretamente na GRADE (ainda usa Hora Certa nativa).
+- Executavel Windows ja compilado. Este pacote contem FONTE e compilador.
+
+COMO TESTAR NO WINDOWS
+1) Extraia em uma pasta nova (nao sobrescreva R21Z18E ou REV3).
+2) Execute GERAR_EXE_WINDOWS.bat (MSYS2/Qt6 ja instalados).
+3) Abra TTS > + NOVO COMANDO; preencha nome, locutor e texto; salve.
+4) Confira se novo botao apareceu e arraste para uma posicao futura da GRADE.
+5) Aguarde geracao e faca pre-escuta antes de usar no ar.
+6) Para editar, use o botao direito no atalho e escolha Atualizar texto/audio.
+
+CUIDADO: nao conecte a saida AR ao transmissor durante os primeiros testes.
+Se a compilacao falhar, envie COMPILACAO_WINDOWS_LOG.txt.

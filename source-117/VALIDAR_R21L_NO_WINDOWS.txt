@@ -1,0 +1,42 @@
+CATARINA AUTOMACAO FM R21L - ROTEIRO DE VALIDACAO NO WINDOWS
+==========================================================
+
+1. EXTRAIR EM UMA PASTA NOVA (nao sobrepor R21K, R21J ou R21I).
+2. Executar COMPILAR_E_ABRIR_R21L.bat.
+3. Se houver falha, enviar COMPILACAO_WINDOWS_LOG.txt (na mesma pasta).
+4. Primeira reproducao com a saida AR isolada da transmissao.
+
+PLAYLIST / GRADE
+[ ] AGORA e PROXIMO aparecem SOMENTE dentro da tabela rolavel.
+[ ] Botao CENTRALIZAR (T): AGORA fica proximo ao centro; seis anteriores acima,
+    se a altura visivel permitir; os proximos estao abaixo.
+[ ] O historico aparece discreto, com somente o nome do arquivo.
+[ ] Nenhum item perde seu ID, duracao interna, marcadores ou caminho.
+[ ] PRÓXIMO: clique/segure/arraste para reordenar; confira que apos soltar
+    a fila futura foi salva e o proximo cartao reflete o novo item.
+[ ] PRÓXIMO: botao direito > Trocar com a faixa seguinte deste bloco.
+[ ] Verifique caso proximo esteja na iminencia da passagem, PAUSA/FIXO e MAPA.
+[ ] AGORA/historico nao podem ser alterados acidentalmente.
+[ ] Menu direito AGORA/PROXIMO: editor de marcadores do arquivo correto.
+[ ] Clique numa musica: selecao amarela contrasta com GRADE e MAPA.
+[ ] Ajustes > Aparencia da Playlist: a cor de selecao e personalizavel.
+
+ESTUDIO SUPERIOR
+[ ] Marca e logo mais compactos, sem ESTUDIO NATIVO / Qt6 extra.
+[ ] Cartoes superiores mostram contadores, nao nomes dos audios.
+[ ] Ondas em laranja transparente, nome grande, cursor suave e marcadores.
+[ ] Nenhuma tarja tecnica de PCM nem texto continuo de debug inferior.
+[ ] Relogio com data e horario grande, sem cartao; clima sem cartao.
+[ ] Aviso FIXO oculto; horarios FIXOS continuam executando.
+[ ] Botao INICIAR e STOP; demais controles concentrados numa barra.
+[ ] Divisor Playlist/Biblioteca: arraste para os lados, incluindo limites.
+[ ] Ajustes > Estudio e Visual: altura e visibilidade da onda, largura da Playlist.
+
+METEOROLOGIA
+[ ] Met Norway: habilitar consulta somente apos ler/aceitar os termos.
+[ ] Sao Joao do Sul/SC, coordenadas configuraveis; mostra previsao da hora,
+    NAO temperatura medida por estacao local. Erros nao fingem valor real.
+[ ] Fonte: MET Norway, CC BY 4.0, atribuicao via tooltip.
+
+Nao foi feita compilacao Qt6/Windows durante a geracao do pacote. Os 46 testes
+C++ do NUCLEO passaram no Linux, o que NAO substitui teste de audio real.

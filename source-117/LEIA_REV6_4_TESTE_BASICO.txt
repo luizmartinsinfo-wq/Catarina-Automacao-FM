@@ -1,0 +1,26 @@
+CATARINA AUTOMACAO FM - R21Z18F REV6.4 - TESTE BASICO TTS
+
+Esta revisao e EXPERIMENTAL para reproduzir locucoes no Windows.
+
+CORRIGIDO:
+- {HORA_CERTA} e {DATA_ATUAL} disponiveis em QUALQUER prompt TTS,
+  incluindo RECADOS do BOM DIA 87. Antes isso so funcionava em Hora Certa.
+- Campos de contexto opcionais vazios nao interrompem a geracao.
+- No modo de teste, bloqueios apenas de data (noticias antigas) sao suspensos.
+- Hora Certa TTS tolera uma diferenca aproximada de ate 1 minuto.
+- Horario de um prompt comum fixado no pedido WAV para a assinatura nao
+  mudar em cada minuto do relogio.
+- Acao GERAR/ATUALIZAR renova o pedido manualmente, mesmo com WAV presente.
+
+MANTIDO:
+- WAV deve existir, estar legivel e conter cabecalho RIFF/WAVE valido.
+- Identificador do comando e assinatura de arquivo/manifesto sao conferidos.
+- Falha de API continua visivel. O motor nativo de Hora Certa nao foi alterado.
+
+ATENCAO: os bloqueios de conteudo antigo foram DESLIGADOS SOMENTE nesta
+revisao de teste. Revisar manualmente noticias/recados antes de entrar no AR.
+Nao substituir a versao estavel. Testar com AR isolada do transmissor.
+
+EXTRAI EM PASTA NOVA E EXECUTE GERAR_EXE_WINDOWS.bat.
+Teste RECADOS do BOM DIA 87 em GRADE com o mesmo prompt de antes.
+Se der erro, abra DETALHES e envie a mensagem exata.

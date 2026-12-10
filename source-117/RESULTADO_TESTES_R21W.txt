@@ -1,0 +1,10 @@
+CATARINA AUTOMACAO FM R21W — VALIDACAO AUTOMATIZADA
+
+CMake (Linux) - CATARINA_BUILD_GUI=OFF - CMAKE_BUILD_TYPE=Debug
+CTest: 50/50 testes APROVADOS (assertions habilitados)
+Novo teste: TrilhaParadaR21W — prever entrada da TRILHA, bloquear previsao apos loop, respeitar PAUSA anterior e duracoes desconhecidas.
+Teste antigo PlaylistForecastR21V: expectativa do teto de sobreposicao corrigida de 3000 para 3001 ms (o motor preserva 1 ms do proximo audio).
+
+INTERFACE Qt6/Windows NAO compilada neste ambiente.
+Motor de audio, GRADE e marcadores sem alteracoes intencionais nesta revisao.
+Testar com AR isolado.

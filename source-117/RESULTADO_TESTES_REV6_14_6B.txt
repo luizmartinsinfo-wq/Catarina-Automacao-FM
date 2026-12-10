@@ -1,0 +1,216 @@
+Internal ctest changing into directory: /tmp/cat146b_build
+Test project /tmp/cat146b_build
+        Start   1: CodigosTtsGradeR21Z18F
+  1/105 Test   #1: CodigosTtsGradeR21Z18F ...................   Passed    0.00 sec
+        Start   2: TtsVozProcessamentoRev68
+  2/105 Test   #2: TtsVozProcessamentoRev68 .................   Passed    0.01 sec
+        Start   3: ValidadeDiariaTtsR21Z18FRev2
+  3/105 Test   #3: ValidadeDiariaTtsR21Z18FRev2 .............   Passed    0.00 sec
+        Start   4: StreamingRev612
+  4/105 Test   #4: StreamingRev612 ..........................   Passed    0.00 sec
+        Start   5: MoonPhaseOffline
+  5/105 Test   #5: MoonPhaseOffline .........................   Passed    0.00 sec
+        Start   6: TimelineCore
+  6/105 Test   #6: TimelineCore .............................   Passed    0.04 sec
+        Start   7: QueueV03
+  7/105 Test   #7: QueueV03 .................................   Passed    0.00 sec
+        Start   8: PlaylistV04
+  8/105 Test   #8: PlaylistV04 ..............................   Passed    0.00 sec
+        Start   9: GradeMapaTxtReader
+  9/105 Test   #9: GradeMapaTxtReader .......................   Passed    0.00 sec
+        Start  10: AcervoV06
+ 10/105 Test  #10: AcervoV06 ................................   Passed    0.01 sec
+        Start  11: GradeMapaStagingV07
+ 11/105 Test  #11: GradeMapaStagingV07 ......................   Passed    0.00 sec
+        Start  12: CadastroManualPastasV08
+ 12/105 Test  #12: CadastroManualPastasV08 ..................   Passed    0.01 sec
+        Start  13: CargaDiretaV09
+ 13/105 Test  #13: CargaDiretaV09 ...........................   Passed    0.01 sec
+        Start  14: RodizioComercialV091
+ 14/105 Test  #14: RodizioComercialV091 .....................   Passed    0.00 sec
+        Start  15: AudioAusenteV092
+ 15/105 Test  #15: AudioAusenteV092 .........................   Passed    0.00 sec
+        Start  16: SyncAntiFantasmaV093
+ 16/105 Test  #16: SyncAntiFantasmaV093 .....................   Passed    0.00 sec
+        Start  17: ProgramacaoDiariaV094
+ 17/105 Test  #17: ProgramacaoDiariaV094 ....................   Passed    0.00 sec
+        Start  18: ContratoDiarioV095
+ 18/105 Test  #18: ContratoDiarioV095 .......................   Passed    0.00 sec
+        Start  19: CentralizarV096
+ 19/105 Test  #19: CentralizarV096 ..........................   Passed    0.00 sec
+        Start  20: FixoV097
+ 20/105 Test  #20: FixoV097 .................................   Passed    0.00 sec
+        Start  21: IndicadorFixoV098
+ 21/105 Test  #21: IndicadorFixoV098 ........................   Passed    0.00 sec
+        Start  22: FixoGuardV099
+ 22/105 Test  #22: FixoGuardV099 ............................   Passed    0.00 sec
+        Start  23: DragDropSeguroV010
+ 23/105 Test  #23: DragDropSeguroV010 .......................   Passed    0.00 sec
+        Start  24: MarcadoresContratoV010
+ 24/105 Test  #24: MarcadoresContratoV010 ...................   Passed    0.00 sec
+        Start  25: MixPolicyV012
+ 25/105 Test  #25: MixPolicyV012 ............................   Passed    0.00 sec
+        Start  26: MixEngineRealPreviewV013
+ 26/105 Test  #26: MixEngineRealPreviewV013 .................   Passed    0.00 sec
+        Start  27: MixPreviewSaidaProtegidaV0131
+ 27/105 Test  #27: MixPreviewSaidaProtegidaV0131 ............   Passed    0.00 sec
+        Start  28: MixPonteVolume100V0132
+ 28/105 Test  #28: MixPonteVolume100V0132 ...................   Passed    0.00 sec
+        Start  29: GradeMixPreviewV014
+ 29/105 Test  #29: GradeMixPreviewV014 ......................   Passed    0.00 sec
+        Start  30: PlaylistMixadaLaboratorioV015
+ 30/105 Test  #30: PlaylistMixadaLaboratorioV015 ............   Passed    0.00 sec
+        Start  31: MixagemNoPlayPrincipalV016
+ 31/105 Test  #31: MixagemNoPlayPrincipalV016 ...............   Passed    0.00 sec
+        Start  32: TemposMarcadoresGradeV0162
+ 32/105 Test  #32: TemposMarcadoresGradeV0162 ...............   Passed    0.00 sec
+        Start  33: IntroducaoMixEntradaSaidaV0163
+ 33/105 Test  #33: IntroducaoMixEntradaSaidaV0163 ...........   Passed    0.00 sec
+        Start  34: PlaylistOperacionalContinuaV017
+ 34/105 Test  #34: PlaylistOperacionalContinuaV017 ..........   Passed    0.00 sec
+        Start  35: CrossfadeEntreBlocosR2
+ 35/105 Test  #35: CrossfadeEntreBlocosR2 ...................   Passed    0.00 sec
+        Start  36: Playlist24hVisualR3
+ 36/105 Test  #36: Playlist24hVisualR3 ......................   Passed    0.00 sec
+        Start  37: JanelaMovel24hR4
+ 37/105 Test  #37: JanelaMovel24hR4 .........................   Passed    0.00 sec
+        Start  38: ComprovacaoProgramacaoR5
+ 38/105 Test  #38: ComprovacaoProgramacaoR5 .................   Passed    0.00 sec
+        Start  39: EdicaoFuturaSemPararR8
+ 39/105 Test  #39: EdicaoFuturaSemPararR8 ...................   Passed    0.00 sec
+        Start  40: RelogioAudioCrossfadeR9
+ 40/105 Test  #40: RelogioAudioCrossfadeR9 ..................   Passed    0.00 sec
+        Start  41: EncaixeSecoVinhetaR10
+ 41/105 Test  #41: EncaixeSecoVinhetaR10 ....................   Passed    0.00 sec
+        Start  42: MarcadoresHerancaR11
+ 42/105 Test  #42: MarcadoresHerancaR11 .....................   Passed    0.00 sec
+        Start  43: VolumeIntegralSemFadeR12
+ 43/105 Test  #43: VolumeIntegralSemFadeR12 .................   Passed    0.00 sec
+        Start  44: FilaLivreMapaMixagemR15
+ 44/105 Test  #44: FilaLivreMapaMixagemR15 ..................   Passed    0.00 sec
+        Start  45: LeituraTxtR18
+ 45/105 Test  #45: LeituraTxtR18 ............................   Passed    0.01 sec
+        Start  46: BibliotecaSorteioR19
+ 46/105 Test  #46: BibliotecaSorteioR19 .....................   Passed    0.00 sec
+        Start  47: MixerSaidaR21C
+ 47/105 Test  #47: MixerSaidaR21C ...........................   Passed    0.00 sec
+        Start  48: PausaDentroDoMapaR21D
+ 48/105 Test  #48: PausaDentroDoMapaR21D ....................   Passed    0.00 sec
+        Start  49: TrilhaLoopSemAvancoR21D
+ 49/105 Test  #49: TrilhaLoopSemAvancoR21D ..................   Passed    0.00 sec
+        Start  50: ProximoManualSuaveR21G
+ 50/105 Test  #50: ProximoManualSuaveR21G ...................   Passed    0.00 sec
+        Start  51: CartoesNaListaEProximoLivreR21L
+ 51/105 Test  #51: CartoesNaListaEProximoLivreR21L ..........   Passed    0.00 sec
+        Start  52: ContadoresDePausaEBlocoR21P
+ 52/105 Test  #52: ContadoresDePausaEBlocoR21P ..............   Passed    0.00 sec
+        Start  53: BotoneiraR21QSequencias
+ 53/105 Test  #53: BotoneiraR21QSequencias ..................   Passed    0.00 sec
+        Start  54: PlaylistForecastR21V
+ 54/105 Test  #54: PlaylistForecastR21V .....................   Passed    0.00 sec
+        Start  55: TrilhaParadaR21W
+ 55/105 Test  #55: TrilhaParadaR21W .........................   Passed    0.00 sec
+        Start  56: GradeDiariaEditavelR21Y
+ 56/105 Test  #56: GradeDiariaEditavelR21Y ..................   Passed    0.01 sec
+        Start  57: HoraCertaSemFraseR21Z
+ 57/105 Test  #57: HoraCertaSemFraseR21Z ....................   Passed    0.00 sec
+        Start  58: RdsMusaOuIntervaloR21Z
+ 58/105 Test  #58: RdsMusaOuIntervaloR21Z ...................   Passed    0.00 sec
+        Start  59: MapaLeituraHoraCertaR21Z4
+ 59/105 Test  #59: MapaLeituraHoraCertaR21Z4 ................   Passed    0.00 sec
+        Start  60: GradeNomesVirgulasR21Z5
+ 60/105 Test  #60: GradeNomesVirgulasR21Z5 ..................   Passed    0.01 sec
+        Start  61: SyncOperadorTxtR21Z7
+ 61/105 Test  #61: SyncOperadorTxtR21Z7 .....................   Passed    0.00 sec
+        Start  62: SyncProximoNoMesmoBlocoR21Z8
+ 62/105 Test  #62: SyncProximoNoMesmoBlocoR21Z8 .............   Passed    0.00 sec
+        Start  63: HoraCertaContadoresR21Z9
+ 63/105 Test  #63: HoraCertaContadoresR21Z9 .................   Passed    0.00 sec
+        Start  64: SyncOrigemTXTvsOperadorR21Z10
+ 64/105 Test  #64: SyncOrigemTXTvsOperadorR21Z10 ............   Passed    0.00 sec
+        Start  65: SyncTXTSubstituicaoRealR21Z11
+ 65/105 Test  #65: SyncTXTSubstituicaoRealR21Z11 ............   Passed    0.00 sec
+        Start  66: SyncTXTRealAcervoPendenteR21Z11
+ 66/105 Test  #66: SyncTXTRealAcervoPendenteR21Z11 ..........   Passed    0.01 sec
+        Start  67: SyncTxtTrocaEExclusaoSemDuplicarR21Z12
+ 67/105 Test  #67: SyncTxtTrocaEExclusaoSemDuplicarR21Z12 ...   Passed    0.00 sec
+        Start  68: RestorePendingZeroR21Z13
+ 68/105 Test  #68: RestorePendingZeroR21Z13 .................   Passed    0.00 sec
+        Start  69: DesfazerEsvaziamentoR21Z14
+ 69/105 Test  #69: DesfazerEsvaziamentoR21Z14 ...............   Passed    0.00 sec
+        Start  70: SyncRepeticoes1225R21Z15
+ 70/105 Test  #70: SyncRepeticoes1225R21Z15 .................   Passed    0.00 sec
+        Start  71: ProgramacaoR21Z16
+ 71/105 Test  #71: ProgramacaoR21Z16 ........................   Passed    0.00 sec
+        Start  72: HoraCertaMarcadoresR21Z16
+ 72/105 Test  #72: HoraCertaMarcadoresR21Z16 ................   Passed    0.00 sec
+        Start  73: RecuperacaoSemReplayR21Z18
+ 73/105 Test  #73: RecuperacaoSemReplayR21Z18 ...............   Passed    0.00 sec
+        Start  74: MixGlobalLocucoesHoraCertaR21Z18B
+ 74/105 Test  #74: MixGlobalLocucoesHoraCertaR21Z18B ........   Passed    0.00 sec
+        Start  75: PrevisaoEstendidaR21Z18D
+ 75/105 Test  #75: PrevisaoEstendidaR21Z18D .................   Passed    0.00 sec
+        Start  76: PontualidadeProgramasR21Z18D
+ 76/105 Test  #76: PontualidadeProgramasR21Z18D .............   Passed    0.00 sec
+        Start  77: AberturaProgramasR21Z18D
+ 77/105 Test  #77: AberturaProgramasR21Z18D .................   Passed    0.00 sec
+        Start  78: TxtCodigosTtsR21Z18F
+ 78/105 Test  #78: TxtCodigosTtsR21Z18F .....................   Passed    0.00 sec
+        Start  79: CategoriaGeralRev691
+ 79/105 Test  #79: CategoriaGeralRev691 .....................   Passed    0.00 sec
+        Start  80: AcervoLivreRev6122
+ 80/105 Test  #80: AcervoLivreRev6122 .......................   Passed    0.00 sec
+        Start  81: CatalogSnapshotRev6123
+ 81/105 Test  #81: CatalogSnapshotRev6123 ...................   Passed    0.00 sec
+        Start  82: PlaylistPerformanceRev6124
+ 82/105 Test  #82: PlaylistPerformanceRev6124 ...............   Passed    0.02 sec
+        Start  83: VinhetasVinculosRev6125
+ 83/105 Test  #83: VinhetasVinculosRev6125 ..................   Passed    0.00 sec
+        Start  84: VinhetasRecadastradasRev6126
+ 84/105 Test  #84: VinhetasRecadastradasRev6126 .............   Passed    0.00 sec
+        Start  85: VinhetasMapaRev6127
+ 85/105 Test  #85: VinhetasMapaRev6127 ......................   Passed    0.00 sec
+        Start  86: TimelineCacheRev6130
+ 86/105 Test  #86: TimelineCacheRev6130 .....................   Passed    0.01 sec
+        Start  87: AirRouteRev6131
+ 87/105 Test  #87: AirRouteRev6131 ..........................   Passed    0.00 sec
+        Start  88: PerformanceMonitorRev6132
+ 88/105 Test  #88: PerformanceMonitorRev6132 ................   Passed    0.01 sec
+        Start  89: BlocksAndPreparedFutureRev6134
+ 89/105 Test  #89: BlocksAndPreparedFutureRev6134 ...........   Passed    0.00 sec
+        Start  90: MusicRulesRev6136
+ 90/105 Test  #90: MusicRulesRev6136 ........................   Passed    0.00 sec
+        Start  91: VinhetasNomesRev6136A
+ 91/105 Test  #91: VinhetasNomesRev6136A ....................   Passed    0.01 sec
+        Start  92: SmartMusicAndBlockCacheRev6138
+ 92/105 Test  #92: SmartMusicAndBlockCacheRev6138 ...........   Passed    0.00 sec
+        Start  93: LatestWriteQueueRev6139
+ 93/105 Test  #93: LatestWriteQueueRev6139 ..................   Passed    0.00 sec
+        Start  94: AirSeekRev61313
+ 94/105 Test  #94: AirSeekRev61313 ..........................   Passed    0.00 sec
+        Start  95: RefrainRangeRev61314
+ 95/105 Test  #95: RefrainRangeRev61314 .....................   Passed    0.00 sec
+        Start  96: MarkerWaveRev61314A
+ 96/105 Test  #96: MarkerWaveRev61314A ......................   Passed    0.00 sec
+        Start  97: SugestaoRefraoRev615
+ 97/105 Test  #97: SugestaoRefraoRev615 .....................   Passed    0.00 sec
+        Start  98: FadeRefraoRev616
+ 98/105 Test  #98: FadeRefraoRev616 .........................   Passed    0.00 sec
+        Start  99: CarimboMixRev617
+ 99/105 Test  #99: CarimboMixRev617 .........................   Passed    0.00 sec
+        Start 100: RollingViewEquivalenceRev6140
+100/105 Test #100: RollingViewEquivalenceRev6140 ............   Passed    0.90 sec
+        Start 101: TtsRefrainRev6141
+101/105 Test #101: TtsRefrainRev6141 ........................   Passed    0.00 sec
+        Start 102: LocalDeleteRev6141
+102/105 Test #102: LocalDeleteRev6141 .......................   Passed    0.00 sec
+        Start 103: DayPreparationRev6144
+103/105 Test #103: DayPreparationRev6144 ....................   Passed    0.03 sec
+        Start 104: ParallelDayRev6145
+104/105 Test #104: ParallelDayRev6145 .......................   Passed    0.04 sec
+        Start 105: FileVolumeRev6146B
+105/105 Test #105: FileVolumeRev6146B .......................   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 105
+
+Total Test time (real) =   1.36 sec

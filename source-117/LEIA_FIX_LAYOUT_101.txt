@@ -1,0 +1,8 @@
+REVISAO DE FONTE - BASE 1.0.1 (SEM INSTALADOR)
+Inclui a correcao anterior de tempo dos itens ausentes.
+Modo normal com paineis bloqueados: ocultar as tres tarjas de titulo.
+Desbloquear paineis: restaurar titulos para arrastar/reorganizar.
+Historico visual padrao e CENTRALIZAR: tres itens. ANT. +25 continua disponivel.
+Nao altera a timeline, historico real, mixagem ou motor de audio.
+Testes do scroll e recorte da playlist executados em Linux; GUI Windows nao validada.
+Ainda nao inclui as demais solicitacoes de 1.0.2 (codigos compartilhados, hora certa e fila de duracoes).

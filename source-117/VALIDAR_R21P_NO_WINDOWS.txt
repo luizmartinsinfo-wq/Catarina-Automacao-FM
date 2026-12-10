@@ -1,0 +1,22 @@
+VALIDACAO WINDOWS — R21P
+
+1. Extraia em uma pasta NOVA e execute COMPILAR_E_ABRIR_R21P.bat.
+2. Confira se o programa abre com a logo maior e o nome abaixo, e se a data
+   e o relogio estao alinhados no topo.
+3. Arraste o divisor Playlist/Biblioteca; em Ferramentas/Ajustes reduza
+   LARGURA DA PLAYLIST a 160 px e volte a aumentar.
+4. Confira que os audios futuros mostram nome e tempo, sem AGUARDANDO.
+5. Confira que o painel nao mostra o texto tecnico NO AR -X itens +Y horas.
+6. Inicie reproducao com a SAIDA AR ISOLADA do transmissor.
+7. Confira que AGORA e PROXIMO permanecem na lista, com as cores configuradas
+   e 6 historicos acima quando houver espaco.
+8. Na grade, coloque uma vinheta sem duracao conhecida antes de uma PAUSA.
+   Confira se a leitura silenciosa descobre sua duracao e a contagem regressiva
+   de PROXIMA PAUSA aparece em vez de --:--:--.
+9. Confira PROXIMO BLOCO: se houver PAUSA que requer CONTINUAR antes dele,
+   deve aparecer APOS PAUSA; sem pausa, deve aparecer contagem quando a duracao
+   dos arquivos for conhecida.
+10. Com o AR parado, verifique o salvamento dos tempos obtidos; a grade e
+    o motor em reproducao nao devem ser alterados pela leitura dos metadados.
+11. Teste troca de audio automatica, PROXIMO manual, MIX, FIXO e PAUSA.
+12. Se a compilacao falhar, envie COMPILACAO_WINDOWS_LOG.txt.

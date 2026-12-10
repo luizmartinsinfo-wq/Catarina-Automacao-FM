@@ -1,0 +1,3 @@
+Correção sobre 1.0.1 — código-fonte, não instalador.
+Marcadores AUDIO AUSENTE do TXT e ITEM PENDENTE: 0 s em previsão curta/longa, janela e cabeçalho. Não viram PAUSA/TRILHA, não ocupam vagas no probe de duração. Mantêm a ocorrência.
+5/5 testes selecionados no Linux (núcleo sem Qt), inclusive regressão com 100 ausências, e leitura dos TXT reais. Não validado em Windows. Arquivo fisicamente removido após a carga, antes da próxima sincronização, e travamento físico da interface ainda exigem investigação. Motor de áudio não alterado.

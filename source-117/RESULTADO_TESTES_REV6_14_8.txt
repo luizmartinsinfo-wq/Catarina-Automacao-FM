@@ -1,0 +1,15 @@
+REV6.14.8 - Testes focados em Linux, sem Qt/Windows
+--- hora_certa_marcadores_r21z16_tests.result ---
+HORA CERTA COM MARCADORES R21Z16 OK
+--- live_stream_fx.result ---
+-35 dBFS sine: -34.9925 -> -9.00038 LUFS approx; gain 25.9925 dB
+-22 dBFS sine: -21.9935 -> -9.00027 LUFS approx; gain 12.9935 dB
+-5 dBFS sine: -4.99353 -> -9.00045 LUFS approx; gain 2.33633 dB
+PASS manual, silence, loud after quiet, peak protection
+--- mixer_saida_r21c_tests.result ---
+R21C: mix universal, saida 5s/2s, GRADE/MAPA, marcas e sem fades OK
+--- speech_protection_rev148.result ---
+PASS protected voice before/after; marked mix cannot override; music unchanged
+--- voice_hour_global_mix_r21z18b_tests.result ---
+R21Z18B: global voice/hour, marker precedence, safe block transitions OK
+CMake sem GUI configurado; bash -n OK. Sem teste de placa, stream real ou compilacao GUI.

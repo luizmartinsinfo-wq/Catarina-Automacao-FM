@@ -1,0 +1,4 @@
+R21Z3 (revisão para Windows): interfaces de Usuários e Hora Certa conectadas à R21Z2.
+Fonte Qt6 GUI ainda não compilada neste ambiente (Qt6 não instalado).
+Testes do núcleo reaproveitados da revisão R21Z2; novas mudanças concentram-se na interface.
+Validação obrigatória de build Windows e operação com AR isolado antes de utilizar em transmissão.

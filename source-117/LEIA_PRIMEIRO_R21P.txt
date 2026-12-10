@@ -1,0 +1,21 @@
+CATARINA AUTOMACAO FM — R21P | CONTADORES E ESTUDIO LIMPO
+
+1. Esta e uma copia INDEPENDENTE baseada na R21N; nao sobrescreve versoes anteriores.
+2. Extraia o ZIP em uma pasta NOVA. Entre em CATARINA_R21P_COMPLETA.
+3. Execute COMPILAR_E_ABRIR_R21P.bat no Windows 11, com MSYS2/Qt6 previamente instalados.
+4. Nao conecte a saida AR ao transmissor para os primeiros testes.
+5. Teste especialmente quando uma vinheta sem duracao cadastrada antecede uma PAUSA ou outro bloco.
+6. A duracao e lida em silencio por QMediaPlayer, sem audio output; durante o AR, apenas o cache
+   visual recebe o resultado. A timeline nao e editada durante essa leitura.
+7. Se uma PAUSA exigir CONTINUAR, o proximo bloco aparece como APOS PAUSA: nao existe
+   contagem exata ate que a pausa seja liberada.
+8. Os resultados dos metadados podem ser gravados na grade somente apos o STOP.
+9. A centralizacao automatica aprovada (6 itens anteriores), MIX e FIXO foram preservados.
+10. Ajuste a largura da Playlist em Ferramentas/Ajustes; minimo de 160 px; comandos rolam
+    horizontalmente se a Playlist ficar estreita.
+11. A fonte meteorologica depende de permissao de consulta e conectividade. Sem dados, mostrar
+    indisponibilidade, nao valores inventados.
+12. O nucleo passou por 47 testes C++ no ambiente de criacao; a interface Qt6 e o audio
+    real precisam ser validados no Windows.
+
+Se a compilacao falhar, envie COMPILACAO_WINDOWS_LOG.txt.

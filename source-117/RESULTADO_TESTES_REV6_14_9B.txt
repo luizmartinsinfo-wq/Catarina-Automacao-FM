@@ -1,0 +1,6 @@
+REV6.14.9B
+- Verificação estrutural: fontes anteriores do núcleo/testes e filtros FFmpeg idênticos à 9A.
+- Reexecução dos 3 binários Linux existentes: streaming, DSP ao vivo e proteção de fala aprovados.
+- bash -n e verificações de pré-compilação passaram.
+- Teste Qt AudioPropertiesRev149B incluído e agendado no script de compilação Windows; não executado aqui, Qt6 indisponível.
+- Interface e reprodução Windows não homologadas.

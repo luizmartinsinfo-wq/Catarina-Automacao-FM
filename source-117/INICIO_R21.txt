@@ -1,0 +1,6 @@
+CATARINA FM R21 - BIBLIOTECA PREMIUM COMPLETA CORRIGIDA
+1. Extrair o ZIP inteiro para uma pasta nova.
+2. Executar COMPILAR_E_ABRIR_R21.bat.
+3. Nas proximas vezes ABRIR_R21.bat.
+4. Ver LEIA_PRIMEIRO_R21.md.
+Nao misture arquivos R19/R20 com R21. Teste inicialmente com AR isolado.

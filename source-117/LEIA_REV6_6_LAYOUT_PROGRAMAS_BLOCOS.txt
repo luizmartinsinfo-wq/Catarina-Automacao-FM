@@ -1,0 +1,30 @@
+CATARINA AUTOMACAO FM R21Z18F REV6.6 - LAYOUT PROGRAMAS E BLOCOS
+
+BASE: REV6.5, ultimo pacote de teste recebido.
+
+ALTERACAO UNICA EM CODIGO:
+- src/ui/tts_production/tts_production.cpp, makeProgramTab()
+- Coluna esquerda: PROGRAMAS CADASTRADOS (lista curta, em cima) e
+  BLOCOS / FALAS DO PROGRAMA SELECIONADO (lista grande, embaixo).
+- Divisoria vertical arrastavel para ajustar a altura relativa.
+- Botoes + BLOCO, EDITAR e EXCLUIR abaixo da lista de falas.
+- Coluna direita: nome, horarios, dias, prompt, exemplo, estilo,
+  instrucoes de voz e salvar programa, sem a lista de blocos no meio.
+
+NAO ALTERADO:
+- Geracao de texto e voz, Google/OpenAI, Hora Certa, WAV, manifesto,
+  GRADE, botoes TTS, cadastro JSON, audio e fluxo da REV6.5.
+
+TESTE:
+1. Faca backup do cadastro catarina_tts_dados_v5.json.
+2. Extraia em pasta nova e execute GERAR_EXE_WINDOWS.bat.
+3. Abra Estudio TTS -> Programas.
+4. Selecione Bom Dia 87: programas devem ocupar apenas o topo esquerdo,
+   e blocos / falas a maior parte da coluna esquerda.
+5. Arraste a divisoria para ajustar a altura das listas.
+6. Verifique novo bloco, edicao, exclusao e salvamento de programas.
+
+VALIDACAO:
+- Alteracao de layout revisada estaticamente; sem Qt6/Windows neste ambiente.
+- Nao gerado EXE.
+- REV6.5 preservada em pasta separada.

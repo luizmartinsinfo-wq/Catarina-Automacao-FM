@@ -1,0 +1,9 @@
+CATARINA AUTOMACAO FM - R21D - 20/11/2026
+BASE: R21C aprovada. Novidades desta entrega: TRILHA em loop na grade e PAUSA em qualquer bloco, inclusive COMERCIAL/MAPA.
+
+COMPILACAO LOCAL LINUX (GUI=OFF): OK
+CTEST: 44/44 testes aprovados, 0 falhas
+TESTES NOVOS: PausaDentroDoMapaR21D - entre spots, inicio/fim/vazio, historico protegido, janela de pre-carga bloqueada na PAUSA. TrilhaLoopSemAvancoR21D - TRILHA bloqueia pre-carga, marcadores e mixagem sem fade.
+
+NAO DISPONIVEL AQUI: Qt 6 Widgets/Multimedia Windows, compilacao de EXE e reproducao real do som.
+VALIDAR EM WINDOWS: compile com COMPILAR_E_ABRIR_R21D.bat, sem substituir a pasta R21C.

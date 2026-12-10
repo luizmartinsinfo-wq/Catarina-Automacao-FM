@@ -1,0 +1,8 @@
+CATARINA AUTOMAÇÃO FM — R21H
+Base: R21G
+Cores individualizadas via QSettings (24 parâmetros): AGORA, PRÓXIMO, lista, GRADE, MAPA, histórico, FIXO.
+Cartões: texto e número transparentes sobre cor sólida de fundo; barra de progresso sem faixa escura.
+Editor de cores: prévia, alteração imediata, reinício persistente e restauração das cores originais.
+Teste automatizado do núcleo C++ (sem Qt GUI): 45/45 PASSOU.
+Teste de interface Qt 6/Windows: NÃO EXECUTADO no ambiente de preparação.
+Teste de áudio real: NÃO EXECUTADO nesta etapa; motor da R21G intocado.

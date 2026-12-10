@@ -1,0 +1,38 @@
+CATARINA AUTOMACAO FM — VERSAO 1.0.0
+05/12/2026 | Base REV6.14.9F
+
+CONTEUDO
+Codigo-fonte completo, scripts de compilacao Windows e identidade visual aprovada.
+O motor FORCA REAL, GRADE/MAPA, TTS, Botoneira, Acervo, streaming,
+horarios FIXOS e fade da 9F permanecem inalterados.
+Nome do executavel identificado: CatarinaFM_1_0_0.exe.
+A imagem personalizada do estudio continua tendo prioridade sobre a marca padrao.
+As chaves QSettings, os caminhos de dados e a trava de instancia foram preservados.
+
+COMPILAR E IMPLANTAR
+1. Preserve a instalacao atual e faca backup das configuracoes, GRADE, MAPA e dados.
+2. Extraia este ZIP em pasta nova, separada da instalacao da radio.
+3. Execute GERAR_EXE_WINDOWS.bat (MSYS2/MinGW64, Qt 6.8 ou superior ja instalado).
+   O script compila localmente, roda testes selecionados e prepara as DLLs.
+4. Confira dist/IDENTIFICACAO_DA_VERSAO.txt e dist/CatarinaFM_1_0_0.exe.
+5. Fora do AR, encerre a versao anterior normalmente antes de abrir a nova.
+   Nao execute duas instancias. Preserve o backup e ffmpeg.exe na instalacao.
+6. Teste com a saida AR fisicamente isolada do transmissor. Confira a nova logo,
+   as configuracoes, o audio e as transicoes antes da implantacao.
+7. Apos aprovacao local, implante os binarios e DLLs compilados junto dos dados
+   existentes. Nao substitua indiscriminadamente a pasta de configuracoes da radio.
+   Crie um atalho para CatarinaFM_1_0_0.exe. Mantenha a 9F como reserva.
+
+CHECKLIST FINAL
+- Abertura, saidas AR/pre-escuta, persistencia de configuracoes.
+- GRADE/MAPA, sincronizacao TXT, virada do dia.
+- FIXO rigido/flexivel, aviso e fade.
+- Ganho por arquivo/pasta, TTS, protecao de fala.
+- Botoneira, Acervo, streaming, reconexao e retorno.
+- Backup/restauracao e estabilidade durante operacao continua.
+
+LIMITES DA ENTREGA
+Este ZIP contem fontes, nao um executavel ou instalador compilado.
+Qt/Windows e transicao audivel do fade nao foram testados neste ambiente.
+A aprovacao final para transmissao depende da homologacao local do operador.
+O manual definitivo permanece em pausa conforme combinado.

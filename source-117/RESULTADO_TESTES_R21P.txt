@@ -1,0 +1,12 @@
+CATARINA AUTOMACAO FM — R21P
+VALIDACAO DO NUCLEO C++ (AMBIENTE DE CRIACAO)
+
+Configuracao: cmake -DCATARINA_BUILD_GUI=OFF -DCMAKE_BUILD_TYPE=Release
+Resultado: 47/47 testes aprovados, incluindo ContadoresDePausaEBlocoR21P.
+
+Os testes nao equivalem a compilar toda a interface Qt 6 no Windows.
+A interface Qt 6, os medidores em tela, os temporizadores e o motor de audio
+necessitam de teste real no Windows 11 da radio, com AR isolado.
+
+Regras preservadas: centralizacao automatica, 6 itens anteriores, MIX sem
+fade automatico, pausas reais e horarios FIXOS.

@@ -1,0 +1,18 @@
+CATARINA AUTOMACAO FM - R21I | NOMES SEM EXTENSAO - 20/11/2026
+
+Base: R21H (cores e cartoes personalizados preservados).
+Mudanca visual EXCLUSIVA na Playlist:
+- AGORA, PROXIMO, lista futura e historico exibem titulo sem .mp3/.wav/.flac/.ogg/.aac/.m4a/.wma/.opus/.aif/.aiff/.mp4/.txt.
+- Acima da playlist, o titulo do audio atual e do proximo tambem fica sem extensao.
+- IDs, titulo original, caminho real e arquivo em disco permanecem INALTERADOS.
+- O tooltip do nome na lista mostra o titulo real e, quando existe, os marcadores.
+- Leituras TXT sem duracao conhecida exibem --:-- na coluna de tempo (nunca o formato TXT).
+- Motor de audio, MIX, PRÓXIMO, BIBLIOTECA, cores do R21H sem modificacoes funcionais.
+
+Compilar em Windows 11 com Qt/MSYS2 instalados:
+1. Extraia ZIP em pasta NOVA. Nao mescle com R21H.
+2. Execute COMPILAR_E_ABRIR_R21I.bat.
+3. Valide visualmente uma musica com .mp3, leitura .txt e titulo com ponto antes da extensao.
+4. Valide sem alterar audio a Biblioteca, Mixer, Marcadores, Playlist e FIXO.
+
+Observacao: nenhum teste grafico/Qt real foi executado neste ambiente.

@@ -1,0 +1,6 @@
+CATARINA AUTOMACAO FM - REV6.11 B3.1 - METEOROLOGIA NO TOPO
+Base: REV6.11 B3. Codigo-fonte completo, sem EXE.
+Ajuste visual somente: meteorologia sem moldura, temperatura e sensacao em colunas, minima/maxima, chuva diaria e fase lunar sem sobreposicao. O nome completo, a fonte e o horario da previsao ficam no tooltip; fonte/horario tambem visiveis na largura maior. Sem simbolo meteorologico nao validado. Largura e visibilidade preservadas. Corrigida a identificacao da versao na barra de titulo.
+Nenhuma alteracao em API, chave, cidade, TTS, motor de audio, grade ou mapa.
+Extraia o ZIP e execute GERAR_EXE_WINDOWS.bat. Teste fora do AR.
+Validacao: comparacao de arquivos e integridade ZIP; compilacao Windows e verificacao visual ainda pendentes.

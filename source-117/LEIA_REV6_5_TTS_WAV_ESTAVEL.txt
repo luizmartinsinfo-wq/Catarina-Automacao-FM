@@ -1,0 +1,36 @@
+CATARINA AUTOMACAO FM R21Z18F REV6.5 - TTS WAV ESTAVEL
+
+OBJETIVO
+Impedir que uma locucao TTS ja PRONTA seja invalidada por novas
+varreduras e que a rotina de 8 segundos altere o pedido enquanto o
+processo Google ainda esta gerando texto/voz.
+
+ALTERACOES
+1. src/ui/mainwindow.cpp: congelar .job.json enquanto o gerador esta rodando;
+2. src/ui/mainwindow.cpp: nao regravar pedido nem regenerar WAV valido de
+   locucoes comuns sem pedido expresso GERAR/ATUALIZAR;
+3. src/ui/mainwindow.cpp: diagnostico de falha ao gravar pedido JSON;
+4. src/ui/tts_production/batch_tts.cpp: mostrar erro do Windows por etapa
+   (abrir/escrever/substituir) em vez de mensagem generica.
+
+PRESERVADO
+- Hora Certa Google ja reproduzida na REV6.4.
+- Motor da Hora Certa nativa.
+- OpenAI, Google, locutores, prompts, atalhos e cadastro JSON.
+- Verificacao basica de WAV e manifesto para liberar a saida AR.
+
+TESTE
+A) Faca BACKUP do cadastro catarina_tts_dados_v5.json.
+B) Compile em pasta nova com GERAR_EXE_WINDOWS.bat; nao substitua a versao estavel.
+C) Remova da GRADE apenas a ocorrencia RECADOS que ficou com manifestos
+   inconsistentes, e arraste NOVAMENTE o mesmo atalho, sem recriar o cadastro.
+D) Deixe em automatico; confirme PRONTO e NAO clique GERAR/ATUALIZAR de novo.
+E) Confira que PRONTO permanece enquanto outras musicas tocam e depois
+   a locucao seja reproduzida na saida de teste.
+F) Se ocorrer erro, capture a mensagem detalhada no painel do item TTS.
+
+IMPORTANTE
+Versao de teste. Compilacao Qt6/Windows e a verificacao real da
+reproducao continuam necessarias. Se um WAV estiver bloqueado por outro
+processo durante atualizacao MANUAL, o erro do Windows aparecera para
+orientar a proxima correcao; nao ha sobrescrita insegura.

@@ -1,0 +1,11 @@
+Linux CMake Release, CATARINA_BUILD_GUI=OFF; 9/9 testes CTest selecionados aprovados:
+PlaylistPerformanceRev6124
+TimelineCacheRev6130
+BlocksAndPreparedFutureRev6134
+SmartMusicAndBlockCacheRev6138
+LatestWriteQueueRev6139
+RefrainRangeRev61314
+MarkerWaveRev61314A
+SugestaoRefraoRev615
+FadeRefraoRev616 (ganho de entrada/saída, sinal negativo, trecho curto, limites e índices de frames)
+Qt/Windows GUI: não compilado neste ambiente. Testes de integração da UI e reprodução sonora pendentes.

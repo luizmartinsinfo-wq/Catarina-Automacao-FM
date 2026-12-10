@@ -1,0 +1,5 @@
+Testes executados nesta revisao: g++ C++20, sem Qt.
+PASS: identidade TTS
+PASS: processamento de voz
+PASS: 27 verificacoes de validade TTS
+Nao testados: interface Qt6, MET online, geracao integrada Windows.

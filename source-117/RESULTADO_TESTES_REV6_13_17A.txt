@@ -1,0 +1,97 @@
+Start testing: Dec 04 01:51 UTC
+----------------------------------------------------------
+94/99 Testing: AirSeekRev61313
+94/99 Test: AirSeekRev61313
+Command: "/tmp/cat17a-build/catarina_air_seek_rev61313_tests"
+Directory: /tmp/cat17a-build
+"AirSeekRev61313" start time: Dec 04 01:51 UTC
+Output:
+----------------------------------------------------------
+8 seek policy checks passed
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"AirSeekRev61313" end time: Dec 04 01:51 UTC
+"AirSeekRev61313" time elapsed: 00:00:00
+----------------------------------------------------------
+
+95/99 Testing: RefrainRangeRev61314
+95/99 Test: RefrainRangeRev61314
+Command: "/tmp/cat17a-build/catarina_refrain_range_rev61314_tests"
+Directory: /tmp/cat17a-build
+"RefrainRangeRev61314" start time: Dec 04 01:51 UTC
+Output:
+----------------------------------------------------------
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"RefrainRangeRev61314" end time: Dec 04 01:51 UTC
+"RefrainRangeRev61314" time elapsed: 00:00:00
+----------------------------------------------------------
+
+96/99 Testing: MarkerWaveRev61314A
+96/99 Test: MarkerWaveRev61314A
+Command: "/tmp/cat17a-build/catarina_marker_wave_rev61314a_tests"
+Directory: /tmp/cat17a-build
+"MarkerWaveRev61314A" start time: Dec 04 01:51 UTC
+Output:
+----------------------------------------------------------
+11 checks OK
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"MarkerWaveRev61314A" end time: Dec 04 01:51 UTC
+"MarkerWaveRev61314A" time elapsed: 00:00:00
+----------------------------------------------------------
+
+97/99 Testing: SugestaoRefraoRev615
+97/99 Test: SugestaoRefraoRev615
+Command: "/tmp/cat17a-build/catarina_refrain_suggestion_tests"
+Directory: /tmp/cat17a-build
+"SugestaoRefraoRev615" start time: Dec 04 01:51 UTC
+Output:
+----------------------------------------------------------
+4 checks passed: silence, short audio, repeated high-energy region, duration bounds
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"SugestaoRefraoRev615" end time: Dec 04 01:51 UTC
+"SugestaoRefraoRev615" time elapsed: 00:00:00
+----------------------------------------------------------
+
+98/99 Testing: FadeRefraoRev616
+98/99 Test: FadeRefraoRev616
+Command: "/tmp/cat17a-build/catarina_refrain_fade_rev616_tests"
+Directory: /tmp/cat17a-build
+"FadeRefraoRev616" start time: Dec 04 01:51 UTC
+Output:
+----------------------------------------------------------
+Fade exclusivo do refrão: OK
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"FadeRefraoRev616" end time: Dec 04 01:51 UTC
+"FadeRefraoRev616" time elapsed: 00:00:00
+----------------------------------------------------------
+
+99/99 Testing: CarimboMixRev617
+99/99 Test: CarimboMixRev617
+Command: "/tmp/cat17a-build/catarina_stamp_mix_rev617_tests"
+Directory: /tmp/cat17a-build
+"CarimboMixRev617" start time: Dec 04 01:51 UTC
+Output:
+----------------------------------------------------------
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"CarimboMixRev617" end time: Dec 04 01:51 UTC
+"CarimboMixRev617" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Dec 04 01:51 UTC

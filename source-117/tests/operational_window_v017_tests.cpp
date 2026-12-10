@@ -1,0 +1,88 @@
+#include "operational_window.hpp"
+#include <cstdlib>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+using namespace catarina;
+using namespace catarina::mix;
+static int checks=0;
+#define CHECK(x) do{++checks;if(!(x))throw std::runtime_error(std::string("Falhou linha ")+std::to_string(__LINE__)+": " #x);}while(false)
+static Item a(const char* id,ItemType type=ItemType::Music){
+    return Item{id,"C1",id,type==ItemType::Pause?"":std::string(id)+".mp3",type,120};
+}
+static Block b(const char* id,int minute,std::initializer_list<Item> its,
+               BlockType type=BlockType::Musical,bool fixed=false){
+    Block block{id,"2026-11-18",minute,type,id,{},fixed};
+    block.items=its;return block;
+}
+int main(){try{
+    Timeline t;
+    CHECK(t.addBlock(b("G1",480,{a("a"),a("v",ItemType::Vinheta),a("b")})));
+    CHECK(t.addBlock(b("E",490,{})));
+    CHECK(t.addBlock(b("M1",500,{a("c1",ItemType::Commercial),a("c2",ItemType::Commercial)},BlockType::Commercial)));
+    CHECK(t.addBlock(b("G2",510,{a("d"),a("e")})));
+    CHECK(t.addBlock(b("P",520,{a("pause",ItemType::Pause),a("f")})));
+    CHECK(t.addBlock(b("G3",530,{a("g")})));
+    CHECK(t.startFromBeginning());
+    auto w=operationalWindow(t,"a",16,true);
+    CHECK(w.items.size()==7 && w.blockIds.size()==7);
+    CHECK(w.items[0].id=="a" && w.items[2].id=="b");
+    CHECK(w.items[3].id=="c1" && w.blockIds[3]=="M1");
+    CHECK(w.items[5].id=="d" && w.items[6].id=="e");
+    CHECK(w.stopReason.find("PAUSA")!=std::string::npos);
+    auto refill=operationalWindow(t,"c1",4,false);
+    CHECK(refill.items.size()==3 && refill.items[0].id=="c2" && refill.items[2].id=="e");
+    CHECK(operationalWindow(t,"e",6,false).items.empty());
+    CHECK(operationalWindow(t,"nope",6,true).items.empty());
+    CHECK(t.protectQueuedIds({"a","v","b","c1","c2"}));
+    // R15: o que JA TOCA e protegido; todo futuro, mesmo em pre-carga, editavel.
+    const auto rev=t.revision();
+    CHECK(t.moveItem("c2","M1","c1",InsertSide::Before));
+    CHECK(t.revision()>rev && t.upcoming()->id=="v");
+    CHECK(t.deleteItem("v"));
+    CHECK(t.insertItem("G1",a("novo"),"b",InsertSide::Before));
+    CHECK(t.upcoming()->id=="novo");
+    CHECK(t.moveItem("e","G2","d",InsertSide::Before));
+    CHECK(t.current()->id=="a");
+    CHECK(t.protectQueuedIds({"a","novo","b","c2","c1","e","d"}));
+    CHECK(t.moveItem("d","G2","e",InsertSide::Before));
+    CHECK(t.next() && t.current()->id=="novo");
+    CHECK(!t.deleteItem("novo")); // ja comecou a tocar
+    CHECK(t.next() && t.current()->id=="b");
+    CHECK(t.next() && t.current()->id=="c2");
+    CHECK(t.next() && t.current()->id=="c1");
+    CHECK(t.next() && t.current()->id=="d");
+    CHECK(t.next() && t.current()->id=="e");
+    t.clearQueuedIds();
+    CHECK(t.moveItem("g","G3",{},InsertSide::After)); // no-op permitido
+    Timeline f;
+    CHECK(f.addBlock(b("A",480,{a("m")})));
+    CHECK(f.addBlock(b("F",490,{a("fixed",ItemType::Commercial)},BlockType::Commercial,true)));
+    CHECK(f.addBlock(b("B",500,{a("after")})));
+    CHECK(f.startFromBeginning());
+    auto beforeFixed=operationalWindow(f,"m",10,true);
+    CHECK(beforeFixed.items.size()==1 && beforeFixed.stopReason=="Proximo bloco FIXO");
+    CHECK(f.next());
+    auto afterFixed=operationalWindow(f,"fixed",10,true);
+    CHECK(afterFixed.items.size()==2 && afterFixed.items[1].id=="after");
+    // Ensaiar 65 itens repartidos em 5 blocos: nenhuma perda durante refills.
+    Timeline stress;
+    for(int k=0;k<5;++k){
+        Block block=b(("X"+std::to_string(k)).c_str(),480+k*10,{});
+        for(int i=0;i<13;++i)block.items.push_back(a(("ID"+std::to_string(k*13+i)).c_str()));
+        CHECK(stress.addBlock(std::move(block)));
+    }
+    CHECK(stress.startFromBeginning());
+    std::string tail=stress.current()->id;
+    auto initial=operationalWindow(stress,tail,6,true);
+    CHECK(initial.items.size()==6);
+    tail=initial.items.back().id;std::size_t total=initial.items.size();
+    for(int k=0;k<12;++k){
+        auto next=operationalWindow(stress,tail,6,false);
+        if(next.items.empty())break;
+        total+=next.items.size();tail=next.items.back().id;
+    }
+    CHECK(total==65 && tail=="ID64");
+    std::cout<<"PASSOU: "<<checks<<" verificacoes de continuidade, GRADE/MAPA, PAUSA/FIXO e edicao\n";
+    return EXIT_SUCCESS;
+}catch(const std::exception& e){std::cerr<<e.what()<<"\n";return EXIT_FAILURE;}}

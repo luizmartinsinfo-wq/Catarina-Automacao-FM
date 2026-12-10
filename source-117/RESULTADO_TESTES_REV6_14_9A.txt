@@ -1,0 +1,27 @@
+Original -51.1 LUFS | ganho pedido  +0 dB | tratado -51.1 LUFS | pico -51.0 dBFS
+Original -51.1 LUFS | ganho pedido +12 dB | tratado -39.1 LUFS | pico -39.1 dBFS
+Original -51.1 LUFS | ganho pedido +24 dB | tratado -27.1 LUFS | pico -27.1 dBFS
+Original -51.1 LUFS | ganho pedido +36 dB | tratado -15.1 LUFS | pico -15.1 dBFS
+Original -51.1 LUFS | ganho pedido +60 dB | tratado  -0.3 LUFS | pico -0.3 dBFS
+Original -33.1 LUFS | ganho pedido +20 dB | tratado -13.1 LUFS | pico -13.1 dBFS
+Original -33.1 LUFS | ganho pedido +40 dB | tratado  -0.3 LUFS | pico -0.3 dBFS
+Original -21.1 LUFS | ganho pedido +20 dB | tratado  -1.1 LUFS | pico -1.1 dBFS
+PASS 8 filtros; sinal sintetico, sem Qt/Windows.
+Internal ctest changing into directory: /tmp/cat9build
+Test project /tmp/cat9build
+    Start 4: StreamingRev612
+1/3 Test #4: StreamingRev612 ..................   Passed    0.01 sec
+    Start 5: StreamingFxRev148
+2/3 Test #5: StreamingFxRev148 ................   Passed    0.81 sec
+    Start 6: SpeechProtectionRev148
+3/3 Test #6: SpeechProtectionRev148 ...........   Passed    0.00 sec
+
+100% tests passed, 0 tests failed out of 3
+
+Total Test time (real) =   0.82 sec
+Voz sintetizada WAV | -50.6 -> -30.7 LUFS | ganho +20 | pico -14.7 dBFS | 7.039 s
+Voz sintetizada WAV | -50.6 -> -14.8 LUFS | ganho +36 | pico -0.3 dBFS | 7.039 s
+Voz sintetizada WAV | -50.6 -> -9.0 LUFS | ganho +48 | pico -0.3 dBFS | 7.039 s
+Voz sintetizada MP3 | -51.1 -> -31.1 LUFS | ganho +20 | pico -15.2 dBFS | 7.039 s
+Voz sintetizada MP3 | -51.1 -> -15.2 LUFS | ganho +36 | pico -0.3 dBFS | 7.039 s
+Voz sintetizada MP3 | -51.1 -> -9.1 LUFS | ganho +48 | pico -0.3 dBFS | 7.039 s

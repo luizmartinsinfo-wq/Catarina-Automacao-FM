@@ -1,0 +1,334 @@
+--- REV3/src/ui/tts_shortcuts.cpp
++++ REV4/src/ui/tts_shortcuts.cpp
+@@ -11,6 +11,8 @@
+ #include <QProcess>
+ #include <QSaveFile>
+ #include <QTimer>
++#include <QUuid>
++#include <QStandardPaths>
+ 
+ namespace {
+ constexpr auto kMime="application/x-catarina-tts-id";
+@@ -42,9 +44,19 @@
+     auto* root=new QVBoxLayout(this);root->setContentsMargins(5,5,5,5);root->setSpacing(5);
+     auto* heading=new QLabel("ATALHOS TTS • PRÉ-GERAÇÃO",this);
+     heading->setStyleSheet("color:#9fd8ef;font-weight:800;");root->addWidget(heading);
+-    auto* production=new QPushButton("ABRIR PRODUÇÃO TTS — LOCUTORES / PROMPTS / EXPORTAÇÃO",this);
+-    production->setToolTip("Abre a produção completa do TTS no mesmo Catarina Automação FM; não exige outro EXE.");
+-    root->addWidget(production);
++    // Cadastro na propria botoneira: nao exigir navegar ate PROMPTS nem digitar Codigo GRADE.
++    auto* commandRow=new QHBoxLayout;
++    commandRow->setContentsMargins(0,0,0,0);
++    auto* create=new QPushButton("+ NOVO COMANDO",this);
++    auto* production=new QPushButton("PRODUÇÃO TTS...",this);
++    create->setMinimumHeight(34);
++    production->setMinimumHeight(34);
++    create->setToolTip("Cria um atalho TTS reutilizavel e seu codigo GRADE automaticamente.");
++    production->setToolTip("Locutores, prompts, producao e exportacao de audio.");
++    commandRow->addWidget(create,1);
++    commandRow->addWidget(production,1);
++    root->addLayout(commandRow);
++    connect(create,&QPushButton::clicked,this,[this]{createShortcut();});
+     connect(production,&QPushButton::clicked,this,[this]{
+         showIntegratedTtsProduction();
+         reloadIfChanged();
+@@ -185,6 +197,149 @@
+     if(onSettingsChanged)onSettingsChanged();
+     return true;
+ }
++void TtsShortcuts::createShortcut(){
++    // Ler novamente antes de salvar: o produtor TTS pode ter alterado o cadastro.
++    QJsonObject root;
++    QFile source(catalogFile());
++    if(source.exists()){
++        if(!source.open(QIODevice::ReadOnly)){
++            QMessageBox::warning(this,"Novo comando","Nao foi possivel ler o cadastro TTS. Nenhum dado foi alterado.");
++            return;
++        }
++        const QByteArray raw=source.readAll();
++        QJsonParseError parse;
++        const QJsonDocument doc=QJsonDocument::fromJson(raw,&parse);
++        if(!doc.isObject()||parse.error!=QJsonParseError::NoError){
++            QMessageBox::warning(this,"Novo comando","O cadastro TTS existente nao e um JSON valido. Corrija-o antes de adicionar comandos.");
++            return;
++        }
++        root=doc.object();
++    }
++    const QJsonArray voices=root.value("locutores").toArray();
++    const QJsonArray programs=root.value("programas").toArray();
++    QDialog dialog(this);
++    dialog.setWindowTitle("Criar comando TTS para a botoneira");
++    dialog.resize(590,435);
++    auto* layout=new QVBoxLayout(&dialog);
++    auto* explanation=new QLabel("Cadastre uma vez e reutilize o mesmo botao na GRADE. O codigo e criado automaticamente.",&dialog);
++    explanation->setWordWrap(true);
++    layout->addWidget(explanation);
++    auto* form=new QFormLayout;
++    auto* name=new QLineEdit(&dialog);
++    name->setPlaceholderText("Nome livre para identificar o comando");
++    form->addRow("Nome do comando:",name);
++    auto* validity=new QComboBox(&dialog);
++    validity->addItem("Diario — exige texto atualizado para a data","diario");
++    validity->addItem("Permanente — nao vence no dia seguinte","permanente");
++    form->addRow("Validade:",validity);
++    auto* voice=new QComboBox(&dialog);
++    voice->addItem("Selecione um locutor",QString());
++    for(const auto& value:voices){
++        const auto v=value.toObject();
++        const QString id=v.value("id").toString();
++        const QString title=v.value("nome").toString().trimmed();
++        if(!id.isEmpty()&&!title.isEmpty())voice->addItem(title,id);
++    }
++    if(voice->count()==2)voice->setCurrentIndex(1);
++    form->addRow("Locutor TTS:",voice);
++    auto* program=new QComboBox(&dialog);
++    program->addItem("Sem programa especifico",QString());
++    for(const auto& value:programs){
++        const auto o=value.toObject();
++        const QString id=o.value("id").toString();
++        const QString title=o.value("nome").toString().trimmed();
++        if(!id.isEmpty()&&!title.isEmpty())program->addItem(title,id);
++    }
++    form->addRow("Programa (opcional):",program);
++    layout->addLayout(form);
++    auto* textLabel=new QLabel("Texto da locucao (pode atualizar depois):",&dialog);
++    layout->addWidget(textLabel);
++    auto* content=new QPlainTextEdit(&dialog);
++    content->setPlaceholderText("Digite o texto que sera narrado. Se deixar vazio, o comando fica cadastrado, mas nao gera voz ate ser preenchido.");
++    content->setMinimumHeight(125);
++    layout->addWidget(content,1);
++    auto* buttons=new QDialogButtonBox(QDialogButtonBox::Save|QDialogButtonBox::Cancel,&dialog);
++    buttons->button(QDialogButtonBox::Save)->setText("CRIAR ATALHO");
++    buttons->button(QDialogButtonBox::Cancel)->setText("Cancelar");
++    layout->addWidget(buttons);
++    connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
++    connect(buttons,&QDialogButtonBox::accepted,&dialog,[&]{
++        if(name->text().trimmed().isEmpty()){
++            QMessageBox::information(&dialog,"Nome necessario","Informe um nome para o novo comando.");
++            name->setFocus();return;
++        }
++        if(voice->currentData().toString().isEmpty()){
++            QMessageBox::information(&dialog,"Selecione o locutor",
++                "Escolha um locutor existente. Se ainda nao cadastrou, abra PRODUCAO TTS e crie-o primeiro.");
++            return;
++        }
++        dialog.accept();
++    });
++    if(dialog.exec()!=QDialog::Accepted)return;
++    // Reabrir o catalogo para nao sobrescrever cadastros salvos por outra janela.
++    if(source.exists()){
++        QFile latest(catalogFile());
++        if(!latest.open(QIODevice::ReadOnly)){
++            QMessageBox::warning(this,"Novo comando","Nao foi possivel atualizar o cadastro. Nenhum dado foi alterado.");return;
++        }
++        QJsonParseError parse;
++        const auto current=QJsonDocument::fromJson(latest.readAll(),&parse);
++        if(parse.error!=QJsonParseError::NoError||!current.isObject()){
++            QMessageBox::warning(this,"Novo comando","Cadastro alterado e invalido. Nao gravei sobre ele.");return;
++        }
++        root=current.object();
++    }
++    QJsonArray commands=root.value("comandos").toArray();
++    // Codigo gerado pelo sistema, sem exigir TTS_AC_01 nem permitir duplicatas.
++    QString id,code;
++    bool unique=false;
++    for(int attempt=0;attempt<8&&!unique;++attempt){
++        id=QUuid::createUuid().toString(QUuid::WithoutBraces);
++        code="TTS_"+QString(id).remove('-').left(12).toUpper();
++        unique=true;
++        for(const auto& item:commands){
++            const auto existing=item.toObject();
++            if(existing.value("id").toString()==id ||
++               existing.value("codigoGrade").toString().compare(code,Qt::CaseInsensitive)==0){
++                unique=false;break;
++            }
++        }
++    }
++    if(!unique){
++        QMessageBox::warning(this,"Novo comando","Nao foi possivel criar um identificador unico. Tente novamente.");return;
++    }
++    const QString newText=content->toPlainText().trimmed();
++    const QString today=QDate::currentDate().toString("yyyy-MM-dd");
++    const QJsonObject command{
++        {"id",id}, {"nome",name->text().trimmed()}, {"codigoGrade",code},
++        {"categoria",QString()}, {"modo",QStringLiteral("Programado")},
++        {"locutorId",voice->currentData().toString()},
++        {"programaId",program->currentData().toString()},
++        {"validadeAudio",validity->currentData().toString()},
++        {"textoManual",newText}, {"dataTexto",newText.isEmpty()?QString():today},
++        {"atualizadoEm",QDateTime::currentDateTime().toString(Qt::ISODate)},
++        {"prompt",QString()}, {"exemplo",QString()},
++        {"estiloTTS",QStringLiteral("natural")}, {"instrucaoVoz",QString()}
++    };
++    commands.append(command);
++    root["comandos"]=commands;
++    if(!root.contains("locutores"))root["locutores"]=QJsonArray{};
++    if(!root.contains("programas"))root["programas"]=QJsonArray{};
++    if(!root.contains("textosSalvos"))root["textosSalvos"]=QJsonArray{};
++    if(!root.contains("config"))root["config"]=QJsonObject{};
++    if(!root.contains("versao"))root["versao"]=8;
++    QSaveFile output(catalogFile());
++    const QByteArray data=QJsonDocument(root).toJson(QJsonDocument::Indented);
++    if(!output.open(QIODevice::WriteOnly)||output.write(data)!=data.size()||!output.commit()){
++        QMessageBox::warning(this,"Novo comando","Nao foi possivel salvar o novo atalho. O cadastro anterior foi preservado.");return;
++    }
++    // Sempre mostrar o novo botao, independentemente do filtro anterior.
++    program_->setCurrentIndex(0);
++    reload();
++    note("Atalho criado: "+name->text().trimmed()+". Arraste para a GRADE.");
++    if(onSettingsChanged)onSettingsChanged();
++}
++
+ void TtsShortcuts::editShortcut(const QString& id){
+     Entry entry;if(!byId(id,entry))return;
+     if(entry.isHour){
+--- REV3/src/ui/tts_shortcuts.hpp
++++ REV4/src/ui/tts_shortcuts.hpp
+@@ -33,6 +33,7 @@
+     void note(const QString& message);
+ private:
+     void render();
++    void createShortcut();
+     void editShortcut(const QString& id);
+     void deleteShortcut(const QString& id);
+     bool saveCommand(const QString& id,const QJsonObject& command);
+--- REV3/src/ui/tts_production/tts_production.cpp
++++ REV4/src/ui/tts_production/tts_production.cpp
+@@ -254,6 +254,8 @@
+     }
+ private:
+     QJsonArray voices, programs, commands, savedTexts;
++    // Estado carregado: resolve alteracoes feitas pela botoneira enquanto o produtor esta aberto.
++    QHash<QString,QJsonObject> baselineCommands_;
+     QJsonObject config;
+     QNetworkAccessManager network;
+     QTabWidget* tabs=nullptr;
+@@ -561,14 +563,75 @@
+         if (!config.contains("mixNormalize")) config["mixNormalize"]=true;
+         // Sem atalhos de exemplo obrigatorios. O operador cadastra livremente
+         // quantos comandos precisar. Cadastros existentes ficam preservados.
++        baselineCommands_.clear();
++        for(const auto& value:commands){
++            const auto command=value.toObject();
++            const QString id=command.value("id").toString();
++            if(!id.isEmpty())baselineCommands_.insert(id,command);
++        }
+         Q_UNUSED(firstLaunch);
+     }
+     void writeData() {
++        // Conciliacao por ID: o produtor pode permanecer aberto enquanto um
++        // operador cria, atualiza ou exclui atalhos diretamente na botoneira.
++        // Nao regravar uma copia obsoleta dos comandos e apagar essas alteracoes.
++        QJsonArray diskCommands;
++        QFile currentFile(dataPath());
++        if(currentFile.exists()){
++            if(!currentFile.open(QIODevice::ReadOnly)){
++                QMessageBox::warning(this,"Falha ao salvar","Nao foi possivel ler o cadastro atual. Nenhum dado foi sobrescrito.");
++                return;
++            }
++            QJsonParseError parse;
++            const auto diskDocument=QJsonDocument::fromJson(currentFile.readAll(),&parse);
++            if(parse.error!=QJsonParseError::NoError||!diskDocument.isObject()){
++                QMessageBox::warning(this,"Falha ao salvar","Cadastro alterado e invalido. Nenhum dado foi sobrescrito.");
++                return;
++            }
++            diskCommands=diskDocument.object().value("comandos").toArray();
++        }
++        QHash<QString,QJsonObject> onDisk;
++        for(const auto& value:diskCommands){
++            const auto o=value.toObject();
++            const auto id=o.value("id").toString();
++            if(!id.isEmpty())onDisk.insert(id,o);
++        }
++        QJsonArray merged;
++        for(const auto& value:commands){
++            const auto local=value.toObject();
++            const auto id=local.value("id").toString();
++            if(id.isEmpty()){merged.append(local);continue;}
++            const bool known=baselineCommands_.contains(id);
++            const bool localChanged=!known || local!=baselineCommands_.value(id);
++            if(known && !localChanged){
++                // Alterado ou excluido diretamente na botoneira: respeitar a gravacao nova.
++                if(onDisk.contains(id))merged.append(onDisk.value(id));
++            }else{
++                // Edicao explicita feita nesta janela tem prioridade.
++                merged.append(local);
++            }
++        }
++        for(const auto& value:diskCommands){
++            const auto external=value.toObject();
++            const auto id=external.value("id").toString();
++            // ID desconhecido nesta janela = comando novo criado na botoneira.
++            if(!id.isEmpty() && !baselineCommands_.contains(id) && findIndex(merged,id)<0)
++                merged.append(external);
++        }
+         const QJsonObject root{{"versao",8},{"locutores",voices},{"programas",programs},
+-                               {"comandos",commands},{"textosSalvos",savedTexts},{"config",config}};
++                               {"comandos",merged},{"textosSalvos",savedTexts},{"config",config}};
+         QSaveFile file(dataPath());
+-        if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(root).toJson(QJsonDocument::Indented))<0 || !file.commit()) {
++        const QByteArray data=QJsonDocument(root).toJson(QJsonDocument::Indented);
++        if(!file.open(QIODevice::WriteOnly) || file.write(data)!=data.size() || !file.commit()){
+             QMessageBox::warning(this,"Falha ao salvar","Nao foi possivel gravar os cadastros: " + dataPath());
++            return;
++        }
++        commands=merged;
++        baselineCommands_.clear();
++        for(const auto& value:commands){
++            const auto command=value.toObject();
++            const QString id=command.value("id").toString();
++            if(!id.isEmpty())baselineCommands_.insert(id,command);
+         }
+     }
+     static int findIndex(const QJsonArray& array, const QString& id) {
+--- REV3/GERAR_EXE_WINDOWS.bat
++++ REV4/GERAR_EXE_WINDOWS.bat
+@@ -1,7 +1,7 @@
+ @echo off
+ setlocal
+ cd /d "%~dp0"
+-title CATARINA AUTOMACAO FM R21Z18F REV3 - DIAGNOSTICO API
++title CATARINA AUTOMACAO FM R21Z18F REV4 - NOVO COMANDO TTS
+ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0COMPILAR_WINDOWS_AUTOMATICO.ps1"
+ if errorlevel 1 (
+     echo.
+@@ -10,14 +10,14 @@
+     pause
+     exit /b 1
+ )
+-if not exist "%~dp0dist\CatarinaFM_R21Z18F_REV3_API.exe" (
++if not exist "%~dp0dist\CatarinaFM_R21Z18F_REV4_ATALHOS.exe" (
+     echo Erro: EXE nao foi criado. Confira COMPILACAO_WINDOWS_LOG.txt.
+     pause
+     exit /b 2
+ )
+ echo.
+ echo EXE GERADO COM SUCESSO NA PASTA dist.
+-echo Arquivo: CatarinaFM_R21Z18F_REV3_API.exe
++echo Arquivo: CatarinaFM_R21Z18F_REV4_ATALHOS.exe
+ echo Teste com a saida AR isolada do transmissor.
+ explorer.exe "%~dp0dist"
+ pause
+--- REV3/COMPILAR_WINDOWS_AUTOMATICO.ps1
++++ REV4/COMPILAR_WINDOWS_AUTOMATICO.ps1
+@@ -58,16 +58,16 @@
+     # A R21Z18E usa um segundo nome EXCLUSIVO para impedir confusao com
+     # executaveis de outras versoes chamados CatarinaAutomacaoFM.exe.
+     # Copiar SOMENTE apos compilar e preparar todas as DLLs corretamente.
+-    $uniqueExe = Join-Path $PSScriptRoot 'dist\CatarinaFM_R21Z18F_REV3_API.exe'
++    $uniqueExe = Join-Path $PSScriptRoot 'dist\CatarinaFM_R21Z18F_REV4_ATALHOS.exe'
+     Copy-Item -LiteralPath $exe -Destination $uniqueExe -Force -ErrorAction Stop
+     if (!(Test-Path -LiteralPath $uniqueExe -PathType Leaf) -or
+         (Get-Item -LiteralPath $uniqueExe).Length -ne (Get-Item -LiteralPath $exe).Length) {
+-        throw 'Falha ao criar executavel identificado da R21Z18F REV3.'
++        throw 'Falha ao criar executavel identificado da R21Z18F REV4.'
+     }
+     $identityPath = Join-Path $PSScriptRoot 'dist\IDENTIFICACAO_DA_VERSAO.txt'
+     @(
+-        'CATARINA AUTOMACAO FM - R21Z18F REV3 - DIAGNOSTICO APIs + TTS REV2 - TESTE ISOLADO',
+-        'Executavel: CatarinaFM_R21Z18F_REV3_API.exe',
++        'CATARINA AUTOMACAO FM - R21Z18F REV4 - CADASTRO DIRETO DE ATALHOS + DIAGNOSTICO APIs + TTS REV2 - TESTE ISOLADO',
++        'Executavel: CatarinaFM_R21Z18F_REV4_ATALHOS.exe',
+         ('Compilado em: ' + (Get-Date -Format s)),
+         ('Origem: ' + $PSScriptRoot)
+     ) | Set-Content -LiteralPath $identityPath -Encoding UTF8

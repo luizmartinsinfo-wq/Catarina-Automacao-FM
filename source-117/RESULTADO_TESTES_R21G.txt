@@ -1,0 +1,6 @@
+R21G - 20/11/2026
+BASE: R21F completa (preservada, sem alteração de base anterior).
+NOVO: AGORA/PRÓXIMO únicos, cores por bloco, histórico anterior reduzido, PRÓXIMO manual com fade de saída e entrada integral do próximo.
+CORE RELEASE: 45/45 testes aprovados no Linux (CMake + Ninja, QT GUI desligado).
+CORE DEBUG: 45/45 testes aprovados no Linux (CMake + Ninja, QT GUI desligado).
+PENDENTE: compilar Qt 6 no Windows e confirmar comportamento AUDÍVEL do fade, da trilha em loop, PAUSA e FIXO.
