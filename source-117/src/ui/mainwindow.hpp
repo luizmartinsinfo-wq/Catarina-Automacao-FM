@@ -212,7 +212,7 @@ private:
     void playCurrentOrSkip(const QString& initialDate=QString());
     bool isHoraCertaItem(const catarina::Item& item) const;
     bool isRefrainTts(const catarina::Item& item) const;
-    bool startMixOnPlay();
+    bool startMixOnPlay(qint64 recoveryOffsetMs=0,qint64 expectedUsefulDurationMs=0);
     void refillMixOnPlay(const std::string& tailId,bool manual=false);
     bool loadMixData(std::vector<catarina::Item>& items,
         std::vector<catarina::mix::Profile>& profiles,
@@ -564,6 +564,7 @@ private:
     bool recoveryHold_ = false;
     QList<qint64> remoteFailureTimes_;
     quint64 remoteRecoverySerial_=0;
+    QSet<QString> remoteRetriedOccurrences_;
     std::function<void()> recoveryCheckpointWriter_;
     QTimer* automaticBackupTimer_ = nullptr;
     bool automaticBackupBusy_ = false;
