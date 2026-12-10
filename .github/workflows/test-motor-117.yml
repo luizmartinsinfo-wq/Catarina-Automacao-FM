@@ -51,6 +51,9 @@ jobs:
           grep -q '"intent":"stop"' "$tmp/status.json"
           # Validate the real mixer IPC contract without requiring a sound card.
           "$exe" --request "$name" '{"op":"mix_status"}' | grep -q '"active":false'
+          if "$exe" --request "$name" '{"op":"mix_attach","session":"invalid","current":"ci-1","route":"invalid"}'; then echo 'Inactive session attached'; exit 1; fi
+          if "$exe" --request "$name" '{"op":"mix_stop","expectedSession":"stale"}'; then echo 'Stale controller stopped session'; exit 1; fi
+          if "$exe" --request "$name" '{"op":"mix_release_idle","expectedSession":"stale"}'; then echo 'Stale controller released worker'; exit 1; fi
           printf 'test file for contract validation only' > "$tmp/mix-fixture.wav"
           audio="$(cygpath -m "$tmp/mix-fixture.wav")"
           date="$(date +%F)"
