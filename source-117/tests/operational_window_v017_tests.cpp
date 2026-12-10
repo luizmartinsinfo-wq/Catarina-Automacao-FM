@@ -116,6 +116,11 @@ int main(){try{
     CHECK(streamNext.items.size()==3&&streamNext.items[0].id=="v"&&streamNext.items[2].id=="m");
     CHECK(streamNext.blockIds[0]=="S"&&streamNext.blockIds[1]=="C");
     CHECK(afterStreamWindow(afterStream,1).items.size()==1);
+    CHECK(verifiedStreamRecoveryAdvance(afterStream,{"v"}));
+    CHECK(verifiedStreamRecoveryAdvance(afterStream,{"v","c","m"}));
+    CHECK(!verifiedStreamRecoveryAdvance(afterStream,{"c","m"}));
+    CHECK(!verifiedStreamRecoveryAdvance(afterStream,{"v","m"}));
+    CHECK(!verifiedStreamRecoveryAdvance(afterStream,{"v","c","m","fixed"}));
     CHECK(afterStream.insertItem("C",a("pause",ItemType::Pause),"c"));
     CHECK(afterStreamWindow(afterStream).items.size()==1);
     CHECK(afterStream.deleteItem("pause"));

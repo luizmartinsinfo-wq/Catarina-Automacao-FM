@@ -471,10 +471,11 @@ public:
 #ifndef Q_OS_WIN
         why="Reinicio independente disponivel no Windows";return false;
 #endif
-        if(!active_||uncertain_||paused_||auxiliary_||streamMode_||!workerOwned_||
-           !hasFreshAudiblePoint(current_.toStdString())||current_.isEmpty()||
-           currentRemaining()<45000||(next_&&*next_<45000)){
-            why="Aguarde uma musica estavel com pelo menos 45 segundos antes da proxima entrada.";return false;
+        if(!active_||uncertain_||paused_||auxiliary_||!workerOwned_||current_.isEmpty()||
+           (!streamMode_&&!waitingFixed_&&(!hasFreshAudiblePoint(current_.toStdString())||
+           currentRemaining()<45000||(next_&&*next_<45000)))||
+           (streamMode_&&currentRemaining()<45000)){
+            why="Aguarde uma ocorrencia estavel antes do reinicio da interface.";return false;
         }
         auto r=command({{"op","mix_attach"},{"session",sessionId_},{"current",current_},
                         {"route",QString::fromLatin1(route_.id().toBase64())}},why);
@@ -570,7 +571,8 @@ public:
         adopted_=true;workerOwned_=true;active_=true;uncertain_=false;
         pid_=snapshot.value("pid").toInteger();seq_=snapshot.value("seq").toInteger();
         route_=route;items_=items;blocks_=blocks;statusFields(snapshot);
-        lastAudibleId_=current_;workerHealth_.start();poll_.start();
+        streamMode_=snapshot.value("stream").toBool();streamNextRequest_={};
+        lastAudibleId_=(streamMode_||waitingFixed_)?QString():current_;workerHealth_.start();poll_.start();
         return true;
     }
     bool hasFreshAudiblePoint(const std::string& id)const{

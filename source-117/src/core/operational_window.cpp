@@ -127,6 +127,16 @@ bool verifiedRecoveryAdvance(const Timeline& timeline,const std::vector<std::str
     }
     return true;
 }
+bool verifiedStreamRecoveryAdvance(const Timeline& timeline,const std::vector<std::string>& observed){
+    if(observed.empty()||observed.size()>8)return false;
+    const auto expected=afterStreamWindow(timeline,observed.size());
+    if(expected.items.size()!=observed.size())return false;
+    for(std::size_t i=0;i<observed.size();++i){
+        const auto& item=expected.items[i];
+        if(item.id!=observed[i]||(item.type!=ItemType::Music&&item.type!=ItemType::Vinheta&&item.type!=ItemType::Commercial))return false;
+    }
+    return true;
+}
 bool preparedFutureMatches(const Timeline& timeline, const std::vector<Item>& prepared,
                            const std::vector<std::string>& blockIds){
     if(prepared.size()<2 || prepared.size()>16 || blockIds.size()!=prepared.size())return false;

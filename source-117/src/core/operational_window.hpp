@@ -26,6 +26,8 @@ OperationalWindow fixedAudioWindow(const Timeline& timeline,const std::string& b
 std::string rigidWaitPredecessor(const Timeline& timeline,const std::string& blockId);
 // Prove an observed cue prefix without crossing operational barriers.
 bool verifiedRecoveryAdvance(const Timeline& timeline,const std::vector<std::string>& observed);
+// Prove a natural stream-to-file return from the checkpoint stream.
+bool verifiedStreamRecoveryAdvance(const Timeline& timeline,const std::vector<std::string>& observed);
 // True only if the entire prepared prefix after NO AR is still exact.
 // A zero-length future must be refreshed to discover a new insertion.
 bool preparedFutureMatches(const Timeline& timeline, const std::vector<Item>& prepared,

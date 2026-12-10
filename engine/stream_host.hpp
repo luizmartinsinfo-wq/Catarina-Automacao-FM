@@ -52,6 +52,9 @@ public:
     bool active()const{return active_;}
     bool connected()const{return active_&&connected_;}
     QString id()const{return id_;}
+    QString url()const{return url_.toString(QUrl::FullyEncoded);}
+    qint64 startTime()const{return active_?start_:0;}
+    qint64 endTime()const{return active_?end_:0;}
     QString error()const{return error_;}
     QString meters()const{return fx_&&fx_->playing()?fx_->meters():QString();}
     qint64 duration()const{return active_?end_-start_:0;}

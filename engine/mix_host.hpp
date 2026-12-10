@@ -451,15 +451,35 @@ public:
         const auto op=r.value("op").toString();
         if(op=="mix_status")return status(r.value("after").toInteger());
         if(op=="mix_attach"){
-            if(!mix.active()||mix.paused()||sessionId_.isEmpty()||day!=today()||
+            if(!active()||mix.paused()||sessionId_.isEmpty()||day!=today()||
                r.value("session").toString()!=sessionId_||
-               r.value("route").toString()!=sessionRoute_||
-               mix.currentDuration()<=0)
+               r.value("route").toString()!=sessionRoute_)
                 return reject("live session does not match recovery checkpoint");
             const auto checkpointId=r.value("current").toString();
+            if(checkpointId.isEmpty())return reject("missing recovery occurrence");
+            // An exact stream or timed wait can be adopted without opening a
+            // second decoder. The GUI independently proves URL/slot/identity.
+            if(stream.active()||waitingRigidStream_){
+                const auto id=stream.active()?stream.id():lastCueId_;
+                if(id!=checkpointId)return reject("stream or waiting cursor changed");
+                auto result=status(sequence);
+                result.insert("live",QJsonArray{QJsonObject{{"id",id}}});
+                result.insert("advance",QJsonArray{id});
+                if(stream.active()){
+                    result.insert("streamUrl",stream.url());
+                    result.insert("streamStart",stream.startTime());
+                    result.insert("streamEnd",stream.endTime());
+                }else{
+                    result.insert("waitingBlock",rigidBlock_);
+                    result.insert("waitingAfter",rigidStream_.value("after"));
+                }
+                return result;
+            }
+            if(!mix.active()||mix.currentDuration()<=0)return reject("no audible mix to attach");
             const auto liveId=QString::fromStdString(mix.currentCueItemId());
             if(checkpointId.isEmpty()||liveId.isEmpty())return reject("missing recovery occurrence");
             QJsonArray advance;
+            QString streamOrigin;
             if(checkpointId==liveId)advance.append(liveId);
             else{
                 // Prove forward movement using actual cues from this session.
@@ -468,14 +488,18 @@ public:
                     const auto e=value.toObject();
                     if(e.value("seq").toInteger()<=sessionStartSequence_)continue;
                     const auto type=e.value("type").toString(),id=e.value("id").toString();
-                    if(type=="cue"&&id==checkpointId){advance=QJsonArray{};advance.append(id);found=true;continue;}
+                    if(type=="stream_resumed"&&id==checkpointId){
+                        advance=QJsonArray{};found=true;streamOrigin=id;continue;
+                    }
+                    if(type=="cue"&&id==checkpointId){advance=QJsonArray{};advance.append(id);found=true;streamOrigin.clear();continue;}
                     if(!found)continue;
-                    if(type=="stop"||type=="complete"||type=="failure"||type=="fixed_due"||type=="fixed_flex_limit"||type=="stream_start"){
-                        found=false;advance=QJsonArray{};continue;
+                    if(type=="stop"||type=="complete"||type=="failure"||type=="fixed_due"||type=="fixed_flex_limit"||
+                       type=="stream_start"||type=="fixed_audio_started"||type=="fixed_stream_started"){
+                        found=false;advance=QJsonArray{};streamOrigin.clear();continue;
                     }
                     if(type=="cue")advance.append(id);
                 }
-                if(!found||advance.size()<2||advance.size()>8||advance.last().toString()!=liveId)
+                if(!found||advance.size()<(streamOrigin.isEmpty()?2:1)||advance.size()>8||advance.last().toString()!=liveId)
                     return reject("live advancement not proven");
             }
             auto items=mix.liveItems();auto blocks=mix.liveBlocks();
@@ -499,7 +523,9 @@ public:
                     {"block",QString::fromStdString(blocks[n])},{"type",int(item.type)}});
             }
             if(live.size()>16)return reject("live snapshot exceeds recovery window");
-            auto result=status(sequence);result.insert("live",live);result.insert("advance",advance);return result;
+            auto result=status(sequence);result.insert("live",live);result.insert("advance",advance);
+            if(!streamOrigin.isEmpty())result.insert("streamOrigin",streamOrigin);
+            return result;
         }
         if(r.contains("expectedSession")&&r.value("expectedSession").toString()!=sessionId_)
             return reject("stale session token");
@@ -525,7 +551,7 @@ public:
                !stream.start(r.value("id").toString(),QUrl(r.value("url").toString(),QUrl::StrictMode),dev,start,end,volume.toDouble()))
                 return reject("invalid stream, time window or output");
             background.stopAll();backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();clearReserve();acceptedIds.clear();intros.clear();preparedTts_.clear();recoveredId.clear();recoveredOffset=0;lastError.clear();
-            day=today();sessionId_=QUuid::createUuid().toString(QUuid::WithoutBraces);
+            day=today();sessionStartSequence_=sequence;sessionId_=QUuid::createUuid().toString(QUuid::WithoutBraces);
             sessionRoute_=QString::fromLatin1(dev.id().toBase64());commandedVolume_=volume.toDouble();
             clearRigidGuard();clearFlexGuard();streamNext_={};
             Batch next;QString why;

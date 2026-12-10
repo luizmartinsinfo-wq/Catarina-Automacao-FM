@@ -1537,38 +1537,26 @@ void MainWindow::buildCenterArea() {
     auto* viewControls=new QHBoxLayout;
     // R21U: controles curtos e legíveis, sem cortar palavras no painel estreito.
     auto* holdButton=new QPushButton;
-    const QList<int> holdTimes{0,5,10,30,60,120,180,240,300,600};
+    const QList<int> holdTimes{0,5,10,60,120};
     const auto updateHoldButton=[holdButton]{
         const int seconds=QSettings().value("playlist/holdSeconds",120).toInt();
         holdButton->setText(seconds==0?QString("C OFF"):seconds<60?QString("C %1s").arg(seconds):QString("C %1m").arg(seconds/60));
-        holdButton->setToolTip("Retorno automático ao AR após inatividade. Clique para escolher o tempo; OFF desativa a centralização automática; AGORA (T) centraliza manualmente.");
+        holdButton->setToolTip("Retorno automático ao AR após inatividade. Clique para alternar OFF / 5s / 10s / 1min / 2min; AGORA (T) centraliza manualmente.");
     };
     if(!holdTimes.contains(QSettings().value("playlist/holdSeconds",120).toInt()))
         QSettings().setValue("playlist/holdSeconds",120);
     updateHoldButton();
     holdButton->setObjectName("playlistCentralizationButton");
-    auto* holdMenu=new QMenu(holdButton);
-    holdButton->setMenu(holdMenu);
-    for(const int seconds:holdTimes){
-        const QString label=seconds==0?QString("Desativar centralização automática"):
-            seconds<60?QString("%1 segundos").arg(seconds):
-            seconds==60?QString("1 minuto"):QString("%1 minutos").arg(seconds/60);
-        auto* option=holdMenu->addAction(label);
-        option->setCheckable(true);
-        option->setData(seconds);
-        connect(option,&QAction::triggered,this,[this,seconds,updateHoldButton]{
-            QSettings().setValue("playlist/holdSeconds",seconds);
-            QSettings().sync();
-            updateHoldButton();
-            if(playlistIdleTimer_){
-                if(seconds==0)playlistIdleTimer_->stop();
-                else if(playlistEditingHold_)playlistIdleTimer_->start(seconds*1000);
-            }
-        });
-    }
-    connect(holdMenu,&QMenu::aboutToShow,this,[holdMenu]{
-        const int seconds=QSettings().value("playlist/holdSeconds",120).toInt();
-        for(auto* option:holdMenu->actions())option->setChecked(option->data().toInt()==seconds);
+    connect(holdButton,&QPushButton::clicked,this,[this,holdTimes,updateHoldButton]{
+        const int old=QSettings().value("playlist/holdSeconds",120).toInt();
+        const auto index=holdTimes.indexOf(old);
+        const int seconds=holdTimes.at((index+1)%holdTimes.size());
+        QSettings().setValue("playlist/holdSeconds",seconds);QSettings().sync();
+        updateHoldButton();
+        if(playlistIdleTimer_){
+            if(seconds==0)playlistIdleTimer_->stop();
+            else if(playlistEditingHold_)playlistIdleTimer_->start(seconds*1000);
+        }
     });
     auto* goOnAir=new QPushButton("AGORA (T)");
     goOnAir->setToolTip("Centralizar no áudio NO AR / GRADE (atalho T).");
@@ -8728,11 +8716,53 @@ void MainWindow::offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QSt
                 int count=0;
                 while(timeline_.current()&&timeline_.current()->id!=checkpointId&&count++<100000)
                     if(!timeline_.next())break;
+                const bool inStream=snapshot.value("stream").toBool();
+                const bool inWait=snapshot.value("waitingFixed").toBool();
+                if(inStream||inWait){
+                    const auto current=timeline_.current();
+                    const auto blockId=timeline_.currentBlockId();
+                    bool valid=current&&blockId&&current->id==checkpointId&&checkpointId==currentId;
+                    QDateTime begin,end;
+                    if(valid&&inStream){
+                        const auto startMs=snapshot.value("streamStart").toInteger();
+                        const auto endMs=snapshot.value("streamEnd").toInteger();
+                        begin=QDateTime::fromMSecsSinceEpoch(startMs);
+                        end=QDateTime::fromMSecsSinceEpoch(endMs);
+                        valid=catarina::streaming::isItem(*current)&&
+                            QUrl(toQt(current->path),QUrl::StrictMode).toString(QUrl::FullyEncoded)==snapshot.value("streamUrl").toString()&&
+                            startMs>0&&endMs>QDateTime::currentMSecsSinceEpoch()&&endMs-startMs==qint64(current->durationSeconds)*1000;
+                    }else if(valid){
+                        const auto target=toStd(snapshot.value("waitingBlock").toString());
+                        valid=!target.empty()&&snapshot.value("waitingAfter").toString()==previous&&
+                            catarina::mix::rigidWaitPredecessor(timeline_,target)==checkpointId&&
+                            snapshot.value("rigidDeadline").toInteger()>=QDateTime::currentMSecsSinceEpoch();
+                    }
+                    if(!valid||!remote->attachSurvivingSession(snapshot,arOutput_->device(),{*current},{*blockId},motorWhy)){
+                        timeline_.stop();rejected("reconexao de streaming/FIXO nao comprovada: "+motorWhy);
+                        refreshPlaylist();refreshNowPlaying();return;
+                    }
+                    if(inStream){
+                        streamId_=previous;streamStart_=begin;streamEnd_=end;
+                        streamConnected_=remote->streamConnected();streamFault_=false;
+                    }
+                    recoveryReady_=false;recoveryHold_=false;mixRevision_=timeline_.revision();
+                    if(scanningDurations_)finishDurationScan("reconexao ao motor AR");
+                    appendOccurrence("MOTOR_AR_RECONECTADO",previous+" | streaming/FIXO preservado");
+                    if(recoveryCheckpointWriter_)recoveryCheckpointWriter_();
+                    refreshPlaylist();refreshNowPlaying();updateRds();tickFixedSchedule();
+                    return;
+                }
                 std::vector<std::string> observed;
                 const auto advanced=snapshot.value("advance").toArray();
                 if(advanced.size()<=8)for(const auto& cue:advanced)observed.push_back(toStd(cue.toString()));
-                bool proven=!observed.empty()&&observed.back()==currentId&&
-                    catarina::mix::verifiedRecoveryAdvance(timeline_,observed);
+                bool proven=false;
+                if(snapshot.value("streamOrigin").toString()==previous&&!observed.empty()){
+                    proven=observed.back()==currentId&&catarina::mix::verifiedStreamRecoveryAdvance(timeline_,observed);
+                    if(proven)proven=timeline_.next();
+                }else{
+                    proven=!observed.empty()&&observed.back()==currentId&&
+                        catarina::mix::verifiedRecoveryAdvance(timeline_,observed);
+                }
                 for(const auto& id:observed)if(backgroundIntroForItem(id)>=0)proven=false;
                 if(!proven){
                     timeline_.stop();timeline_.clearQueuedIds();
@@ -10179,7 +10209,7 @@ void MainWindow::requestInterfaceRestart(){
     auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);
     const auto current=timeline_.current();
     QString why;
-    if(!remote||!current||current->type!=ItemType::Music||!timeline_.hasStarted()||
+    if(!remote||!current||(current->type!=ItemType::Music&&!remote->streamMode()&&!remote->waitingForFixed())||!timeline_.hasStarted()||
        !arRouteReady()||unsavedChanges_||loading_||transitioning_||fixedFading_||
        manuallyPaused_||programmedPause_||programmedLeituraActive()||horaCertaActive_||
        !fixedJournalUsable_||!interfaceRestartHandler_){
