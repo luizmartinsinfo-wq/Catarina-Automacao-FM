@@ -3939,7 +3939,7 @@ void MainWindow::buildConnections() {
         if(fixedFading_)applyFixedFadeVolume();
         else {
             if (!transitioning_) arOutput_->setVolume(catarina::filevolume::output(value/100.0,directVolumePercent_));
-            airMix_->setMasterVolume(value/100.0);
+            airMix_->setMasterVolume(arOutput_->isMuted()?0.:value/100.0);
             if(streamFx_)streamFx_->setMaster(arOutput_->isMuted()?0.:value/100.);
             if(horaMix_)horaMix_->setMasterVolume(arOutput_->isMuted()?0.0:value/100.0);
             if(voiceBackground_)voiceBackground_->setMaster(value/100.0,arOutput_->isMuted());
@@ -3959,6 +3959,7 @@ void MainWindow::buildConnections() {
     connect(arOutput_,&QAudioOutput::mutedChanged,this,[this](bool muted){
         if(fixedFading_){applyFixedFadeVolume();return;}
         if(streamFx_)streamFx_->setMaster(muted?0.:arVolume_->value()/100.);
+        if(dynamic_cast<RemoteAirMixSession*>(airMix_))airMix_->setMasterVolume(muted?0.:arVolume_->value()/100.);
         if(horaMix_)horaMix_->setMasterVolume(muted?0.0:arVolume_->value()/100.0);
         if(voiceBackground_)voiceBackground_->setMaster(arVolume_->value()/100.0,muted);
         updateProgrammedLeituraVolume(muted?0.0:arVolume_->value()/100.0);
@@ -4127,6 +4128,7 @@ void MainWindow::buildConnections() {
                 :"FIM DA INTRO / ENTRADA DO VOCAL";
         }
         if(streamActive&&streamFx_&&streamFx_->playing())introText=streamFx_->meters();
+        if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);streamActive&&remote&&remote->streamMode()&&remote->streamConnected())introText=remote->streamMeters();
         introLabel_->setText(introText);
         refreshPremiumTimer(position,duration);
         updateRds(); // verifica o NO AR real; so grava em caso de mudanca
@@ -8799,7 +8801,7 @@ void MainWindow::applyFixedFadeVolume(){
     const double faded=master*fixedFadeGain_;
     const bool muted=arOutput_->isMuted();
     arOutput_->setVolume(catarina::filevolume::output(master,directVolumePercent_,fixedFadeGain_));
-    airMix_->setMasterVolume(faded);
+    airMix_->setMasterVolume(muted?0.:faded);
     if(horaMix_)horaMix_->setMasterVolume(muted?0.0:faded);
     if(streamFx_)streamFx_->setMaster(muted?0.0:faded);
     if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);remote&&remote->streamMode())remote->setMasterVolume(muted?0.:faded);
