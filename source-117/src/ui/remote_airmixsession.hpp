@@ -24,6 +24,7 @@ class RemoteAirMixSession final : public AirMixSession {
     bool active_=false,paused_=false,uncertain_=false,stopping_=false;
     bool workerOwned_=false,adopted_=false;
     QString sessionId_;
+    QJsonObject rigidGuard_;
     bool volumeTurn_=true;
     qint64 seq_=0,pid_=0,position_=0,duration_=0;
     quint64 epoch_=0;
@@ -177,6 +178,11 @@ class RemoteAirMixSession final : public AirMixSession {
                 if(onVoiceFinished)onVoiceFinished(id);
             }else if(type=="prefetch_warning"){
                 if(onPrefetchWarning)onPrefetchWarning(e.value("detail").toString());
+            }else if(type=="fixed_due"){
+                active_=false;paused_=false;rigidGuard_={};
+                if(onRigidDue)onRigidDue(id,e.value("detail").toString());
+                else if(onFailure)onFailure("FIXO chegou sem controlador operacional");
+                return;
             }else if(type=="complete"){
                 active_=false;paused_=false;
                 if(onComplete)onComplete();
@@ -266,6 +272,7 @@ public:
     // Only a positively observed worker exit permits automatic recovery.
     // An IPC timeout by itself never authorizes another audio process.
     std::function<void(const std::string&)> onWorkerExited;
+    std::function<void(const std::string&,const QString&)> onRigidDue;
     explicit RemoteAirMixSession(QObject* parent=nullptr):AirMixSession(parent){
         folder_=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/MotorAR";
         socket_="CatarinaMotorAR-"+QString::fromLatin1(QCryptographicHash::hash(folder_.toUtf8(),QCryptographicHash::Sha256).toHex().left(24));
@@ -299,6 +306,16 @@ public:
         }else terminateOwned();
     }
     bool readyForPlayback(QString& why){return ensure(why);}
+    bool syncRigidGuard(const QString& slot,const QString& block,qint64 deadline,double base,QString& why){
+        if(!active_||uncertain_)return false;
+        QJsonObject r{{"op","mix_rigid_guard"}};
+        if(slot.isEmpty())r.insert("clear",true);
+        else {r.insert("slot",slot);r.insert("block",block);
+            r.insert("deadline",deadline);r.insert("baseVolume",std::clamp(base,0.,1.));}
+        if(r==rigidGuard_)return true;
+        if(!control(r,why))return false;
+        rigidGuard_=r;return true;
+    }
     QString recoverySession() const{return active_&&!uncertain_?sessionId_:QString();}
     QJsonObject inspectSurvivingSession(const QString& token,const QString& expectedCurrent,
                                         const QByteArray& route,QString& why){
@@ -340,7 +357,7 @@ public:
             r.insert("recoveryOffsetMs",recoveryOffsetMs);
             r.insert("recoveryDurationMs",expectedUsefulDurationMs);
         }
-        route_=route;items_=items;blocks_=blocks;lastAudibleId_.clear();statusAge_.invalidate();
+        route_=route;items_=items;blocks_=blocks;lastAudibleId_.clear();statusAge_.invalidate();rigidGuard_={};
         const auto result=command(r,why);
         if(!confirmed(result,why)){
             // A timed-out start may already be audible. Kill the owned child,
@@ -395,7 +412,7 @@ public:
     }
     void stop() override{
         if(stopping_)return;
-        stopping_=true;++epoch_;volume_.reset();
+        stopping_=true;++epoch_;volume_.reset();rigidGuard_={};
         if(workerOwned_&&(adopted_||worker_.state()==QProcess::Running)){
             QString why;const auto r=command({{"op","mix_stop"}},why);
             if(!confirmed(r,why)||r.value("active").toBool())terminateOwned();
