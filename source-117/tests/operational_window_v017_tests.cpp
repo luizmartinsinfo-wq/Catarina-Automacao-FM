@@ -68,6 +68,12 @@ int main(){try{
     CHECK(f.startFromBeginning());
     CHECK(!verifiedRecoveryAdvance(f,{"m","fixed"}));
     CHECK(rigidWaitPredecessor(f,"F")=="m");
+    const auto fixedAudio=fixedAudioWindow(f,"F");
+    CHECK(fixedAudio.items.size()==2&&fixedAudio.items[0].id=="fixed"&&fixedAudio.items[1].id=="after");
+    CHECK(fixedAudio.blockIds[0]=="F"&&fixedAudio.blockIds[1]=="B");
+    CHECK(fixedAudioWindow(f,"F",1).items.size()==1);
+    CHECK(fixedAudioWindow(f,"B").items.empty());
+    CHECK(fixedAudioWindow(f,"A").items.empty());
     CHECK(rigidWaitPredecessor(f,"A").empty());
     CHECK(rigidWaitPredecessor(f,"B").empty());
     CHECK(f.insertItem("A",a("extra"),{},InsertSide::After));

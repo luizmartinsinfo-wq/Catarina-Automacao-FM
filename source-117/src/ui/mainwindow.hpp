@@ -205,6 +205,7 @@ private:
     void dropLibraryCommand(const QString& name,int row,bool after);
     bool configureStreaming(catarina::Item* item=nullptr,const QString& initialUrl=QString());
     QJsonObject streamContinuation(const catarina::Timeline& source,const QDateTime& end);
+    QJsonObject fixedAudioPreparation(const std::string& blockId);
     void beginStreaming(const catarina::Item& item);
     void tickStreaming();
     void resetStreaming();
@@ -261,7 +262,9 @@ private:
     void appendOccurrence(const QString& category, const QString& detail);
     void showOccurrences();
     void fireFixedBlock(const std::string& id, const QString& slot, bool audioFinished=false,
-                        const QString& motorStreamId={});
+                        const QString& motorStreamId={},
+                        const std::vector<catarina::Item>& motorItems={},
+                        const std::vector<std::string>& motorBlocks={});
     std::optional<std::int64_t> fixedMilliseconds(const catarina::Block& block) const;
     void updateDuration(qint64 milliseconds);
     void markManualBlock(const std::string& id);

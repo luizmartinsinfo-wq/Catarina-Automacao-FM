@@ -81,6 +81,10 @@ class MotorMixHost final {
         // completion remains an existing scheduler callback.
         const auto slot=rigidDue?rigidSlot_:flexSlot_;
         const auto block=rigidDue?rigidBlock_:flexBlock_;
+        if(rigidDue&&rigidStream_.contains("audio")){
+            dispatchFixedAudio(rigidStream_,slot,block,now);
+            return;
+        }
         if(rigidDue&&!rigidStream_.isEmpty()){
             // A complete, explicitly armed stream target. The motor owns
             // the clock and reserves the shared slot BEFORE cutting output.
@@ -254,6 +258,43 @@ class MotorMixHost final {
         }
         // The event contains descriptors rather than audio/profile data.
         return true;
+    }
+    void dispatchFixedAudio(const QJsonObject& prepared,const QString& slot,const QString& block,qint64 now){
+        const auto plan=prepared;
+        Batch batch;QString why;
+        const auto dev=findDevice(QByteArray::fromBase64(sessionRoute_.toLatin1()));
+        const double volume=std::min(commandedVolume_,rigidBaseVolume_);
+        std::set<std::string> reservedSlots;
+        if(dev.isNull()||now>rigidDeadline_+5000||
+           !validateStreamNext(plan.value("audio").toObject(),QString(),batch,why)||
+           batch.blocks.empty()||QString::fromStdString(batch.blocks.front())!=block||
+           !FixoJournal::reserve(plan.value("journal").toString(),slot,block,"MOTOR_FIXO_AUDIO",reservedSlots,why)){
+            const bool waiting=waitingRigidStream_;
+            commandedVolume_=volume;clearRigidGuard();clearFlexGuard();
+            event("fixed_stream_rejected",block,why.isEmpty()?QString("invalid fixed audio or output"):why);
+            if(waiting)event("complete");
+            return;
+        }
+        clearReserve();mix.stop();stream.stop();background.stopAll();streamNext_={};
+        backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();intros=batch.intros;acceptedIds.clear();
+        recoveredId.clear();recoveredOffset=0;lastCueId_.clear();lastError.clear();
+        audioRoute_=dev;commandedVolume_=volume;
+        clearRigidGuard();clearFlexGuard();
+        QJsonArray live;
+        for(std::size_t i=0;i<batch.items.size();++i){
+            const auto& item=batch.items[i];const auto id=QString::fromStdString(item.id);
+            acceptedIds.insert(id);
+            live.append(QJsonObject{{"id",id},{"code",QString::fromStdString(item.code)},
+                {"title",QString::fromStdString(item.title)},{"path",QString::fromStdString(item.path)},
+                {"type",int(item.type)},{"block",QString::fromStdString(batch.blocks[i])}});
+        }
+        if(batch.items.size()>2){reserve_=batch;batch.items.resize(2);batch.profiles.resize(2);batch.markers.resize(2);batch.blocks.resize(2);}
+        sessionStartSequence_=sequence;
+        event("fixed_audio_started",block,slot,{{"live",live}});
+        if(!mix.start(batch.items,batch.profiles,dev,volume,batch.markers,batch.blocks,why)){
+            clearReserve();mix.stop();acceptedIds.clear();lastError=why.isEmpty()?QString("fixed audio failed to start"):why;
+            event("failure",{},lastError);
+        }
     }
     bool resumeAfterStream(const QString& streamId){
         const auto plan=streamNext_;streamNext_={};
@@ -578,16 +619,25 @@ public:
                 prepared=r.value("preparedStream").toObject();
                 const auto id=prepared.value("id").toString(),after=prepared.value("after").toString();
                 if(after.size()>512||(!after.isEmpty()&&after==id))return reject("invalid preceding occurrence");
-                const QUrl url(prepared.value("url").toString(),QUrl::StrictMode);
                 const QFileInfo journal(prepared.value("journal").toString());
                 qint64 end=0;
-                if(id.isEmpty()||id.size()>512||!url.isValid()||url.host().isEmpty()||!url.userInfo().isEmpty()||
-                   (url.scheme()!="http"&&url.scheme()!="https")||
+                if(id.isEmpty()||id.size()>512||
                    !journal.isAbsolute()||journal.fileName()!="fixos_executados_v1.json"||
                    !QFileInfo(journal.absolutePath()).isDir()||
                    !integer(prepared,"end",end,1,9007199254740991LL)||
                    end<=deadline||end-deadline>86400000)
-                    return reject("invalid prepared fixed stream target");
+                    return reject("invalid prepared fixed target");
+                if(prepared.contains("audio")){
+                    Batch audio;QString why;
+                    if(!validateStreamNext(prepared.value("audio").toObject(),QString(),audio,why)||
+                       audio.blocks.empty()||QString::fromStdString(audio.blocks.front())!=block||
+                       QString::fromStdString(audio.items.front().id)!=id||end!=deadline+5000)
+                        return reject("invalid fixed audio batch: "+why);
+                }else{
+                    const QUrl url(prepared.value("url").toString(),QUrl::StrictMode);
+                    if(!url.isValid()||url.host().isEmpty()||!url.userInfo().isEmpty()||
+                       (url.scheme()!="http"&&url.scheme()!="https"))return reject("invalid prepared fixed stream target");
+                }
             }
             if(!prepared.isEmpty()){
                 const auto next=prepared.value("next").toObject();

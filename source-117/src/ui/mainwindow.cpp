@@ -564,6 +564,19 @@ MainWindow::MainWindow() {
             if(!timeline_.currentBlockId()||*timeline_.currentBlockId()!=block)
                 mixSessionFailed("Limite flexível atingido; falha ao confirmar bloco.");
         };
+        remote->onFixedAudioStarted=[this](const std::string& block,const QString& slot,std::vector<Item>& items,const std::vector<std::string>& blocks){
+            const auto expected=catarina::mix::fixedAudioWindow(timeline_,block,items.size());
+            if(items.empty()||expected.items.size()!=items.size()||expected.blockIds!=blocks)return false;
+            for(std::size_t i=0;i<items.size();++i){
+                const auto& a=items[i];const auto& b=expected.items[i];
+                if(a.id!=b.id||a.path!=b.path||a.code!=b.code||a.type!=b.type)return false;
+            }
+            items=expected.items;
+            fireFixedBlock(block,slot,false,QString(),items,blocks);
+            const auto current=timeline_.current();
+            const auto active=timeline_.currentBlockId();
+            return current&&active&&*active==block&&current->id==items.front().id;
+        };
         remote->onFixedStreamStarted=[this](const std::string& block,const QString& slot,const QString& streamId){
             fireFixedBlock(block,slot,false,streamId);
             if(!timeline_.currentBlockId()||*timeline_.currentBlockId()!=block||
@@ -7476,6 +7489,36 @@ QJsonObject MainWindow::streamContinuation(const catarina::Timeline& source,cons
     }
     streamContinuationCache_.insert(key,result);return result;
 }
+QJsonObject MainWindow::fixedAudioPreparation(const std::string& blockId){
+    if(unsavedChanges_||!fixedJournalUsable_||!mixOnPlay_||!mixOnPlay_->isChecked())return {};
+    const auto epoch=QDateTime::currentMSecsSinceEpoch();
+    if(streamContinuationContent_!=timeline_.contentToken()||epoch<streamContinuationAt_||epoch-streamContinuationAt_>=30000){
+        streamContinuationCache_.clear();streamContinuationContent_=timeline_.contentToken();streamContinuationAt_=epoch;
+    }
+    const QString key=QString("FIXO|")+toQt(blockId);
+    if(streamContinuationCache_.contains(key))return streamContinuationCache_.value(key);
+    auto future=catarina::mix::fixedAudioWindow(timeline_,blockId);
+    std::size_t count=0;
+    for(const auto& item:future.items){
+        const QFileInfo f(toQt(item.path));
+        if(!f.isFile()||!f.isReadable()||backgroundIntroForItem(item.id)>=0||isHoraCertaItem(item)||isRefrainTts(item))break;
+        ++count;
+    }
+    future.items.resize(count);future.blockIds.resize(count);
+    QJsonObject result;
+    if(count){
+        std::vector<catarina::mix::Profile> rules;
+        std::vector<std::optional<catarina::AudioMarkers>> markers;QString why;
+        const auto original=future.items;
+        if(loadMixData(future.items,rules,markers,why)){
+            std::size_t valid=0;
+            while(valid<count&&future.items[valid].type==original[valid].type)++valid;
+            future.items.resize(valid);future.blockIds.resize(valid);rules.resize(valid);markers.resize(valid);
+            result=motorMixBatch("mix_start",future.items,rules,markers,future.blockIds);
+        }
+    }
+    streamContinuationCache_.insert(key,result);return result;
+}
 void MainWindow::beginStreaming(const catarina::Item& item){
     directVolumePercent_=100;arOutput_->setVolume(arVolume_->value()/100.0);
     if(airMix_->active())airMix_->stop();timeline_.clearQueuedIds();
@@ -8944,8 +8987,7 @@ void MainWindow::tickFixedSchedule() {
             if(found!=timeline_.blocks().end()&&found->date==toStd(now.date().toString(Qt::ISODate))){
                 const QDateTime at(now.date(),QTime(found->minuteOfDay/60,found->minuteOfDay%60));
                 QString why;QJsonObject prepared;
-                // Only a rigid block whose first occurrence is a known
-                // time-bounded stream can be handed over autonomously here.
+                // Arm either a validated time-bounded stream or ordinary audio.
                 if(airMix_->active()&&!horaCertaActive_&&!programmedPause_&&
                    !found->items.empty()&&catarina::streaming::isItem(found->items.front())){
                     const auto& item=found->items.front();
@@ -8961,6 +9003,13 @@ void MainWindow::tickFixedSchedule() {
                         if(probe.jumpToFixedBlock(found->id))
                             prepared.insert("next",streamContinuation(probe,at.addSecs(item.durationSeconds)));
                     }
+                }else if(airMix_->active()&&!horaCertaActive_&&!programmedPause_&&!found->items.empty()){
+                    const auto audio=fixedAudioPreparation(found->id);
+                    if(!audio.isEmpty())
+                        prepared=QJsonObject{{"id",toQt(found->items.front().id)},
+                            {"after",toQt(catarina::mix::rigidWaitPredecessor(timeline_,found->id))},
+                            {"audio",audio},{"end",at.toMSecsSinceEpoch()+5000},
+                            {"journal",QFileInfo(fixedJournalPath()).absoluteFilePath()}};
                 }
                 remote->syncRigidGuard(toQt(rigid->slotKey),toQt(rigid->blockId),at.toMSecsSinceEpoch(),
                     arOutput_->isMuted()?0.:arVolume_->value()/100.,why,prepared);
@@ -9035,10 +9084,13 @@ void MainWindow::tickFixedSchedule() {
 
 }
 
-void MainWindow::fireFixedBlock(const std::string& id,const QString& slot,bool audioFinished,const QString& motorStreamId) {
+void MainWindow::fireFixedBlock(const std::string& id,const QString& slot,bool audioFinished,const QString& motorStreamId,
+                                const std::vector<catarina::Item>& motorItems,const std::vector<std::string>& motorBlocks) {
     const bool adoptedStream=!motorStreamId.isEmpty();
+    const bool adoptedAudio=!motorItems.empty();
+    const bool adopted=adoptedStream||adoptedAudio;
     auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);
-    if(!adoptedStream&&remote&&remote->ownsPreparedRigidStream(slot))return;
+    if(!adopted&&remote&&remote->ownsPreparedRigidStream(slot))return;
     if(manuallyPaused_ || transitioning_ || !timeline_.hasStarted() || arDeviceNeedsConfirmation_ || unsavedChanges_ ||
        (programmedPause_&&!QSettings().value("fixed/programmedPause",true).toBool()))return;
     // Validar o salto ANTES do registro e ANTES de interromper o audio.
@@ -9052,6 +9104,17 @@ void MainWindow::fireFixedBlock(const std::string& id,const QString& slot,bool a
         if(!remote||!remote->streamMode()||!item||toQt(item->id)!=motorStreamId||
            !catarina::streaming::isItem(*item)||
            !FixoJournal::matchesReservation(fixedJournalPath(),slot,toQt(id),"MOTOR_FIXO_STREAM",why)){
+            appendOccurrence("FIXO_MOTOR_RECONCILIACAO",why);return;
+        }
+        recordedFixedSlots_.insert(toStd(slot));
+    }else if(adoptedAudio){
+        QString why;
+        const auto first=probe.current();
+        std::vector<std::string> ids;
+        for(const auto& item:motorItems)ids.push_back(item.id);
+        if(!remote||remote->streamMode()||!first||first->id!=ids.front()||
+           motorBlocks.size()!=ids.size()||!probe.protectQueuedIds(ids)||
+           !FixoJournal::matchesReservation(fixedJournalPath(),slot,toQt(id),"MOTOR_FIXO_AUDIO",why)){
             appendOccurrence("FIXO_MOTOR_RECONCILIACAO",why);return;
         }
         recordedFixedSlots_.insert(toStd(slot));
@@ -9091,7 +9154,7 @@ void MainWindow::fireFixedBlock(const std::string& id,const QString& slot,bool a
         appendOccurrence("LEITURA_INTERROMPIDA_FIXO",slot);
         cancelProgrammedLeitura();
     }
-    if(!adoptedStream&&airMix_->active())airMix_->stop();
+    if(!adopted&&airMix_->active())airMix_->stop();
     if(horaMix_ && horaMix_->active())horaMix_->stop();
     horaCertaActive_=false;horaCertaTrechos_.clear();horaCertaOcorrencia_.clear();
     horaCertaDeviceId_.clear();horaCertaNextItemId_.clear();horaCertaAdvancedToNext_=false;
@@ -9101,6 +9164,12 @@ void MainWindow::fireFixedBlock(const std::string& id,const QString& slot,bool a
     arOutput_->setVolume(catarina::filevolume::output(arVolume_->value()/100.0,directVolumePercent_));
     lastTriggeredFixedSlot_=slot;
     fixedWaiting_=false;
+    if(adoptedAudio){
+        std::vector<std::string> ids;
+        for(const auto& item:motorItems)ids.push_back(item.id);
+        if(!timeline_.protectQueuedIds(ids)){mixSessionFailed("FIXO motor: fila alterada");return;}
+        mixRevision_=timeline_.revision();
+    }
     sealThroughCurrentBlock();
     const bool saved=savePlan();
     if(adoptedStream){
@@ -9113,6 +9182,10 @@ void MainWindow::fireFixedBlock(const std::string& id,const QString& slot,bool a
         streamFault_=false;streamConnected_=remote->streamConnected();streamRetries_=0;
         streamFxEnabled_=false;streamNativeFallback_=false;streamFailureReason_.clear();
         appendOccurrence("FIXO_STREAM_MOTOR",slot+" | "+streamId_);
+        if(recoveryCheckpointWriter_)recoveryCheckpointWriter_();
+        refreshPlaylist();refreshNowPlaying();updateRds();
+    }else if(adoptedAudio){
+        appendOccurrence("FIXO_AUDIO_MOTOR",slot+" | "+toQt(motorItems.front().id));
         if(recoveryCheckpointWriter_)recoveryCheckpointWriter_();
         refreshPlaylist();refreshNowPlaying();updateRds();
     }else playCurrentOrSkip();

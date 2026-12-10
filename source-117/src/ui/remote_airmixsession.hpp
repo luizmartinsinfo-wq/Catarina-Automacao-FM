@@ -286,7 +286,8 @@ class RemoteAirMixSession final : public AirMixSession {
                 if(onFixedStreamStarted)onFixedStreamStarted(id,e.value("detail").toString(),e.value("streamId").toString());
                 else failRemote("FIXO streaming sem controlador operacional");
                 return;
-            }else if(type=="stream_resumed"){
+            }else if(type=="stream_resumed"||type=="fixed_audio_started"){
+                const bool fixed=type=="fixed_audio_started";
                 std::vector<catarina::Item> resumed;std::vector<std::string> blocks;
                 const auto live=e.value("live").toArray();
                 if(live.isEmpty()||live.size()>8){failRemote("Reserva de retorno do streaming inválida");return;}
@@ -298,7 +299,12 @@ class RemoteAirMixSession final : public AirMixSession {
                     blocks.push_back(x.value("block").toString().toStdString());
                 }
                 streamMode_=false;streamConnected_=false;streamNextRequest_={};streamMeters_.clear();
-                if(!onStreamResumed||!onStreamResumed(QString::fromStdString(id),resumed,blocks)){
+                if(fixed){
+                    rigidGuard_={};flexGuard_={};auxiliary_.clear();waitingFixed_=false;
+                    if(!onFixedAudioStarted||!onFixedAudioStarted(id,e.value("detail").toString(),resumed,blocks)){
+                        failRemote("FIXO de audio nao corresponde a programacao");return;
+                    }
+                }else if(!onStreamResumed||!onStreamResumed(QString::fromStdString(id),resumed,blocks)){
                     failRemote("Retorno do streaming não corresponde à programação");return;
                 }
                 items_=std::move(resumed);blocks_=std::move(blocks);
@@ -413,6 +419,7 @@ public:
     std::function<void(const std::string&)> onWorkerExited;
     std::function<void(const std::string&,const QString&)> onRigidDue;
     std::function<void(const std::string&,const QString&,const QString&)> onFixedStreamStarted;
+    std::function<bool(const std::string&,const QString&,std::vector<catarina::Item>&,const std::vector<std::string>&)> onFixedAudioStarted;
     bool ownsPreparedRigidStream(const QString& slot)const{
         return !slot.isEmpty()&&rigidGuard_.value("slot").toString()==slot&&
             rigidGuard_.value("preparedStream").isObject();

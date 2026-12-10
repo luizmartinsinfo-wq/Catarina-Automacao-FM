@@ -19,6 +19,8 @@ OperationalWindow operationalWindow(const Timeline& timeline,
 // Ordinary audio immediately following the active stream. Never cross a FIXO,
 // another stream, dynamic command, loop, missing path or civil-day boundary.
 OperationalWindow afterStreamWindow(const Timeline& timeline,std::size_t maximum=8);
+// Ordinary audio from the start of a specific future FIXO. No dynamic commands.
+OperationalWindow fixedAudioWindow(const Timeline& timeline,const std::string& blockId,std::size_t maximum=8);
 // The exact ordinary audio immediately preceding a future rigid block.
 // Empty when the predecessor cannot be used for an autonomous wait.
 std::string rigidWaitPredecessor(const Timeline& timeline,const std::string& blockId);

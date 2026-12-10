@@ -81,6 +81,21 @@ OperationalWindow afterStreamWindow(const Timeline& timeline,std::size_t maximum
     }
     return out;
 }
+OperationalWindow fixedAudioWindow(const Timeline& timeline,const std::string& blockId,std::size_t maximum){
+    if(maximum==0||maximum>8)return {};
+    auto probe=timeline;
+    if(!probe.jumpToFixedBlock(blockId))return {};
+    const auto first=probe.current();
+    if(!first)return {};
+    auto out=operationalWindow(probe,first->id,maximum,true);
+    std::size_t valid=0;
+    for(const auto& item:out.items){
+        if(item.type!=ItemType::Music&&item.type!=ItemType::Vinheta&&item.type!=ItemType::Commercial)break;
+        ++valid;
+    }
+    out.items.resize(valid);out.blockIds.resize(valid);
+    return out;
+}
 std::string rigidWaitPredecessor(const Timeline& timeline,const std::string& blockId){
     const auto current=timeline.currentBlockId();
     if(!current)return {};
