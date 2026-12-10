@@ -24,7 +24,7 @@ class RemoteAirMixSession final : public AirMixSession {
     bool active_=false,paused_=false,uncertain_=false,stopping_=false;
     bool workerOwned_=false,adopted_=false;
     QString sessionId_;
-    QJsonObject rigidGuard_;
+    QJsonObject rigidGuard_,flexGuard_;
     bool volumeTurn_=true;
     qint64 seq_=0,pid_=0,position_=0,duration_=0;
     quint64 epoch_=0;
@@ -178,8 +178,13 @@ class RemoteAirMixSession final : public AirMixSession {
                 if(onVoiceFinished)onVoiceFinished(id);
             }else if(type=="prefetch_warning"){
                 if(onPrefetchWarning)onPrefetchWarning(e.value("detail").toString());
+            }else if(type=="fixed_flex_limit"){
+                active_=false;paused_=false;rigidGuard_={};flexGuard_={};
+                if(onFlexLimit)onFlexLimit(id,e.value("detail").toString());
+                else if(onFailure)onFailure("Limite flexível sem controlador operacional");
+                return;
             }else if(type=="fixed_due"){
-                active_=false;paused_=false;rigidGuard_={};
+                active_=false;paused_=false;rigidGuard_={};flexGuard_={};
                 if(onRigidDue)onRigidDue(id,e.value("detail").toString());
                 else if(onFailure)onFailure("FIXO chegou sem controlador operacional");
                 return;
@@ -306,6 +311,17 @@ public:
         }else terminateOwned();
     }
     bool readyForPlayback(QString& why){return ensure(why);}
+    std::function<void(const std::string&,const QString&)> onFlexLimit;
+    bool syncFlexGuard(const QString& slot,const QString& block,qint64 nominal,int wait,double base,QString& why){
+        if(!active_||uncertain_)return false;
+        QJsonObject r{{"op","mix_flex_guard"}};
+        if(slot.isEmpty()||wait<=0)r.insert("clear",true);
+        else {r.insert("slot",slot);r.insert("block",block);r.insert("nominal",nominal);
+            r.insert("waitSeconds",wait);r.insert("baseVolume",std::clamp(base,0.,1.));}
+        if(r==flexGuard_)return true;
+        if(!control(r,why))return false;
+        flexGuard_=r;return true;
+    }
     bool syncRigidGuard(const QString& slot,const QString& block,qint64 deadline,double base,QString& why){
         if(!active_||uncertain_)return false;
         QJsonObject r{{"op","mix_rigid_guard"}};
@@ -357,7 +373,7 @@ public:
             r.insert("recoveryOffsetMs",recoveryOffsetMs);
             r.insert("recoveryDurationMs",expectedUsefulDurationMs);
         }
-        route_=route;items_=items;blocks_=blocks;lastAudibleId_.clear();statusAge_.invalidate();rigidGuard_={};
+        route_=route;items_=items;blocks_=blocks;lastAudibleId_.clear();statusAge_.invalidate();rigidGuard_={};flexGuard_={};
         const auto result=command(r,why);
         if(!confirmed(result,why)){
             // A timed-out start may already be audible. Kill the owned child,
@@ -412,7 +428,7 @@ public:
     }
     void stop() override{
         if(stopping_)return;
-        stopping_=true;++epoch_;volume_.reset();rigidGuard_={};
+        stopping_=true;++epoch_;volume_.reset();rigidGuard_={};flexGuard_={};
         if(workerOwned_&&(adopted_||worker_.state()==QProcess::Running)){
             QString why;const auto r=command({{"op","mix_stop"}},why);
             if(!confirmed(r,why)||r.value("active").toBool())terminateOwned();
