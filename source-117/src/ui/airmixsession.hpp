@@ -39,6 +39,9 @@ public:
     virtual bool manualNext(int fadeMs,QString& error);
     // PAUSA/FIXO/TXT ou fim: faz fade e entrega ao fluxo de barreiras.
     virtual bool manualFadeToBarrier(int fadeMs,QString& error);
+    // Read-only operational descriptors, starting at the current cue.
+    std::vector<catarina::Item> liveItems() const;
+    std::vector<std::string> liveBlocks() const;
     virtual std::string lastQueuedId() const;
     virtual bool lastQueuedIsLoopTrack() const;
     virtual bool loopingTrack() const;
