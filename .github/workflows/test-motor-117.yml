@@ -79,6 +79,17 @@ jobs:
           ninth="${item/ci-1/ci-9}"
           batch9="$(printf '{"op":"mix_validate","date":"%s","items":[%s,%s]}' "$date" "$reserve" "$ninth")"
           if "$exe" --request "$name" "$batch9"; then echo 'Oversized reserve accepted'; exit 1; fi
+          # Extended data reserve is opt-in; ordinary contract stays at eight.
+          extended=""
+          for i in {1..32}; do
+            entry="${item/ci-1/ci-$i}"
+            extended="${extended:+$extended,}$entry"
+          done
+          batch32="$(printf '{"op":"mix_validate","extendedReserve":true,"date":"%s","items":[%s]}' "$date" "$extended")"
+          "$exe" --request "$name" "$batch32" | grep -q '"count":32'
+          extra="${item/ci-1/ci-33}"
+          batch33="$(printf '{"op":"mix_validate","extendedReserve":true,"date":"%s","items":[%s,%s]}' "$date" "$extended" "$extra")"
+          if "$exe" --request "$name" "$batch33"; then echo 'Extended descriptor budget exceeded'; exit 1; fi
           inactive="$(printf '{"op":"mix_append","date":"%s","tail":"ci-0","items":[%s]}' "$date" "$reserve")"
           if "$exe" --request "$name" "$inactive"; then echo 'Inactive motor accepted reserve extension'; exit 1; fi
           duplicate="$(printf '{"op":"mix_validate","date":"%s","items":[%s,%s]}' "$date" "$item" "$item")"

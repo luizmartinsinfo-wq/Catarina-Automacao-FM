@@ -167,6 +167,15 @@ int main(){try{
         CHECK(stress.addBlock(std::move(block)));
     }
     CHECK(stress.startFromBeginning());
+    const auto longReserve=operationalWindow(stress,stress.current()->id,operationalReserveLimit,true);
+    CHECK(longReserve.items.size()==32&&longReserve.items.back().id=="ID31");
+    std::vector<std::string> longObserved;
+    for(const auto& item:longReserve.items)longObserved.push_back(item.id);
+    CHECK(verifiedRecoveryAdvance(stress,longObserved));
+    CHECK(preparedFutureMatches(stress,longReserve.items,longReserve.blockIds));
+    longObserved[10]="ID11";
+    CHECK(!verifiedRecoveryAdvance(stress,longObserved));
+    CHECK(operationalWindow(stress,stress.current()->id,operationalReserveLimit+1,true).items.empty());
     std::string tail=stress.current()->id;
     auto initial=operationalWindow(stress,tail,6,true);
     CHECK(initial.items.size()==6);

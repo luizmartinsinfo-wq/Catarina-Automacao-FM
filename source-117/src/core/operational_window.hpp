@@ -5,6 +5,8 @@
 #include <vector>
 
 namespace catarina::mix {
+// Descriptor budget, not decoder count. The worker opens one future deck.
+inline constexpr std::size_t operationalReserveLimit=32;
 // Leitura da playlist REAL (sem alterar cursor ou inventar vinhetas).
 // O bloco FIXO e comandos especiais sao barreiras de pre-carregamento.
 struct OperationalWindow {

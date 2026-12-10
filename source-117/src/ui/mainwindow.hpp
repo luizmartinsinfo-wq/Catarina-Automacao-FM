@@ -208,6 +208,11 @@ private:
     QJsonObject fixedAudioPreparation(const std::string& blockId);
     QJsonObject clockContinuation(const catarina::Timeline& source);
     QJsonObject clockPreparation(const std::string& tailId);
+    QJsonObject cachedClockPreparation(const std::string& tailId);
+    catarina::Timeline::ContentToken clockPlanContent_;
+    std::string clockPlanCursor_,clockPlanTail_;
+    qint64 clockPlanAt_=0;
+    QJsonObject clockPlanCache_;
     void beginStreaming(const catarina::Item& item);
     void tickStreaming();
     void resetStreaming();

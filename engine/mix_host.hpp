@@ -6,6 +6,7 @@
 #include "fixed_fade.hpp"
 #include "fixojournal.hpp"
 #include "motor_prepared_tts.hpp"
+#include "operational_window.hpp"
 #include "motor_clock_bank.hpp"
 #include "tts_worker.hpp"
 #include <QFutureWatcher>
@@ -224,7 +225,7 @@ class MotorMixHost final {
     void event(const QString& type,const QString& id={},const QString& detail={},const QJsonObject& extra={}){
         QJsonObject e=extra;e.insert("seq",++sequence);e.insert("type",type);e.insert("id",id);e.insert("detail",detail);
         events.append(e);
-        while(events.size()>128)events.removeFirst();
+        while(events.size()>512)events.removeFirst();
     }
     static bool integer(const QJsonObject& o,const char* key,qint64& n,qint64 lo,qint64 hi){
         const auto v=o.value(QLatin1String(key));
@@ -236,7 +237,8 @@ class MotorMixHost final {
     static bool parse(const QJsonObject& request,Batch& out,QString& why){
         if(request.value("date").toString()!=today()){why="batch must be dated today";return false;}
         const auto a=request.value("items").toArray();
-        if(a.isEmpty()||a.size()>8){why="batch requires 1 to 8 items";return false;}
+        const auto limit=request.value("extendedReserve").toBool()?qsizetype(catarina::mix::operationalReserveLimit):qsizetype(8);
+        if(a.isEmpty()||a.size()>limit){why="batch exceeds descriptor reserve";return false;}
         QSet<QString> ids;
         for(const auto& v:a){
             if(!v.isObject()){why="invalid batch item";return false;}
@@ -658,7 +660,8 @@ public:
                     }
                     if(type=="cue")advance.append(id);
                 }
-                if(!found||advance.size()<((streamOrigin.isEmpty()&&clockOrigin.isEmpty())?2:1)||advance.size()>8||advance.last().toString()!=liveId)
+                const auto advanceLimit=(streamOrigin.isEmpty()&&clockOrigin.isEmpty())?qsizetype(catarina::mix::operationalReserveLimit):qsizetype(8);
+                if(!found||advance.size()<((streamOrigin.isEmpty()&&clockOrigin.isEmpty())?2:1)||advance.size()>advanceLimit||advance.last().toString()!=liveId)
                     return reject("live advancement not proven");
             }
             auto items=mix.liveItems();auto blocks=mix.liveBlocks();
@@ -681,7 +684,7 @@ public:
                 live.append(QJsonObject{{"id",id},{"path",QString::fromStdString(item.path)},
                     {"block",QString::fromStdString(blocks[n])},{"type",int(item.type)}});
             }
-            if(live.size()>16)return reject("live snapshot exceeds recovery window");
+            if(live.size()>qsizetype(catarina::mix::operationalReserveLimit))return reject("live snapshot exceeds recovery window");
             auto result=status(sequence);result.insert("live",live);result.insert("advance",advance);
             if(!streamOrigin.isEmpty())result.insert("streamOrigin",streamOrigin);
             if(!clockOrigin.isEmpty())result.insert("clockOrigin",clockOrigin);
@@ -771,6 +774,9 @@ public:
             if(!parse(r,batch,why))return reject(why);
             if(op=="mix_validate")return {{"ok",true},{"count",static_cast<int>(batch.items.size())}};
             if(!queueStopped)return reject("single-player queue owns audio");
+            if(batch.items.size()>8&&((op=="mix_start"&&!r.value("reserve").toBool())||
+               (op=="mix_append"&&r.value("manualAfterLoop").toBool())))
+                return reject("extended reserve requires lazy automatic playback");
             if(op=="mix_start"){
                 if(active())return reject("mix already active");
                 const auto dev=findDevice(QByteArray::fromBase64(r.value("route").toString().toLatin1()));

@@ -86,8 +86,8 @@ jobs:
           test -s engine-release/CatarinaMotor.exe
           cp engine-release/CatarinaMotor.exe source-117/dist/CatarinaMotor.exe
           cmake -S source-117 -B release-regressions -G Ninja -DCMAKE_BUILD_TYPE=Release -DCATARINA_BUILD_GUI=OFF
-          cmake --build release-regressions --target catarina_mapa_112_tests catarina_centralizar_v096_tests catarina_tts_identity_tests catarina_operational_window_v017_tests catarina_recovery_r21z18_tests catarina_fixo_v097_tests --parallel 4
-          ctest --test-dir release-regressions -R '^(Mapa112|CentralizarV096|CodigosTtsGradeR21Z18F|PlaylistOperacionalContinuaV017|RecuperacaoSemReplayR21Z18|FixoV097)$' --output-on-failure --no-tests=error
+          cmake --build release-regressions --target catarina_mapa_112_tests catarina_centralizar_v096_tests catarina_tts_identity_tests catarina_operational_window_v017_tests catarina_recovery_r21z18_tests catarina_fixo_v097_tests catarina_fixo_flex_rev6149d_tests catarina_fixo_fade_rev6149f_tests catarina_streaming_rev612_tests catarina_live_fx_rev148 --parallel 4
+          ctest --test-dir release-regressions -R '^(Mapa112|CentralizarV096|CodigosTtsGradeR21Z18F|PlaylistOperacionalContinuaV017|RecuperacaoSemReplayR21Z18|FixoV097|FixoFlexRev6149D|FixoFadeRev6149F|StreamingRev612|StreamingFxRev148)$' --output-on-failure --no-tests=error
 
       - name: Empacotar Qt, DLLs, plugins e FFmpeg
         shell: pwsh

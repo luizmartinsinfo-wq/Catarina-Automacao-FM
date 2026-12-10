@@ -7550,6 +7550,17 @@ QJsonObject MainWindow::clockContinuation(const catarina::Timeline& source){
     }
     streamContinuationCache_.insert(key,result);return result;
 }
+QJsonObject MainWindow::cachedClockPreparation(const std::string& tailId){
+    const auto now=QDateTime::currentMSecsSinceEpoch();
+    const auto current=timeline_.current();
+    const auto cursor=current?current->id:std::string{};
+    if(clockPlanContent_!=timeline_.contentToken()||clockPlanCursor_!=cursor||clockPlanTail_!=tailId||
+       now<clockPlanAt_||now-clockPlanAt_>=1000){
+        clockPlanContent_=timeline_.contentToken();clockPlanCursor_=cursor;clockPlanTail_=tailId;
+        clockPlanAt_=now;clockPlanCache_=clockPreparation(tailId);
+    }
+    return clockPlanCache_;
+}
 QJsonObject MainWindow::clockPreparation(const std::string& tailId){
     const auto probe=catarina::mix::clockBoundaryAfter(timeline_,tailId);
     if(!probe||!probe->current()||!probe->currentBlockId())return {};
@@ -8803,7 +8814,7 @@ void MainWindow::offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QSt
                 const bool sameDay=std::any_of(timeline_.blocks().begin(),timeline_.blocks().end(),
                     [&](const auto& b){return b.date==today&&std::any_of(b.items.begin(),b.items.end(),
                         [&](const auto& item){return item.id==checkpointId;});});
-                if(!sameDay||live.isEmpty()||live.size()>16||!timeline_.startFromBeginning()){
+                if(!sameDay||live.isEmpty()||live.size()>qsizetype(catarina::mix::operationalReserveLimit)||!timeline_.startFromBeginning()){
                     rejected("sessão remota ativa, mas a ocorrência local não corresponde");return;
                 }
                 int count=0;
@@ -8865,7 +8876,7 @@ void MainWindow::offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QSt
                 }
                 std::vector<std::string> observed;
                 const auto advanced=snapshot.value("advance").toArray();
-                if(advanced.size()<=8)for(const auto& cue:advanced)observed.push_back(toStd(cue.toString()));
+                if(advanced.size()<=qsizetype(catarina::mix::operationalReserveLimit))for(const auto& cue:advanced)observed.push_back(toStd(cue.toString()));
                 bool proven=false;
                 if(snapshot.value("streamOrigin").toString()==previous&&!observed.empty()){
                     proven=observed.back()==currentId&&catarina::mix::verifiedStreamRecoveryAdvance(timeline_,observed);
@@ -9161,7 +9172,7 @@ void MainWindow::tickFixedSchedule() {
         QString clockWhy;
         if(remote->clockMode()&&timeline_.current())remote->syncClockNext(toQt(timeline_.current()->id),clockContinuation(timeline_),clockWhy);
         else if(!remote->streamMode()&&!remote->waitingForFixed()&&!horaCertaActive_&&!programmedPause_)
-            remote->syncClockPlan(clockPreparation(remote->preparedLastId()),clockWhy);
+            remote->syncClockPlan(cachedClockPreparation(remote->preparedLastId()),clockWhy);
         if(rigid&&rigid->millisecondsUntil>0){
             const auto found=std::find_if(timeline_.blocks().begin(),timeline_.blocks().end(),
                 [&](const auto& b){return b.id==rigid->blockId;});
@@ -9612,7 +9623,7 @@ bool MainWindow::startMixOnPlay(qint64 recoveryOffsetMs,qint64 expectedUsefulDur
     // Remote AR may carry a small descriptor reserve. Only two decoders
     // start immediately; the motor lazily prepares each following item.
     const bool independent=dynamic_cast<RemoteAirMixSession*>(airMix_)!=nullptr;
-    auto future=catarina::mix::operationalWindow(timeline_,current->id,independent?8:2,true);
+    auto future=catarina::mix::operationalWindow(timeline_,current->id,independent?catarina::mix::operationalReserveLimit:2,true);
     if(future.items.empty())return false;
     // Nao impedir o primeiro audio valido por causa de um arquivo FUTURO
     // ausente. Manter a barreira e a ordem; nunca saltar comandos ou
@@ -9672,7 +9683,7 @@ void MainWindow::refillMixOnPlay(const std::string& tailId,bool manual){
     // Motor remoto: renovar a reserva de dados a cada extensao, mantendo
     // apenas um novo decoder em preparacao. Comandos manuais seguem unitarios.
     const bool independent=dynamic_cast<RemoteAirMixSession*>(airMix_)!=nullptr;
-    auto future=catarina::mix::operationalWindow(timeline_,tailId,independent&&!manual?8:1,false);
+    auto future=catarina::mix::operationalWindow(timeline_,tailId,independent&&!manual?catarina::mix::operationalReserveLimit:1,false);
     // TRILHA em loop so pode ser ultrapassada por comando explicito.
     // A janela automatica a bloqueia; aqui coletamos o item imediatamente
     // seguinte, sem atravessar PAUSA, TXT ou bloco FIXO.

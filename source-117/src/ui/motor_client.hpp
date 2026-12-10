@@ -100,7 +100,9 @@ inline QJsonObject motorMixBatch(const QString& op,
     const std::vector<catarina::mix::Profile>& profiles,
     const std::vector<std::optional<catarina::AudioMarkers>>& markers,
     const std::vector<std::string>& blocks){
-    if(items.empty()||items.size()>8||profiles.size()!=items.size()||
+    const bool extended=items.size()>8&&(op=="mix_start"||op=="mix_append");
+    const std::size_t limit=extended?32:8;
+    if(items.empty()||items.size()>limit||profiles.size()!=items.size()||
        markers.size()!=items.size()||blocks.size()!=items.size())return {};
     QJsonArray batch;
     for(std::size_t i=0;i<items.size();++i){
@@ -123,5 +125,7 @@ inline QJsonObject motorMixBatch(const QString& op,
         }
         batch.append(o);
     }
-    return {{"op",op},{"date",QDate::currentDate().toString(Qt::ISODate)},{"items",batch}};
+    QJsonObject result{{"op",op},{"date",QDate::currentDate().toString(Qt::ISODate)},{"items",batch}};
+    if(extended)result.insert("extendedReserve",true);
+    return result;
 }

@@ -17,7 +17,7 @@ bool playable(const Item& i) {
 OperationalWindow operationalWindow(const Timeline& t,const std::string& anchor,
                                      std::size_t maximum,bool includeAnchor) {
     OperationalWindow out;
-    if(!t.hasStarted() || anchor.empty() || maximum==0 || maximum>16){out.stopReason="Cursor invalido";return out;}
+    if(!t.hasStarted() || anchor.empty() || maximum==0 || maximum>operationalReserveLimit){out.stopReason="Cursor invalido";return out;}
     const auto& blocks=t.blocks();
     std::size_t anchorB=blocks.size(),anchorI=0;
     std::size_t currentB=blocks.size(),currentI=0;
@@ -94,7 +94,7 @@ OperationalWindow afterClockWindow(const Timeline& timeline,std::size_t maximum)
 std::optional<Timeline> clockBoundaryAfter(const Timeline& timeline,const std::string& tailId){
     const auto current=timeline.current();
     if(!current||tailId.empty())return {};
-    const auto prefix=operationalWindow(timeline,current->id,16,true);
+    const auto prefix=operationalWindow(timeline,current->id,operationalReserveLimit,true);
     const auto tail=std::find_if(prefix.items.begin(),prefix.items.end(),[&](const auto& item){return item.id==tailId;});
     if(tail==prefix.items.end()||tail->type==ItemType::Track)return {};
     auto probe=timeline;probe.clearQueuedIds();
@@ -146,7 +146,7 @@ std::string rigidWaitPredecessor(const Timeline& timeline,const std::string& blo
 }
 bool verifiedRecoveryAdvance(const Timeline& timeline,const std::vector<std::string>& observed){
     const auto current=timeline.current();
-    if(!current||observed.empty()||observed.size()>8||current->id!=observed.front())return false;
+    if(!current||observed.empty()||observed.size()>operationalReserveLimit||current->id!=observed.front())return false;
     const auto expected=operationalWindow(timeline,current->id,observed.size(),true);
     if(expected.items.size()!=observed.size())return false;
     for(std::size_t i=0;i<observed.size();++i){
@@ -173,7 +173,7 @@ bool verifiedClockRecoveryAdvance(const Timeline& timeline,const std::vector<std
 }
 bool preparedFutureMatches(const Timeline& timeline, const std::vector<Item>& prepared,
                            const std::vector<std::string>& blockIds){
-    if(prepared.size()<2 || prepared.size()>16 || blockIds.size()!=prepared.size())return false;
+    if(prepared.size()<2 || prepared.size()>operationalReserveLimit || blockIds.size()!=prepared.size())return false;
     const auto current=timeline.current();
     if(!current || current->id!=prepared.front().id)return false;
     const auto expected=operationalWindow(timeline,current->id,prepared.size(),true);
