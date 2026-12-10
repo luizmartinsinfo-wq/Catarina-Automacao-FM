@@ -35,7 +35,9 @@ int main(int argc,char** argv){
  // O monitor nao tem som nem interfaces. Inicia apenas UMA substituicao
  // quando o processo original tiver efetivamente terminado.
  const auto args=app.arguments();
- if(args.size()!=5 || args[1]!="--watch")return 2;
+ if((args.size()!=5&&args.size()!=6)||args[1]!="--watch"||
+    (args.size()==6&&args[5]!="--motor-ar"))return 2;
+ const bool motorAr=args.size()==6;
  bool valid=false;
  const qint64 pid=args[2].toLongLong(&valid);
  const QString session=args[3];
@@ -97,6 +99,8 @@ int main(int argc,char** argv){
 
  if(!allowed)return 6; // ciclo de falhas: exige operador
  qint64 newPid=0;
- if(!QProcess::startDetached(exe,{"--apos-falha-supervisionada"},QFileInfo(exe).absolutePath(),&newPid))return 7;
+ QStringList restartArgs{"--apos-falha-supervisionada"};
+ if(motorAr)restartArgs<<"--motor-ar";
+ if(!QProcess::startDetached(exe,restartArgs,QFileInfo(exe).absolutePath(),&newPid))return 7;
  return 0;
 }
