@@ -502,6 +502,37 @@ MainWindow::MainWindow() {
     airMix_->onFailure=[this](const QString& why){ mixSessionFailed(why); };
     if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_)){
         remote->onWorkerExited=[this](const std::string& id){recoverRemoteMixExit(id);};
+        remote->onFlexLimit=[this](const std::string& block,const QString& slot){
+            const auto now=QDateTime::currentDateTime();
+            const auto active=timeline_.currentBlockId();
+            const auto& blocks=timeline_.blocks();
+            const auto current=std::find_if(blocks.begin(),blocks.end(),[&](const auto& b){return active&&b.id==*active;});
+            const auto found=std::find_if(blocks.begin(),blocks.end(),[&](const auto& b){return b.id==block;});
+            if(!timeline_.hasStarted()||current==blocks.end()||found==blocks.end()||current>=found||
+               !found->hardStart||!found->flexibleStart||found->items.empty()||
+               found->date!=toStd(now.date().toString(Qt::ISODate))||
+               slot!=toQt(found->date+"|"+std::to_string(found->minuteOfDay))||
+               recordedFixedSlots_.contains(toStd(slot))||!fixedJournalUsable_||!arRouteReady()||
+               recoveryHold_||manuallyPaused_||programmedPause_||transitioning_||unsavedChanges_){
+                mixSessionFailed("Limite flexível do motor: programação não reconciliada.");return;
+            }
+            const auto until=fixedMilliseconds(*found);
+            const int wait=found->fixedWaitSeconds<0?std::clamp(QSettings().value("fixed/waitSeconds",120).toInt(),0,3600):found->fixedWaitSeconds;
+            if(!until||*until>0||!catarina::flexibleMustFire(-*until,wait,false)){
+                mixSessionFailed("Limite flexível alterado ou antecipado.");return;
+            }
+            const auto rigid=catarina::nextFixedTarget(timeline_,toStd(now.date().toString(Qt::ISODate)),
+                now.time().msecsSinceStartOfDay(),toStd(lastTriggeredFixedSlot_),recordedFixedSlots_,true);
+            if(rigid&&rigid->millisecondsUntil<=0){
+                flexPendingBlock_.clear();flexPendingSlot_.clear();
+                fireFixedBlock(rigid->blockId,toQt(rigid->slotKey),false);return;
+            }
+            appendOccurrence("FIXO_FLEX_LIMITE_MOTOR",slot);
+            flexPendingBlock_.clear();flexPendingSlot_.clear();
+            fireFixedBlock(block,slot,false);
+            if(!timeline_.currentBlockId()||*timeline_.currentBlockId()!=block)
+                mixSessionFailed("Limite flexível atingido; falha ao confirmar bloco.");
+        };
         remote->onRigidDue=[this](const std::string& block,const QString& slot){
             const auto now=QDateTime::currentDateTime();
             const auto target=catarina::nextFixedTarget(timeline_,toStd(now.date().toString(Qt::ISODate)),
@@ -8773,7 +8804,8 @@ void MainWindow::tickFixedSchedule() {
     catarina::performance::Scope monitorScope(performanceMonitor_,catarina::performance::Operation::Fixed);
     auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);
     const auto clearRemoteGuard=[&]{
-        if(remote&&remote->active()){QString why;remote->syncRigidGuard({}, {},0,1.,why);}
+        if(remote&&remote->active()){QString why;remote->syncRigidGuard({}, {},0,1.,why);
+            remote->syncFlexGuard({}, {},0,0,1.,why);}
     };
     if(arDeviceNeedsConfirmation_ || !fixedJournalUsable_){clearRemoteGuard();setFixedFadeGain(1.0);return;}
     if(!timeline_.hasStarted() || loading_ || unsavedChanges_ || manuallyPaused_ ||
@@ -8798,7 +8830,22 @@ void MainWindow::tickFixedSchedule() {
                 remote->syncRigidGuard(toQt(rigid->slotKey),toQt(rigid->blockId),at.toMSecsSinceEpoch(),
                     arOutput_->isMuted()?0.:arVolume_->value()/100.,why);
             }else clearRemoteGuard();
-        }else if(!rigid)clearRemoteGuard();
+        }else if(!rigid){QString why;remote->syncRigidGuard({}, {},0,1.,why);}
+        // Arm a bounded flexible deadline even before its nominal time.
+        // An unlimited wait is deliberately left to natural completion.
+        const auto candidate=catarina::nextFixedTarget(timeline_,toStd(now.date().toString(Qt::ISODate)),
+            now.time().msecsSinceStartOfDay(),toStd(lastTriggeredFixedSlot_),recordedFixedSlots_);
+        const auto flexId=!flexPendingBlock_.isEmpty()?flexPendingBlock_:
+            (candidate&&candidate->flexible?toQt(candidate->blockId):QString());
+        const auto flex=std::find_if(timeline_.blocks().begin(),timeline_.blocks().end(),
+            [&](const auto& b){return !flexId.isEmpty()&&toQt(b.id)==flexId&&b.hardStart&&b.flexibleStart&&!b.items.empty();});
+        QString why;
+        if(flex!=timeline_.blocks().end()&&flex->date==toStd(now.date().toString(Qt::ISODate))){
+            const int wait=flex->fixedWaitSeconds<0?std::clamp(QSettings().value("fixed/waitSeconds",120).toInt(),0,3600):flex->fixedWaitSeconds;
+            const QDateTime at(now.date(),QTime(flex->minuteOfDay/60,flex->minuteOfDay%60));
+            remote->syncFlexGuard(toQt(flex->date+"|"+std::to_string(flex->minuteOfDay)),toQt(flex->id),
+                at.toMSecsSinceEpoch(),wait,arOutput_->isMuted()?0.:arVolume_->value()/100.,why);
+        }else remote->syncFlexGuard({}, {},0,0,1.,why);
     }
     if(!flexPendingBlock_.isEmpty()){
         for(const auto& block:timeline_.blocks())if(toQt(block.id)==flexPendingBlock_ && block.hardStart && block.flexibleStart && !block.items.empty()){
