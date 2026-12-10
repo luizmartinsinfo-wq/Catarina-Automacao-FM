@@ -212,7 +212,10 @@ public:
                r.value("expectedSession").toString()!=sessionId_)
                 return reject("motor is not idle or session token mismatch");
             // Allow the successful acknowledgement to flush before exit.
-            QTimer::singleShot(100,QCoreApplication::instance(),[]{QCoreApplication::quit();});
+            const auto releaseSession=sessionId_;
+            QTimer::singleShot(100,QCoreApplication::instance(),[this,releaseSession]{
+                if(!mix.active()&&sessionId_==releaseSession)QCoreApplication::quit();
+            });
             return status();
         }
         if(op=="mix_stop"){stop();return status();}
