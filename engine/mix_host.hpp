@@ -49,6 +49,8 @@ class MotorMixHost final {
     QString lastCueId_;
     qint64 flexNominal_=0,flexDeadline_=0;
     QString flexSlot_,flexBlock_;
+    QJsonObject flexAudio_;
+    bool flexDraining_=false;
     double flexBaseVolume_=1.0;
     double commandedVolume_=1.0,rigidBaseVolume_=1.0;
     void setOutputVolume(double volume){if(stream.active())stream.setMaster(volume);else mix.setMasterVolume(volume);background.setMaster(volume);}
@@ -58,6 +60,7 @@ class MotorMixHost final {
     }
     void clearFlexGuard(){
         flexSlot_.clear();flexBlock_.clear();flexNominal_=0;flexDeadline_=0;
+        flexAudio_={};flexDraining_=false;
         setOutputVolume(commandedVolume_);
     }
     void tickRigidGuard(){
@@ -76,13 +79,26 @@ class MotorMixHost final {
         setOutputVolume(cap);
         const bool rigidDue=rigidDeadline_>0&&now>=rigidDeadline_;
         const bool flexDue=flexDeadline_>0&&now>=flexDeadline_;
-        if(!rigidDue&&!flexDue)return;
+        if(!rigidDue&&!flexDue){
+            // At the nominal time, finish only decks already on air.
+            // Keep the scheduler's prepared future separate from this mix.
+            if(!flexAudio_.isEmpty()&&flexNominal_>0&&now>=flexNominal_&&!flexDraining_&&mix.active()){
+                flexDraining_=true;clearReserve();QString why;
+                if(!mix.refreshFuture(why))event("prefetch_warning",{},why);
+                event("fixed_flex_wait",flexBlock_,flexSlot_);
+            }
+            return;
+        }
         // A rigid appointment wins if both are due. Natural flexible
         // completion remains an existing scheduler callback.
         const auto slot=rigidDue?rigidSlot_:flexSlot_;
         const auto block=rigidDue?rigidBlock_:flexBlock_;
         if(rigidDue&&rigidStream_.contains("audio")){
             dispatchFixedAudio(rigidStream_,slot,block,now);
+            return;
+        }
+        if(!rigidDue&&flexDue&&!flexAudio_.isEmpty()){
+            dispatchFixedAudio(flexAudio_,slot,block,now,true,false);
             return;
         }
         if(rigidDue&&!rigidStream_.isEmpty()){
@@ -259,20 +275,24 @@ class MotorMixHost final {
         // The event contains descriptors rather than audio/profile data.
         return true;
     }
-    void dispatchFixedAudio(const QJsonObject& prepared,const QString& slot,const QString& block,qint64 now){
+    void dispatchFixedAudio(const QJsonObject& prepared,const QString& slot,const QString& block,qint64 now,
+                            bool flexible=false,bool audioFinished=false){
         const auto plan=prepared;
         Batch batch;QString why;
         const auto dev=findDevice(QByteArray::fromBase64(sessionRoute_.toLatin1()));
-        const double volume=std::min(commandedVolume_,rigidBaseVolume_);
+        const double volume=std::min(commandedVolume_,flexible?flexBaseVolume_:rigidBaseVolume_);
         std::set<std::string> reservedSlots;
-        if(dev.isNull()||now>rigidDeadline_+5000||
+        const bool timeValid=flexible?(flexNominal_>0&&now>=flexNominal_&&
+            (audioFinished||(flexDeadline_>0&&now>=flexDeadline_&&now<=flexDeadline_+5000))):
+            (rigidDeadline_>0&&now>=rigidDeadline_&&now<=rigidDeadline_+5000);
+        if(dev.isNull()||!timeValid||
            !validateStreamNext(plan.value("audio").toObject(),QString(),batch,why)||
            batch.blocks.empty()||QString::fromStdString(batch.blocks.front())!=block||
            !FixoJournal::reserve(plan.value("journal").toString(),slot,block,"MOTOR_FIXO_AUDIO",reservedSlots,why)){
             const bool waiting=waitingRigidStream_;
             commandedVolume_=volume;clearRigidGuard();clearFlexGuard();
             event("fixed_stream_rejected",block,why.isEmpty()?QString("invalid fixed audio or output"):why);
-            if(waiting)event("complete");
+            if(waiting||audioFinished)event("complete");
             return;
         }
         clearReserve();mix.stop();stream.stop();background.stopAll();streamNext_={};
@@ -290,7 +310,7 @@ class MotorMixHost final {
         }
         if(batch.items.size()>2){reserve_=batch;batch.items.resize(2);batch.profiles.resize(2);batch.markers.resize(2);batch.blocks.resize(2);}
         sessionStartSequence_=sequence;
-        event("fixed_audio_started",block,slot,{{"live",live}});
+        event("fixed_audio_started",block,slot,{{"live",live},{"audioFinished",audioFinished}});
         if(!mix.start(batch.items,batch.profiles,dev,volume,batch.markers,batch.blocks,why)){
             clearReserve();mix.stop();acceptedIds.clear();lastError=why.isEmpty()?QString("fixed audio failed to start"):why;
             event("failure",{},lastError);
@@ -340,7 +360,11 @@ public:
             if(state==MotorStreamHost::Tick::Connected)event("stream_connected",streamId);
             else if(state==MotorStreamHost::Tick::Complete||state==MotorStreamHost::Tick::Failed){
                 if(state==MotorStreamHost::Tick::Failed)event("stream_failed",streamId,stream.error());
-                if(!resumeAfterStream(streamId)){clearRigidGuard();clearFlexGuard();event("complete");}
+                const auto now=QDateTime::currentMSecsSinceEpoch();
+                if(day==today()&&!flexAudio_.isEmpty()&&now>=flexNominal_&&
+                   (rigidDeadline_==0||now<rigidDeadline_))
+                    dispatchFixedAudio(flexAudio_,flexSlot_,flexBlock_,now,true,true);
+                else if(!resumeAfterStream(streamId)){clearRigidGuard();clearFlexGuard();event("complete");}
             }
         });
         fixedClock_.start();
@@ -355,10 +379,14 @@ public:
         mix.onComplete=[this]{
             clearReserve();background.stopAll();
             const auto now=QDateTime::currentMSecsSinceEpoch();
+            if(day==today()&&!flexAudio_.isEmpty()&&now>=flexNominal_&&
+               (rigidDeadline_==0||now<rigidDeadline_)){
+                dispatchFixedAudio(flexAudio_,flexSlot_,flexBlock_,now,true,true);return;
+            }
             // Only the exact, naturally completed predecessor may wait.
             // Do not skip pending flexible appointments or another item.
             if(!rigidStream_.isEmpty()&&day==today()&&rigidDeadline_>0&&
-               flexDeadline_==0&&!lastCueId_.isEmpty()&&
+               flexNominal_==0&&!lastCueId_.isEmpty()&&
                rigidStream_.value("after").toString()==lastCueId_&&
                rigidStream_.value("end").toInteger()>now){
                 waitingRigidStream_=true;
@@ -369,6 +397,7 @@ public:
         };
         mix.onFailure=[this](const QString& why){background.stopAll();clearReserve();clearRigidGuard();clearFlexGuard();lastError=why;event("failure",{},why);};
         mix.onNeedMore=[this](const std::string& tail){
+            if(flexDraining_)return;
             if(!refillFromReserve(tail))event("need_more",QString::fromStdString(tail));
         };
         mix.onQueueExtended=[this](const std::vector<std::string>& ids){
@@ -541,6 +570,7 @@ public:
                 }
                 event("start");return status();
             }
+            if(flexDraining_)return reject("FIXO flexivel aguardando fim do audio");
             if(!mix.active()||day!=today()||r.value("tail").toString()!=QString::fromStdString(mix.lastQueuedId()))
                 return reject("stale or inactive mix tail");
             // AirMixSession rejects IDs already in its live snapshot. A future
@@ -583,13 +613,24 @@ public:
             const int minute=parts.size()==2?parts[1].toInt(&minuteOk):-1;
             if(parts.size()!=2||parts[0]!=today()||!minuteOk||minute<0||minute>=1440||
                block.isEmpty()||block.size()>512||!base.isDouble()||base.toDouble()<0||base.toDouble()>1||
-               !integer(r,"nominal",nominal,1,9007199254740991LL)||!integer(r,"waitSeconds",wait,1,3600))
+               !integer(r,"nominal",nominal,1,9007199254740991LL)||!integer(r,"waitSeconds",wait,0,3600))
                 return reject("invalid flexible guard");
             const QDateTime expected(now.date(),QTime(minute/60,minute%60));
-            const auto deadline=nominal+wait*1000;
-            if(nominal!=expected.toMSecsSinceEpoch()||deadline<now.toMSecsSinceEpoch()-5000)
+            const auto deadline=wait>0?nominal+wait*1000:0;
+            if(nominal!=expected.toMSecsSinceEpoch()||(deadline>0&&deadline<now.toMSecsSinceEpoch()-5000))
                 return reject("stale or inconsistent flexible deadline");
-            flexSlot_=slot;flexBlock_=block;flexNominal_=nominal;flexDeadline_=deadline;flexBaseVolume_=base.toDouble();
+            QJsonObject prepared=r.value("preparedAudio").toObject();
+            if(!prepared.isEmpty()){
+                Batch audio;QString why;
+                const QFileInfo journal(prepared.value("journal").toString());
+                if(!journal.isAbsolute()||journal.fileName()!="fixos_executados_v1.json"||
+                   !QFileInfo(journal.absolutePath()).isDir()||
+                   !validateStreamNext(prepared.value("audio").toObject(),QString(),audio,why)||
+                   audio.blocks.empty()||QString::fromStdString(audio.blocks.front())!=block)
+                    return reject("invalid flexible audio batch: "+why);
+            }else if(wait==0)return reject("unlimited flexible guard requires a prepared target");
+            if(flexSlot_!=slot||flexBlock_!=block||prepared!=flexAudio_)flexDraining_=false;
+            flexAudio_=prepared;flexSlot_=slot;flexBlock_=block;flexNominal_=nominal;flexDeadline_=deadline;flexBaseVolume_=base.toDouble();
             return status();
         }
         if(op=="mix_rigid_guard"){

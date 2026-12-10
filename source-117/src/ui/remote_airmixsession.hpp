@@ -277,6 +277,8 @@ class RemoteAirMixSession final : public AirMixSession {
                 if(onFlexLimit)onFlexLimit(id,e.value("detail").toString());
                 else if(onFailure)onFailure("Limite flexível sem controlador operacional");
                 return;
+            }else if(type=="fixed_flex_wait"){
+                if(onPrefetchWarning)onPrefetchWarning("FIXO FLEXIVEL: aguardando fim do audio no motor");
             }else if(type=="fixed_stream_wait"){
                 if(onFixedStreamWaiting)onFixedStreamWaiting();
             }else if(type=="fixed_stream_started"){
@@ -301,7 +303,7 @@ class RemoteAirMixSession final : public AirMixSession {
                 streamMode_=false;streamConnected_=false;streamNextRequest_={};streamMeters_.clear();
                 if(fixed){
                     rigidGuard_={};flexGuard_={};auxiliary_.clear();waitingFixed_=false;
-                    if(!onFixedAudioStarted||!onFixedAudioStarted(id,e.value("detail").toString(),resumed,blocks)){
+                    if(!onFixedAudioStarted||!onFixedAudioStarted(id,e.value("detail").toString(),resumed,blocks,e.value("audioFinished").toBool())){
                         failRemote("FIXO de audio nao corresponde a programacao");return;
                     }
                 }else if(!onStreamResumed||!onStreamResumed(QString::fromStdString(id),resumed,blocks)){
@@ -310,7 +312,8 @@ class RemoteAirMixSession final : public AirMixSession {
                 items_=std::move(resumed);blocks_=std::move(blocks);
             }else if(type=="fixed_stream_rejected"){
                 rigidGuard_={};
-                if(onPrefetchWarning)onPrefetchWarning("FIXO streaming: "+e.value("detail").toString());
+                flexGuard_={};
+                if(onPrefetchWarning)onPrefetchWarning("FIXO: "+e.value("detail").toString());
             }else if(type=="fixed_due"){
                 active_=false;paused_=false;auxiliary_.clear();rigidGuard_={};flexGuard_={};
                 if(onRigidDue)onRigidDue(id,e.value("detail").toString());
@@ -419,7 +422,11 @@ public:
     std::function<void(const std::string&)> onWorkerExited;
     std::function<void(const std::string&,const QString&)> onRigidDue;
     std::function<void(const std::string&,const QString&,const QString&)> onFixedStreamStarted;
-    std::function<bool(const std::string&,const QString&,std::vector<catarina::Item>&,const std::vector<std::string>&)> onFixedAudioStarted;
+    std::function<bool(const std::string&,const QString&,std::vector<catarina::Item>&,const std::vector<std::string>&,bool)> onFixedAudioStarted;
+    bool ownsPreparedFlex(const QString& slot)const{
+        return !slot.isEmpty()&&flexGuard_.value("slot").toString()==slot&&
+            flexGuard_.value("preparedAudio").isObject();
+    }
     bool ownsPreparedRigidStream(const QString& slot)const{
         return !slot.isEmpty()&&rigidGuard_.value("slot").toString()==slot&&
             rigidGuard_.value("preparedStream").isObject();
@@ -521,12 +528,14 @@ public:
         streamNextRequest_={};streamMode_=true;active_=true;paused_=false;uncertain_=false;workerHealth_.restart();statusFields(result);poll_.start();return true;
     }
     std::function<void(const std::string&,const QString&)> onFlexLimit;
-    bool syncFlexGuard(const QString& slot,const QString& block,qint64 nominal,int wait,double base,QString& why){
+    bool syncFlexGuard(const QString& slot,const QString& block,qint64 nominal,int wait,double base,QString& why,
+                       const QJsonObject& preparedAudio={}){
         if(!active_||uncertain_)return false;
         QJsonObject r{{"op","mix_flex_guard"}};
-        if(slot.isEmpty()||wait<=0)r.insert("clear",true);
+        if(slot.isEmpty()||(wait<=0&&preparedAudio.isEmpty()))r.insert("clear",true);
         else {r.insert("slot",slot);r.insert("block",block);r.insert("nominal",nominal);
-            r.insert("waitSeconds",wait);r.insert("baseVolume",std::clamp(base,0.,1.));}
+            r.insert("waitSeconds",wait);r.insert("baseVolume",std::clamp(base,0.,1.));
+            if(!auxiliary_&&!preparedAudio.isEmpty())r.insert("preparedAudio",preparedAudio);}
         if(r==flexGuard_)return true;
         if(!control(r,why))return false;
         flexGuard_=r;return true;

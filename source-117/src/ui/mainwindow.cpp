@@ -564,7 +564,7 @@ MainWindow::MainWindow() {
             if(!timeline_.currentBlockId()||*timeline_.currentBlockId()!=block)
                 mixSessionFailed("Limite flexível atingido; falha ao confirmar bloco.");
         };
-        remote->onFixedAudioStarted=[this](const std::string& block,const QString& slot,std::vector<Item>& items,const std::vector<std::string>& blocks){
+        remote->onFixedAudioStarted=[this](const std::string& block,const QString& slot,std::vector<Item>& items,const std::vector<std::string>& blocks,bool audioFinished){
             const auto expected=catarina::mix::fixedAudioWindow(timeline_,block,items.size());
             if(items.empty()||expected.items.size()!=items.size()||expected.blockIds!=blocks)return false;
             for(std::size_t i=0;i<items.size();++i){
@@ -572,7 +572,7 @@ MainWindow::MainWindow() {
                 if(a.id!=b.id||a.path!=b.path||a.code!=b.code||a.type!=b.type)return false;
             }
             items=expected.items;
-            fireFixedBlock(block,slot,false,QString(),items,blocks);
+            fireFixedBlock(block,slot,audioFinished,QString(),items,blocks);
             const auto current=timeline_.current();
             const auto active=timeline_.currentBlockId();
             return current&&active&&*active==block&&current->id==items.front().id;
@@ -8933,6 +8933,7 @@ bool MainWindow::finishPendingFixed(bool audioFinished){
     if(!catarina::flexibleMustFire(-*remaining,wait,audioFinished))return false;
     if(manuallyPaused_ || transitioning_ || unsavedChanges_ || arDeviceNeedsConfirmation_ || !fixedJournalUsable_)return false;
     const auto id=found->id;const auto slot=flexPendingSlot_;
+    if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);remote&&remote->ownsPreparedFlex(slot))return true;
     flexPendingBlock_.clear();flexPendingSlot_.clear();
     fireFixedBlock(id,slot,audioFinished);return timeline_.currentBlockId() && *timeline_.currentBlockId()==id;
 }
@@ -9015,8 +9016,7 @@ void MainWindow::tickFixedSchedule() {
                     arOutput_->isMuted()?0.:arVolume_->value()/100.,why,prepared);
             }else clearRemoteGuard();
         }else if(!rigid){QString why;remote->syncRigidGuard({}, {},0,1.,why);}
-        // Arm a bounded flexible deadline even before its nominal time.
-        // An unlimited wait is deliberately left to natural completion.
+        // Arm flexible audio before the nominal time, including unlimited wait.
         const auto candidate=catarina::nextFixedTarget(timeline_,toStd(now.date().toString(Qt::ISODate)),
             now.time().msecsSinceStartOfDay(),toStd(lastTriggeredFixedSlot_),recordedFixedSlots_);
         const auto flexId=!flexPendingBlock_.isEmpty()?flexPendingBlock_:
@@ -9027,8 +9027,13 @@ void MainWindow::tickFixedSchedule() {
         if(flex!=timeline_.blocks().end()&&flex->date==toStd(now.date().toString(Qt::ISODate))){
             const int wait=flex->fixedWaitSeconds<0?std::clamp(QSettings().value("fixed/waitSeconds",120).toInt(),0,3600):flex->fixedWaitSeconds;
             const QDateTime at(now.date(),QTime(flex->minuteOfDay/60,flex->minuteOfDay%60));
+            QJsonObject prepared;
+            if(airMix_->active()&&!horaCertaActive_&&!programmedPause_){
+                const auto audio=fixedAudioPreparation(flex->id);
+                if(!audio.isEmpty())prepared=QJsonObject{{"audio",audio},{"journal",QFileInfo(fixedJournalPath()).absoluteFilePath()}};
+            }
             remote->syncFlexGuard(toQt(flex->date+"|"+std::to_string(flex->minuteOfDay)),toQt(flex->id),
-                at.toMSecsSinceEpoch(),wait,arOutput_->isMuted()?0.:arVolume_->value()/100.,why);
+                at.toMSecsSinceEpoch(),wait,arOutput_->isMuted()?0.:arVolume_->value()/100.,why,prepared);
         }else remote->syncFlexGuard({}, {},0,0,1.,why);
     }
     if(!flexPendingBlock_.isEmpty()){
@@ -9074,7 +9079,7 @@ void MainWindow::tickFixedSchedule() {
         if(candidate->flexible && !programmedPause_){
             flexPendingBlock_=toQt(candidate->blockId);flexPendingSlot_=toQt(candidate->slotKey);
             // Remove apenas decks futuros; os que ja tocaram permanecem intactos.
-            if(airMix_->active()){QString why;airMix_->refreshFuture(why);}
+            if(airMix_->active()&&!(remote&&remote->ownsPreparedFlex(flexPendingSlot_))){QString why;airMix_->refreshFuture(why);}
             statusLabel_->setText("FIXO FLEXÍVEL: aguardando término do áudio.");
             appendOccurrence("FIXO_FLEX_ESPERA",flexPendingSlot_);
         }else fireFixedBlock(candidate->blockId,toQt(candidate->slotKey),programmedPause_);
@@ -9090,7 +9095,7 @@ void MainWindow::fireFixedBlock(const std::string& id,const QString& slot,bool a
     const bool adoptedAudio=!motorItems.empty();
     const bool adopted=adoptedStream||adoptedAudio;
     auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);
-    if(!adopted&&remote&&remote->ownsPreparedRigidStream(slot))return;
+    if(!adopted&&remote&&(remote->ownsPreparedRigidStream(slot)||remote->ownsPreparedFlex(slot)))return;
     if(manuallyPaused_ || transitioning_ || !timeline_.hasStarted() || arDeviceNeedsConfirmation_ || unsavedChanges_ ||
        (programmedPause_&&!QSettings().value("fixed/programmedPause",true).toBool()))return;
     // Validar o salto ANTES do registro e ANTES de interromper o audio.
