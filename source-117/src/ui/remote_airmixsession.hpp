@@ -26,7 +26,8 @@ class RemoteAirMixSession final : public AirMixSession {
     qint64 seq_=0,pid_=0,position_=0,duration_=0;
     quint64 epoch_=0;
     QString file_,tail_,current_,lastAudibleId_;
-    QElapsedTimer statusAge_;
+    QElapsedTimer statusAge_,workerHealth_;
+    bool killRequested_=false;
     bool tailLoop_=false,looping_=false;
     std::optional<qint64> next_;
     std::vector<catarina::Item> items_;
@@ -98,6 +99,7 @@ class RemoteAirMixSession final : public AirMixSession {
             const auto r=command({{"op","mix_status"}},issue);
             if(r.value("ok").toBool()&&r.value("pid").toInteger()==worker_.processId()&&!r.value("active").toBool()){
                 workerOwned_=true;pid_=worker_.processId();seq_=r.value("seq").toInteger();
+                workerHealth_.start();killRequested_=false;
                 poll_.start();return true;
             }
             if(worker_.state()!=QProcess::Running)break;
@@ -177,8 +179,17 @@ class RemoteAirMixSession final : public AirMixSession {
         if(!r.value("active").toBool()&&active_)failRemote("Motor parou sem evento de conclusão");
     }
     void poll(){
-        if(!workerOwned_||stopping_||client_->busy())return;
+        if(!workerOwned_||stopping_)return;
         if(!active_&&!uncertain_)return;
+        // A worker can hang without exiting. Only terminate the exact child
+        // whose PID and exclusive socket we confirmed at startup. QProcess
+        // finished() is the sole authority to initiate recovery.
+        if(workerHealth_.isValid()&&workerHealth_.elapsed()>8000&&
+           worker_.state()==QProcess::Running&&worker_.processId()==pid_){
+            if(!killRequested_){killRequested_=true;uncertain_=true;worker_.kill();}
+            return;
+        }
+        if(client_->busy())return;
         const auto generation=epoch_;
         if(volume_&&!uncertain_&&volumeTurn_){
             volumeTurn_=false;
@@ -192,6 +203,7 @@ class RemoteAirMixSession final : public AirMixSession {
         client_->send({{"op","mix_status"},{"after",seq_}},[this,generation](const QJsonObject& r,const QString& e){
             if(generation!=epoch_||stopping_)return;
             if(!e.isEmpty()){uncertain_=true;return;}
+            if(r.value("ok").toBool()&&r.value("pid").toInteger()==pid_)workerHealth_.restart();
             uncertain_=false;consume(r);
         });
     }
@@ -216,7 +228,7 @@ class RemoteAirMixSession final : public AirMixSession {
             return false;
         }
         // Leave the event cursor untouched; the next poll delivers events.
-        statusFields(result);return true;
+        workerHealth_.restart();statusFields(result);return true;
     }
     void trimToTail(){
         const auto i=std::find_if(items_.begin(),items_.end(),[&](const auto& item){return item.id==tail_.toStdString();});
@@ -239,6 +251,7 @@ public:
             const auto last=current_.toStdString();
             const bool deliberate=stopping_;
             workerOwned_=false;active_=false;paused_=false;uncertain_=false;pid_=0;poll_.stop();
+            workerHealth_.invalidate();killRequested_=false;
             ++epoch_;volume_.reset();
             if(was&&!deliberate){
                 // Avoid re-entering PLAY from QProcess::finished while a
@@ -281,7 +294,7 @@ public:
             // never fall back to a second local decoder.
             terminateOwned();return false;
         }
-        active_=true;paused_=false;uncertain_=false;statusFields(result);
+        active_=true;paused_=false;uncertain_=false;workerHealth_.restart();statusFields(result);
         // Host may have started the first cue during the RPC. Deliver events
         // via poll, after startMixOnPlay has finished its cursor protection.
         poll_.start();return true;
