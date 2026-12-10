@@ -12,6 +12,7 @@
 #include <QJsonObject>
 #include <QMediaDevices>
 #include <QSet>
+#include <QHash>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -24,11 +25,13 @@ class MotorMixHost final {
     qint64 sequence=0;
     QString lastError, day;
     QSet<QString> acceptedIds;
+    QHash<QString,int> intros;
     struct Batch {
         std::vector<catarina::Item> items;
         std::vector<catarina::mix::Profile> profiles;
         std::vector<std::optional<catarina::AudioMarkers>> markers;
         std::vector<std::string> blocks;
+        QHash<QString,int> intros;
     };
     static QString today(){return QDate::currentDate().toString(Qt::ISODate);}
     static QJsonObject reject(const QString& why){return {{"ok",false},{"error",why}};}
@@ -96,6 +99,9 @@ class MotorMixHost final {
                 }
                 marker=x;
             }
+            qint64 intro=-1;
+            if(o.contains("introMs")&&!integer(o,"introMs",intro,-1,60000)){why="invalid voice intro";return false;}
+            out.intros.insert(id,int(intro));
             ids.insert(id);
             out.items.push_back({id.toStdString(),o.value("code").toString().toStdString(),
                 o.value("title").toString().toStdString(),path.toStdString(),
@@ -120,9 +126,12 @@ public:
         };
         mix.isSequenceStillSafe=[this]{return day==today();};
         mix.onPrefetchWarning=[this](const QString& why){event("prefetch_warning",{},why);};
+        mix.onVoiceIntroMs=[this](const std::string& id){return intros.value(QString::fromStdString(id),-1);};
+        mix.onVoiceIntro=[this](const std::string& id){event("voice_intro",QString::fromStdString(id));};
+        mix.onVoiceFinished=[this](const std::string& id){event("voice_finished",QString::fromStdString(id));};
     }
     bool active() const{return mix.active();}
-    void stop(){mix.stop();acceptedIds.clear();event("stop");}
+    void stop(){mix.stop();acceptedIds.clear();intros.clear();event("stop");}
     QJsonObject status(qint64 after=0) const {
         QJsonArray visible;
         for(const auto& v:events)if(v.toObject().value("seq").toInteger()>after)visible.append(v);
@@ -152,7 +161,7 @@ public:
                 const auto volume=r.value("volume");
                 if(dev.isNull()||!volume.isDouble()||volume.toDouble()<0||volume.toDouble()>1)
                     return reject("explicit valid route and volume required");
-                acceptedIds.clear();lastError.clear();day=today();
+                acceptedIds.clear();intros=batch.intros;lastError.clear();day=today();
                 for(const auto& item:batch.items)acceptedIds.insert(QString::fromStdString(item.id));
                 if(!mix.start(batch.items,batch.profiles,dev,volume.toDouble(),batch.markers,batch.blocks,why)){
                     mix.stop();acceptedIds.clear();return reject(why.isEmpty()?lastError:why);
@@ -170,6 +179,7 @@ public:
             }
             if(acceptedIds.size()+added.size()>10000)return reject("batch identity budget exceeded");
             acceptedIds.unite(added);
+            for(auto it=batch.intros.cbegin();it!=batch.intros.cend();++it)intros.insert(it.key(),it.value());
             if(!mix.append(batch.items,batch.profiles,batch.markers,batch.blocks,why,r.value("manualAfterLoop").toBool())){
                 for(const auto& id:added)acceptedIds.remove(id);
                 return reject(why);
@@ -190,6 +200,8 @@ public:
             qint64 value;QString why;
             if(!integer(r,"permille",value,0,1000)||!mix.seekCurrentMusic(r.value("id").toString().toStdString(),int(value),why))
                 return reject(why.isEmpty()?QString("invalid seek"):why);
+        }else if(op=="mix_check_processed"){
+            auto r=status();r.insert("processed",mix.checkProcessedFuture());return r;
         }else if(op=="mix_refresh"){
             QString why;if(!mix.refreshFuture(why))return reject(why);
         }else return reject("unknown mix op");
