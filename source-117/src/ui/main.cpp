@@ -1,4 +1,5 @@
 #include "mainwindow.hpp"
+#include "motor_client.hpp"
 #include "stamp_audio.hpp"
 #include "audio_processing.hpp"
 #include "tts_production/batch_tts.h"
@@ -392,6 +393,30 @@ int main(int argc, char** argv) {
         return runCatarinaTtsJob(app.arguments().at(2));
     if(app.arguments().size()>=3 && app.arguments().at(1)=="--catarina-check")
         return runCatarinaTtsJob(app.arguments().at(2),true);
+    // Non-audio integration check from the real GUI executable, before touching
+    // operator data or acquiring the on-air lock.
+    if(app.arguments().size()==4 && app.arguments().at(1)=="--motor-ipc-check"){
+        MotorClient client(app.arguments().at(2),&app);
+        const auto path=QFileInfo(app.arguments().at(3)).absoluteFilePath();
+        const std::vector<catarina::Item> items{
+            {"ipc-check-1","TESTE","Teste de transporte",path.toStdString(),catarina::ItemType::Music,0}};
+        const std::vector<catarina::mix::Profile> profiles{
+            {catarina::mix::Style::DryOverlap,2000,0,0,0,false}};
+        catarina::AudioMarkers m;m.recordId="ipc-check";m.usefulStartMs=0;
+        const std::vector<std::optional<catarina::AudioMarkers>> markers{m};
+        const auto batch=motorMixBatch("mix_validate",items,profiles,markers,{"GRADE-IPC-CHECK"});
+        QTimer::singleShot(10000,&app,[&app]{app.exit(25);});
+        QTimer::singleShot(0,&app,[&]{
+            if(!client.send(batch,[&](const QJsonObject& result,const QString& error){
+                if(!error.isEmpty()||!result.value("ok").toBool()||result.value("count").toInt()!=1){app.exit(21);return;}
+                if(!client.send({{"op","mix_status"}},[&](const QJsonObject& status,const QString& issue){
+                    app.exit(issue.isEmpty()&&status.value("ok").toBool()&&
+                        status.value("pid").toInteger()>0&&!status.value("active").toBool()?0:22);
+                }))app.exit(23);
+            }))app.exit(24);
+        });
+        return app.exec();
+    }
     const QString lockFolder=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     if(!QDir().mkpath(lockFolder)){
         QMessageBox::critical(nullptr,"Protecao de instancia","Nao foi possivel criar pasta de controle do Catarina.");
