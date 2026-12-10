@@ -108,5 +108,4 @@ jobs:
           set -euo pipefail
           cmake -S source-117 -B core-117-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCATARINA_BUILD_GUI=OFF
           cmake --build core-117-build --target catarina_mapa_112_tests catarina_centralizar_v096_tests catarina_tts_identity_tests --parallel 4
-          ctest --test-dir core-117-build -R '^(Mapa112|CentralizarV096|CodigosTtsGradeR21Z18F)
- --output-on-failure --no-tests=error
+          ctest --test-dir core-117-build -R '^(Mapa112|CentralizarV096|CodigosTtsGradeR21Z18F)$' --output-on-failure --no-tests=error
