@@ -87,6 +87,8 @@ public:
         recoveryCheckpointWriter_ = writer;
     }
     void offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QString& reason);
+    void setInterfaceRestartHandler(std::function<bool(const QJsonObject&,QString&)> handler){interfaceRestartHandler_=std::move(handler);}
+
 
 private:
     bool readyOperationalMotor(QString& why);
@@ -234,6 +236,9 @@ private:
     void requestStopOnAir(); // somente STOP acionado pelo operador: confirmar antes do corte
     void backupNow();
     void refreshInterfaceWithoutStoppingAudio();
+    void requestInterfaceRestart();
+    std::function<bool(const QJsonObject&,QString&)> interfaceRestartHandler_;
+
     void refreshAuxiliaryOutputs();
     void applyAuxiliaryOutput(int index);
     void togglePause();
