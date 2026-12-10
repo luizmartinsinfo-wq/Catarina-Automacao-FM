@@ -424,7 +424,11 @@ int main(int argc, char** argv) {
     }
     QLockFile single(QDir(lockFolder).filePath("CATARINA_R21Z18F_INSTANCIA.lock"));
     single.setStaleLockTime(0);
-    if(!single.tryLock(0)){
+    const int restartArg=app.arguments().indexOf("--reiniciar-interface");
+    const bool interfaceRestart=restartArg>=0;
+    if(interfaceRestart&&(restartArg+1>=app.arguments().size()||
+       !app.arguments().contains("--motor-ar")))return 4;
+    if(!single.tryLock(interfaceRestart?20000:0)){
         QMessageBox::critical(nullptr,"Catarina ja aberto",
             "Ja existe um Catarina aberto nesta configuracao. Duas instancias nao podem usar o mesmo AR.");
         return 3;
@@ -487,6 +491,21 @@ int main(int argc, char** argv) {
             if(file.write(bytes)==bytes.size())file.commit();
         }
     };
+    window.setInterfaceRestartHandler([&app,stateFolder](const QJsonObject& checkpoint,QString& why){
+        const auto ticket=QDir(stateFolder).filePath("REINICIO_INTERFACE_"+
+            QUuid::createUuid().toString(QUuid::WithoutBraces)+".json");
+        auto cp=checkpoint;cp.insert("fase","ativo");
+        cp.insert("unix_ms",static_cast<double>(QDateTime::currentMSecsSinceEpoch()));
+        QSaveFile file(ticket);
+        if(!file.open(QIODevice::WriteOnly)){why=file.errorString();return false;}
+        const auto bytes=QJsonDocument(cp).toJson(QJsonDocument::Compact);
+        if(file.write(bytes)!=bytes.size()||!file.commit()){why="Falha ao salvar checkpoint de reinicio";return false;}
+        if(!QProcess::startDetached(app.applicationFilePath(),
+           {"--motor-ar","--reiniciar-interface",ticket},QCoreApplication::applicationDirPath())){
+            QFile::remove(ticket);why="Falha ao reabrir a interface";return false;
+        }
+        return true;
+    });
     window.setRecoveryCheckpointWriter([writeCheckpoint]{writeCheckpoint("ativo");});
     writeCheckpoint("ativo");
     QTimer heartbeat;
@@ -506,7 +525,21 @@ int main(int argc, char** argv) {
     QObject::connect(&app,&QCoreApplication::aboutToQuit,&app,[&]{
         heartbeat.stop();window.setRecoveryCheckpointWriter({});writeCheckpoint("encerrado");
     });
-    QTimer::singleShot(1000,&window,[&window,stateFolder]{
+    const QString restartTicket=interfaceRestart?app.arguments().at(restartArg+1):QString();
+    QTimer::singleShot(1000,&window,[&window,stateFolder,restartTicket]{
+        if(!restartTicket.isEmpty()){
+            const QFileInfo ticket(restartTicket);
+            if(ticket.absolutePath()!=QDir(stateFolder).absolutePath()||
+               !ticket.fileName().startsWith("REINICIO_INTERFACE_")||ticket.suffix()!="json")return;
+            QFile file(ticket.absoluteFilePath());
+            if(!file.open(QIODevice::ReadOnly))return;
+            const auto doc=QJsonDocument::fromJson(file.readAll());file.close();
+            QFile::remove(ticket.absoluteFilePath());
+            const auto cp=doc.object();
+            const auto age=QDateTime::currentMSecsSinceEpoch()-cp.value("unix_ms").toInteger();
+            if(age>=0&&age<60000)window.offerRecoveryCheckpoint(cp,"Reinicio solicitado pelo operador");
+            return;
+        }
         const QString failure=QDir(stateFolder).filePath("RECUPERACAO_ULTIMA_FALHA.json");
         QFile file(failure);
         if(file.open(QIODevice::ReadOnly)){
