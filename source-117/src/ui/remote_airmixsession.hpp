@@ -19,8 +19,90 @@
 #include <QDate>
 #include <algorithm>
 
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+
+// Detached child with an exact process handle: closing the UI must not kill
+// the AR worker through QProcess's destructor. Explicit STOP/failure still
+// use the verified handle, never a recycled PID.
+class MotorOwnedProcess {
+    QTimer watcher_;
+    qint64 pid_=0;
+#ifdef Q_OS_WIN
+    HANDLE handle_=nullptr;
+#else
+    QProcess fallback_;
+#endif
+    QString error_;
+    void release(){
+        watcher_.stop();
+#ifdef Q_OS_WIN
+        if(handle_){CloseHandle(handle_);handle_=nullptr;}
+#endif
+        pid_=0;
+    }
+public:
+    std::function<void()> onExited;
+    MotorOwnedProcess(){
+        watcher_.setInterval(100);
+        QObject::connect(&watcher_,&QTimer::timeout,&watcher_,[this]{
+            if(pid_>0&&state()==QProcess::NotRunning){
+                release();if(onExited)onExited();
+            }
+        });
+    }
+    ~MotorOwnedProcess(){release();}
+    QProcess::ProcessState state()const{
+#ifdef Q_OS_WIN
+        return handle_&&WaitForSingleObject(handle_,0)!=WAIT_OBJECT_0?QProcess::Running:QProcess::NotRunning;
+#else
+        return fallback_.state();
+#endif
+    }
+    qint64 processId()const{return pid_;}
+    QString errorString()const{return error_;}
+    bool start(const QString& exe,const QStringList& args){
+        if(state()!=QProcess::NotRunning)return false;
+        release();
+#ifdef Q_OS_WIN
+        qint64 pid=0;
+        if(!QProcess::startDetached(exe,args,QFileInfo(exe).absolutePath(),&pid)){
+            error_="Nao foi possivel iniciar o motor independente";return false;
+        }
+        handle_=OpenProcess(SYNCHRONIZE|PROCESS_TERMINATE|PROCESS_QUERY_LIMITED_INFORMATION,FALSE,DWORD(pid));
+        if(!handle_){error_="Nao foi possivel confirmar o processo do motor";return false;}
+        pid_=pid;
+#else
+        fallback_.setProgram(exe);fallback_.setArguments(args);fallback_.start();
+        if(!fallback_.waitForStarted(700)){error_=fallback_.errorString();return false;}
+        pid_=fallback_.processId();
+#endif
+        watcher_.start();return true;
+    }
+    void kill(){
+#ifdef Q_OS_WIN
+        if(handle_)TerminateProcess(handle_,1);
+#else
+        fallback_.kill();
+#endif
+    }
+    bool waitForFinished(int ms){
+#ifdef Q_OS_WIN
+        if(handle_&&WaitForSingleObject(handle_,DWORD(ms))!=WAIT_OBJECT_0)return false;
+#else
+        if(fallback_.state()!=QProcess::NotRunning&&!fallback_.waitForFinished(ms))return false;
+#endif
+        release();return true;
+    }
+};
+
 class RemoteAirMixSession final : public AirMixSession {
-    QProcess worker_;
+    MotorOwnedProcess worker_;
+    bool preserveOnExit_=false;
     QPointer<AirMixSession> auxiliary_;
     AirMixSession* target(){return auxiliary_?auxiliary_.data():this;}
     MotorClient* client_;
@@ -108,10 +190,7 @@ class RemoteAirMixSession final : public AirMixSession {
         if(!QFileInfo(exe_).isFile()||!QDir().mkpath(folder_)){
             why="CatarinaMotor.exe ou pasta de controle indisponível";return false;
         }
-        worker_.setProcessChannelMode(QProcess::ForwardedChannels);
-        worker_.setProgram(exe_);worker_.setArguments({"--serve",socket_,folder_});
-        worker_.start();
-        if(!worker_.waitForStarted(700)){why=worker_.errorString();return false;}
+        if(!worker_.start(exe_,{"--serve",socket_,folder_})){why=worker_.errorString();return false;}
         // Process has its own exclusive lock; a preexisting process is never
         // adopted or silently displaced. Check PID against the child we own.
         QElapsedTimer t;t.start();
@@ -311,7 +390,7 @@ public:
         client_=new MotorClient(socket_,this);
         poll_.setInterval(75);
         connect(&poll_,&QTimer::timeout,this,[this]{poll();});
-        connect(&worker_,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this](int,QProcess::ExitStatus){
+        worker_.onExited=[this]{
             const bool was=active_||uncertain_;
             const auto last=current_.toStdString();
             const bool deliberate=stopping_;
@@ -330,14 +409,31 @@ public:
                     else if(onFailure)onFailure("Processo do motor AR terminou");
                 });
             }
-        });
+        };
     }
     ~RemoteAirMixSession() override{
-        onWorkerExited={};onFailure={};stop();stopping_=true;
+        onWorkerExited={};onFailure={};worker_.onExited={};poll_.stop();
+        if(preserveOnExit_)return;
+        stop();stopping_=true;
         if(adopted_){
             if(!active_&&!uncertain_){QString why;command({{"op","mix_release_idle"}},why);}
         }else terminateOwned();
     }
+    bool canPreserveForRestart(QString& why){
+#ifndef Q_OS_WIN
+        why="Reinicio independente disponivel no Windows";return false;
+#endif
+        if(!active_||uncertain_||paused_||auxiliary_||streamMode_||!workerOwned_||
+           !hasFreshAudiblePoint(current_.toStdString())||current_.isEmpty()||
+           currentRemaining()<45000||(next_&&*next_<45000)){
+            why="Aguarde uma musica estavel com pelo menos 45 segundos antes da proxima entrada.";return false;
+        }
+        auto r=command({{"op","mix_attach"},{"session",sessionId_},{"current",current_},
+                        {"route",QString::fromLatin1(route_.id().toBase64())}},why);
+        if(!confirmed(r,why)||!r.value("active").toBool()||r.value("live").toArray().isEmpty())return false;
+        return true;
+    }
+    void preserveForInterfaceRestart(){preserveOnExit_=true;poll_.stop();stopping_=true;}
     bool readyForPlayback(QString& why){
         if(auxiliary_&&(active_||uncertain_)){why="Hora Certa ainda controla a saída AR";return false;}
         return ensure(why);
