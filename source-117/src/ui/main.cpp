@@ -496,8 +496,9 @@ int main(int argc, char** argv) {
     const QString watchdog=QDir(QCoreApplication::applicationDirPath()).filePath("CatarinaSupervisor.exe");
     if(QSettings().value("recuperacao/monitor_ativo",true).toBool() && QFileInfo::exists(watchdog)){
         qint64 watcherPid=0;
-        if(!QProcess::startDetached(watchdog,{"--watch",QString::number(app.applicationPid()),
-                session,app.applicationFilePath()},QCoreApplication::applicationDirPath(),&watcherPid)){
+        QStringList watchdogArgs{"--watch",QString::number(app.applicationPid()),session,app.applicationFilePath()};
+        if(app.arguments().contains("--motor-ar"))watchdogArgs<<"--motor-ar";
+        if(!QProcess::startDetached(watchdog,watchdogArgs,QCoreApplication::applicationDirPath(),&watcherPid)){
             QMessageBox::warning(&window,"Monitor externo indisponivel",
                 "O Catarina abriu normalmente, mas o monitor de recuperacao nao foi iniciado.");
         }
