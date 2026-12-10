@@ -15,20 +15,34 @@ once('    auto* goOnAir=new QPushButton("AGORA (T)");', '''    auto* holdButton=
     const auto updateHoldButton=[holdButton]{
         const int seconds=QSettings().value("playlist/holdSeconds",120).toInt();
         holdButton->setText(seconds==0?QString("C OFF"):seconds<60?QString("C %1s").arg(seconds):QString("C %1m").arg(seconds/60));
-        holdButton->setToolTip("Retorno automático ao AR após inatividade. Clique para alternar; OFF desativa a centralização automática; AGORA (T) centraliza manualmente.");
+        holdButton->setToolTip("Retorno automático ao AR após inatividade. Clique para escolher o tempo; OFF desativa a centralização automática; AGORA (T) centraliza manualmente.");
     };
     if(!holdTimes.contains(QSettings().value("playlist/holdSeconds",120).toInt()))
         QSettings().setValue("playlist/holdSeconds",120);
     updateHoldButton();
-    connect(holdButton,&QPushButton::clicked,this,[this,holdTimes,updateHoldButton]{
-        const int old=QSettings().value("playlist/holdSeconds",120).toInt();
-        const int next=holdTimes.at((holdTimes.indexOf(old)+1)%holdTimes.size());
-        QSettings().setValue("playlist/holdSeconds",next);
-        updateHoldButton();
-        if(playlistEditingHold_&&playlistIdleTimer_){
-            if(next==0)playlistIdleTimer_->stop();
-            else playlistIdleTimer_->start(next*1000);
-        }
+    holdButton->setObjectName("playlistCentralizationButton");
+    auto* holdMenu=new QMenu(holdButton);
+    holdButton->setMenu(holdMenu);
+    for(const int seconds:holdTimes){
+        const QString label=seconds==0?QString("Desativar centralização automática"):
+            seconds<60?QString("%1 segundos").arg(seconds):
+            seconds==60?QString("1 minuto"):QString("%1 minutos").arg(seconds/60);
+        auto* option=holdMenu->addAction(label);
+        option->setCheckable(true);
+        option->setData(seconds);
+        connect(option,&QAction::triggered,this,[this,seconds,updateHoldButton]{
+            QSettings().setValue("playlist/holdSeconds",seconds);
+            QSettings().sync();
+            updateHoldButton();
+            if(playlistIdleTimer_){
+                if(seconds==0)playlistIdleTimer_->stop();
+                else if(playlistEditingHold_)playlistIdleTimer_->start(seconds*1000);
+            }
+        });
+    }
+    connect(holdMenu,&QMenu::aboutToShow,this,[holdMenu]{
+        const int seconds=QSettings().value("playlist/holdSeconds",120).toInt();
+        for(auto* option:holdMenu->actions())option->setChecked(option->data().toInt()==seconds);
     });
     auto* goOnAir=new QPushButton("AGORA (T)");''')
 # The old patch only constructed/styled the control; it was never inserted in
@@ -43,8 +57,8 @@ once('if(playlistFollowOnAir_&&!playlistEditingHold_&&current&&toQt(current->id)
 once('for(auto* nav:{goOnAir,goHour,playlistMoreHistoryButton_,playlistMoreButton_})','for(auto* nav:{goOnAir,goHour,playlistMoreHistoryButton_,playlistMoreButton_,holdButton})')
 # Every restart of the idle timer must honor the saved setting, including popup deferral.
 pattern=r'playlistIdleTimer_->start\([^;]*\);'
-# Exclude the newly inserted explicit button restart.
-s,n=re.subn(pattern,lambda m:m.group(0) if 'next*1000' in m.group(0) else 'if(const int seconds=QSettings().value("playlist/holdSeconds",120).toInt();seconds>0)playlistIdleTimer_->start(seconds*1000);else playlistIdleTimer_->stop();',s)
+# Exclude the newly inserted explicit menu restart.
+s,n=re.subn(pattern,lambda m:m.group(0) if 'seconds*1000' in m.group(0) else 'if(const int seconds=QSettings().value("playlist/holdSeconds",120).toInt();seconds>0)playlistIdleTimer_->start(seconds*1000);else playlistIdleTimer_->stop();',s)
 if n<2: raise RuntimeError("idle timer anchors missing")
 # Restrict menu styling to the playlist context menu; retain original actions and callbacks.
 a='    connect(playlist_, &QWidget::customContextMenuRequested, this, [this](const QPoint& pos) {'
