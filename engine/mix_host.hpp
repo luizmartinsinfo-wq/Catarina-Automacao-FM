@@ -44,7 +44,7 @@ class MotorMixHost final {
     QTimer fixedClock_;
     QString rigidSlot_,rigidBlock_;
     qint64 rigidDeadline_=0;
-    QJsonObject rigidStream_;
+    QJsonObject rigidStream_,streamNext_;
     bool waitingRigidStream_=false;
     QString lastCueId_;
     qint64 flexNominal_=0,flexDeadline_=0;
@@ -101,7 +101,7 @@ class MotorMixHost final {
                 if(waiting)event("complete");
                 return;
             }
-            clearReserve();mix.stop();stream.stop();background.stopAll();
+            clearReserve();mix.stop();stream.stop();background.stopAll();streamNext_={};
             backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();intros.clear();acceptedIds.clear();
             recoveredId.clear();recoveredOffset=0;commandedVolume_=volume;
             clearRigidGuard();clearFlexGuard();
@@ -111,10 +111,11 @@ class MotorMixHost final {
             }
             // Preserve the same exclusive session; controller adopts
             // this event rather than opening the same stream again.
-            event("fixed_stream_started",block,slot);
+            streamNext_=plan.value("next").toObject();
+            event("fixed_stream_started",block,slot,{{"streamId",id}});
             return;
         }
-        clearReserve();mix.stop();stream.stop();background.stopAll();clearRigidGuard();clearFlexGuard();
+        clearReserve();mix.stop();stream.stop();background.stopAll();streamNext_={};clearRigidGuard();clearFlexGuard();
         event(rigidDue?"fixed_due":"fixed_flex_limit",block,slot);
     }
     QSet<QString> acceptedIds;
@@ -151,8 +152,9 @@ class MotorMixHost final {
         for(const auto& d:QMediaDevices::audioOutputs())if(!id.isEmpty()&&d.id()==id)return d;
         return {};
     }
-    void event(const QString& type,const QString& id={},const QString& detail={}){
-        events.append(QJsonObject{{"seq",++sequence},{"type",type},{"id",id},{"detail",detail}});
+    void event(const QString& type,const QString& id={},const QString& detail={},const QJsonObject& extra={}){
+        QJsonObject e=extra;e.insert("seq",++sequence);e.insert("type",type);e.insert("id",id);e.insert("detail",detail);
+        events.append(e);
         while(events.size()>128)events.removeFirst();
     }
     static bool integer(const QJsonObject& o,const char* key,qint64& n,qint64 lo,qint64 hi){
@@ -240,6 +242,53 @@ class MotorMixHost final {
         }
         return true;
     }
+    bool validateStreamNext(const QJsonObject& next,const QString& streamId,Batch& batch,QString& why){
+        if(next.isEmpty())return false;
+        if(!parse(next,batch,why))return false;
+        for(const auto& item:batch.items){
+            const auto id=QString::fromStdString(item.id);
+            if(id==streamId||batch.intros.value(id,-1)>=0||
+               (item.type!=catarina::ItemType::Music&&item.type!=catarina::ItemType::Vinheta&&item.type!=catarina::ItemType::Commercial)){
+                why="unsafe stream successor";return false;
+            }
+        }
+        // The event contains descriptors rather than audio/profile data.
+        return true;
+    }
+    bool resumeAfterStream(const QString& streamId){
+        const auto plan=streamNext_;streamNext_={};
+        const auto now=QDateTime::currentMSecsSinceEpoch();
+        if(plan.isEmpty()||day!=today()||
+           (rigidDeadline_>0&&now>=rigidDeadline_)||
+           (flexNominal_>0&&now>=flexNominal_))return false;
+        Batch batch;QString why;
+        const auto dev=findDevice(QByteArray::fromBase64(sessionRoute_.toLatin1()));
+        if(dev.isNull()||!validateStreamNext(plan,streamId,batch,why)){
+            event("prefetch_warning",{},why.isEmpty()?QString("stream successor unavailable"):why);return false;
+        }
+        background.stopAll();backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();
+        acceptedIds.clear();intros=batch.intros;audioRoute_=dev;
+        recoveredId.clear();recoveredOffset=0;lastCueId_.clear();lastError.clear();clearReserve();
+        QJsonArray live;
+        for(std::size_t i=0;i<batch.items.size();++i){
+            const auto& item=batch.items[i];const auto id=QString::fromStdString(item.id);
+            acceptedIds.insert(id);
+            live.append(QJsonObject{{"id",id},{"code",QString::fromStdString(item.code)},
+                {"title",QString::fromStdString(item.title)},{"path",QString::fromStdString(item.path)},
+                {"type",int(item.type)},{"block",QString::fromStdString(batch.blocks[i])}});
+        }
+        if(batch.items.size()>2){reserve_=batch;batch.items.resize(2);batch.profiles.resize(2);batch.markers.resize(2);batch.blocks.resize(2);}
+        // Publish the transition before start(): synchronous cue callbacks
+        // must follow it in the event journal. Never request another PLAY
+        // if decoder startup fails after this transition.
+        sessionStartSequence_=sequence;
+        event("stream_resumed",streamId,{},{{"live",live}});
+        if(!mix.start(batch.items,batch.profiles,dev,commandedVolume_,batch.markers,batch.blocks,why)){
+            clearReserve();mix.stop();acceptedIds.clear();lastError=why.isEmpty()?QString("stream successor failed to start"):why;
+            event("failure",{},lastError);
+        }
+        return true;
+    }
 public:
     MotorMixHost(){
         fixedClock_.setInterval(40);fixedClock_.setTimerType(Qt::PreciseTimer);
@@ -249,9 +298,8 @@ public:
             const auto state=stream.tick();
             if(state==MotorStreamHost::Tick::Connected)event("stream_connected",streamId);
             else if(state==MotorStreamHost::Tick::Complete||state==MotorStreamHost::Tick::Failed){
-                clearRigidGuard();clearFlexGuard();
                 if(state==MotorStreamHost::Tick::Failed)event("stream_failed",streamId,stream.error());
-                event("complete");
+                if(!resumeAfterStream(streamId)){clearRigidGuard();clearFlexGuard();event("complete");}
             }
         });
         fixedClock_.start();
@@ -293,7 +341,7 @@ public:
     }
     ~MotorMixHost(){fixedClock_.stop();background.stopAll();stream.stop();mix.stop();}
     bool active() const{return mix.active()||stream.active()||waitingRigidStream_;}
-    void stop(){background.stopAll();backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();clearReserve();stream.stop();mix.stop();clearRigidGuard();clearFlexGuard();acceptedIds.clear();intros.clear();recoveredId.clear();recoveredOffset=0;event("stop");}
+    void stop(){streamNext_={};background.stopAll();backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();clearReserve();stream.stop();mix.stop();clearRigidGuard();clearFlexGuard();acceptedIds.clear();intros.clear();recoveredId.clear();recoveredOffset=0;event("stop");}
     QJsonObject status(qint64 after=0) const {
         QJsonArray visible;
         for(const auto& v:events)if(v.toObject().value("seq").toInteger()>after)visible.append(v);
@@ -392,7 +440,22 @@ public:
             background.stopAll();backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();clearReserve();acceptedIds.clear();intros.clear();recoveredId.clear();recoveredOffset=0;lastError.clear();
             day=today();sessionId_=QUuid::createUuid().toString(QUuid::WithoutBraces);
             sessionRoute_=QString::fromLatin1(dev.id().toBase64());commandedVolume_=volume.toDouble();
-            clearRigidGuard();clearFlexGuard();event("stream_start",stream.id());return status();
+            clearRigidGuard();clearFlexGuard();streamNext_={};
+            Batch next;QString why;
+            const auto plan=r.value("next").toObject();
+            if(validateStreamNext(plan,stream.id(),next,why))streamNext_=plan;
+            event("stream_start",stream.id());return status();
+        }
+        if(op=="mix_stream_next"){
+            if(!queueStopped||!stream.active()||r.value("id").toString()!=stream.id())return reject("stream changed");
+            const auto plan=r.value("next").toObject();
+            streamNext_={};
+            if(!plan.isEmpty()){
+                Batch next;QString why;
+                if(!validateStreamNext(plan,stream.id(),next,why))return reject(why);
+                streamNext_=plan;
+            }
+            return status();
         }
         if(stream.active()&&op!="mix_volume"&&op!="mix_flex_guard"&&op!="mix_rigid_guard")
             return reject("stream owns AR; use STOP or volume");
@@ -417,7 +480,7 @@ public:
                        batch.intros.value(QString::fromStdString(batch.items.front().id),-1)>=0)
                         return reject("invalid musical recovery point");
                 }
-                acceptedIds.clear();intros=batch.intros;backgrounds_=batch.backgrounds;voiceFiles_=batch.voiceFiles;audioRoute_=dev;lastVoice_.clear();lastError.clear();day=today();
+                streamNext_={};acceptedIds.clear();intros=batch.intros;backgrounds_=batch.backgrounds;voiceFiles_=batch.voiceFiles;audioRoute_=dev;lastVoice_.clear();lastError.clear();day=today();
                 commandedVolume_=volume.toDouble();clearRigidGuard();clearFlexGuard();
                 lastCueId_.clear();sessionStartSequence_=sequence;
                 sessionId_=QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -525,6 +588,13 @@ public:
                    !integer(prepared,"end",end,1,9007199254740991LL)||
                    end<=deadline||end-deadline>86400000)
                     return reject("invalid prepared fixed stream target");
+            }
+            if(!prepared.isEmpty()){
+                const auto next=prepared.value("next").toObject();
+                if(!next.isEmpty()){
+                    Batch successor;QString why;
+                    if(!validateStreamNext(next,prepared.value("id").toString(),successor,why))prepared.remove("next");
+                }
             }
             if(waitingRigidStream_&&(slot!=rigidSlot_||block!=rigidBlock_||
                 prepared.value("after").toString()!=lastCueId_||prepared!=rigidStream_)){

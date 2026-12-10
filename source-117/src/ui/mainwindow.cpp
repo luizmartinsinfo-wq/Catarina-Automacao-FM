@@ -507,6 +507,29 @@ MainWindow::MainWindow() {
     if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_)){
         remote->backgroundProfile=[this](const std::string& id){return radioProgramForItem(id);};
         remote->onWorkerExited=[this](const std::string& id){recoverRemoteMixExit(id);};
+        remote->onStreamResumed=[this](const QString& previous,std::vector<Item>& items,const std::vector<std::string>& blocks){
+            const auto current=timeline_.current();
+            if(!current||streamId_!=previous||toQt(current->id)!=previous||
+               items.empty()||items.size()!=blocks.size())return false;
+            const auto expected=catarina::mix::afterStreamWindow(timeline_,items.size());
+            if(expected.items.size()!=items.size()||expected.blockIds!=blocks)return false;
+            std::vector<std::string> ids;
+            for(std::size_t i=0;i<items.size();++i){
+                const auto& a=items[i];const auto& b=expected.items[i];
+                if(a.id!=b.id||a.path!=b.path||a.type!=b.type||a.code!=b.code)return false;
+                ids.push_back(a.id);
+            }
+            auto probe=timeline_;probe.clearQueuedIds();
+            if(!probe.next()||!probe.current()||probe.current()->id!=ids.front()||!probe.protectQueuedIds(ids))return false;
+            items=expected.items;timeline_=std::move(probe);mixRevision_=timeline_.revision();
+            resetStreaming();fixedWaiting_=false;flexPendingBlock_.clear();flexPendingSlot_.clear();
+            QTimer::singleShot(0,this,[this,previous]{
+                appendOccurrence("STREAMING_RETORNO_MOTOR",previous);
+                sealThroughCurrentBlock();savePlan();if(recoveryCheckpointWriter_)recoveryCheckpointWriter_();
+                refreshPlaylist();refreshNowPlaying();updateRds();
+            });
+            return true;
+        };
         remote->onFixedStreamWaiting=[this]{statusLabel_->setText("MOTOR AR: aguardando horario FIXO");};
         remote->onStreamConnected=[this]{streamConnected_=true;appendOccurrence("STREAMING_CONECTADO",streamId_);statusLabel_->setText("STREAMING NO AR — motor independente");};
         remote->onStreamFailed=[this](const QString& reason){appendOccurrence("STREAMING_FALHA",streamId_+" | "+reason);statusLabel_->setText("FALHA STREAMING: "+reason);};
@@ -7415,6 +7438,44 @@ void MainWindow::startStreamingAttempt(const QUrl& url){
         streamFx_->start(url,arOutput_->device(),arOutput_->isMuted()?0.:arVolume_->value()/100.*fixedFadeGain_);
     }else{arPlayer_->setSource(url);arPlayer_->play();}
 }
+QJsonObject MainWindow::streamContinuation(const catarina::Timeline& source,const QDateTime& end){
+    const auto stream=source.current();
+    const auto now=QDateTime::currentDateTime();
+    if(!stream||!catarina::streaming::isItem(*stream)||!end.isValid()||end.date()!=now.date()||
+       unsavedChanges_||!fixedJournalUsable_||!mixOnPlay_||!mixOnPlay_->isChecked())return {};
+    // A timed block due by the stream end must be handled as FIXO, not as
+    // ordinary audio. Never preload through it.
+    const auto nextFixed=catarina::nextFixedTarget(source,toStd(now.date().toString(Qt::ISODate)),
+        now.time().msecsSinceStartOfDay(),toStd(lastTriggeredFixedSlot_),recordedFixedSlots_);
+    if(nextFixed&&nextFixed->millisecondsUntil<=now.msecsTo(end))return {};
+    const auto epoch=now.toMSecsSinceEpoch();
+    if(streamContinuationContent_!=source.contentToken()||epoch<streamContinuationAt_||epoch-streamContinuationAt_>=30000){
+        streamContinuationCache_.clear();streamContinuationContent_=source.contentToken();streamContinuationAt_=epoch;
+    }
+    const QString key=toQt(stream->id);
+    if(streamContinuationCache_.contains(key))return streamContinuationCache_.value(key);
+    auto future=catarina::mix::afterStreamWindow(source);
+    std::size_t count=0;
+    for(const auto& item:future.items){
+        const QFileInfo f(toQt(item.path));
+        if(!f.isFile()||!f.isReadable()||backgroundIntroForItem(item.id)>=0||isRefrainTts(item))break;
+        ++count;
+    }
+    future.items.resize(count);future.blockIds.resize(count);
+    QJsonObject result;
+    if(count){
+        std::vector<catarina::mix::Profile> rules;
+        std::vector<std::optional<catarina::AudioMarkers>> markers;QString why;
+        const auto original=future.items;
+        if(loadMixData(future.items,rules,markers,why)){
+            std::size_t valid=0;
+            while(valid<count&&future.items[valid].type==original[valid].type)++valid;
+            future.items.resize(valid);future.blockIds.resize(valid);rules.resize(valid);markers.resize(valid);
+            result=motorMixBatch("mix_start",future.items,rules,markers,future.blockIds);
+        }
+    }
+    streamContinuationCache_.insert(key,result);return result;
+}
 void MainWindow::beginStreaming(const catarina::Item& item){
     directVolumePercent_=100;arOutput_->setVolume(arVolume_->value()/100.0);
     if(airMix_->active())airMix_->stop();timeline_.clearQueuedIds();
@@ -7440,7 +7501,8 @@ void MainWindow::beginStreaming(const catarina::Item& item){
     if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_)){
         QString why;
         if(!remote->startStream(item.id,url,arOutput_->device(),streamStart_.toMSecsSinceEpoch(),
-            streamEnd_.toMSecsSinceEpoch(),arOutput_->isMuted()?0.:arVolume_->value()/100.*fixedFadeGain_,why)){
+            streamEnd_.toMSecsSinceEpoch(),arOutput_->isMuted()?0.:arVolume_->value()/100.*fixedFadeGain_,why,
+            streamContinuation(timeline_,streamEnd_))){
             mixSessionFailed("STREAMING: motor independente não confirmou início: "+why);resetStreaming();return;
         }
     }else startStreamingAttempt(url);
@@ -7451,7 +7513,8 @@ void MainWindow::tickStreaming(){
     const auto item=timeline_.current();
     if(!timeline_.hasStarted()||!item||toQt(item->id)!=streamId_){resetStreaming();arPlayer_->stop();return;}
     if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);remote&&remote->streamMode()){
-        // The motor owns connection retries, volume and exact end time.
+        // Update only the confirmed successor, never the active stream.
+        QString why;remote->syncStreamNext(streamId_,streamContinuation(timeline_,streamEnd_),why);
         return;
     }
     const auto now=QDateTime::currentDateTime();
@@ -8893,6 +8956,11 @@ void MainWindow::tickFixedSchedule() {
                             {"url",url.toString(QUrl::FullyEncoded)},
                             {"end",at.addSecs(item.durationSeconds).toMSecsSinceEpoch()},
                             {"journal",QFileInfo(fixedJournalPath()).absoluteFilePath()}};
+                    if(!prepared.isEmpty()){
+                        auto probe=timeline_;
+                        if(probe.jumpToFixedBlock(found->id))
+                            prepared.insert("next",streamContinuation(probe,at.addSecs(item.durationSeconds)));
+                    }
                 }
                 remote->syncRigidGuard(toQt(rigid->slotKey),toQt(rigid->blockId),at.toMSecsSinceEpoch(),
                     arOutput_->isMuted()?0.:arVolume_->value()/100.,why,prepared);

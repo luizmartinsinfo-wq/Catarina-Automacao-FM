@@ -112,7 +112,7 @@ class RemoteAirMixSession final : public AirMixSession {
     bool active_=false,paused_=false,uncertain_=false,stopping_=false;
     bool workerOwned_=false,adopted_=false;
     QString sessionId_;
-    QJsonObject rigidGuard_,flexGuard_;
+    QJsonObject rigidGuard_,flexGuard_,streamNextRequest_;
     bool streamMode_=false,streamConnected_=false,waitingFixed_=false;
     QString streamMeters_;
     bool volumeTurn_=true;
@@ -282,9 +282,26 @@ class RemoteAirMixSession final : public AirMixSession {
             }else if(type=="fixed_stream_started"){
                 active_=true;paused_=false;streamMode_=true;auxiliary_.clear();
                 rigidGuard_={};flexGuard_={};items_.clear();blocks_.clear();
-                if(onFixedStreamStarted)onFixedStreamStarted(id,e.value("detail").toString(),current_);
+                streamNextRequest_={};
+                if(onFixedStreamStarted)onFixedStreamStarted(id,e.value("detail").toString(),e.value("streamId").toString());
                 else failRemote("FIXO streaming sem controlador operacional");
                 return;
+            }else if(type=="stream_resumed"){
+                std::vector<catarina::Item> resumed;std::vector<std::string> blocks;
+                const auto live=e.value("live").toArray();
+                if(live.isEmpty()||live.size()>8){failRemote("Reserva de retorno do streaming inválida");return;}
+                for(const auto& value:live){
+                    const auto x=value.toObject();
+                    resumed.push_back({x.value("id").toString().toStdString(),x.value("code").toString().toStdString(),
+                        x.value("title").toString().toStdString(),x.value("path").toString().toStdString(),
+                        static_cast<catarina::ItemType>(x.value("type").toInt(-1)),0});
+                    blocks.push_back(x.value("block").toString().toStdString());
+                }
+                streamMode_=false;streamConnected_=false;streamNextRequest_={};streamMeters_.clear();
+                if(!onStreamResumed||!onStreamResumed(QString::fromStdString(id),resumed,blocks)){
+                    failRemote("Retorno do streaming não corresponde à programação");return;
+                }
+                items_=std::move(resumed);blocks_=std::move(blocks);
             }else if(type=="fixed_stream_rejected"){
                 rigidGuard_={};
                 if(onPrefetchWarning)onPrefetchWarning("FIXO streaming: "+e.value("detail").toString());
@@ -470,6 +487,7 @@ public:
     void stopAuxiliary(AirMixSession* p){if(auxiliary_==p)stop();}
     bool engineActive()const{return active_||uncertain_;}
 
+    std::function<bool(const QString&,std::vector<catarina::Item>&,const std::vector<std::string>&)> onStreamResumed;
     std::function<void()> onFixedStreamWaiting;
     std::function<void()> onStreamConnected;
     std::function<void(const QString&)> onStreamFailed;
@@ -478,14 +496,22 @@ public:
     bool ownsFixedFade()const{return !rigidGuard_.value("slot").toString().isEmpty()||!flexGuard_.value("slot").toString().isEmpty();}
     bool streamConnected()const{return streamConnected_;}
     QString streamMeters()const{return streamMeters_;}
-    bool startStream(const std::string& id,const QUrl& url,const QAudioDevice& route,qint64 start,qint64 end,double volume,QString& why){
+    bool syncStreamNext(const QString& id,const QJsonObject& plan,QString& why){
+        if(!active_||!streamMode_||uncertain_||id.isEmpty())return false;
+        const QJsonObject r{{"op","mix_stream_next"},{"id",id},{"next",plan}};
+        if(r==streamNextRequest_)return true;
+        if(!control(r,why))return false;
+        streamNextRequest_=r;return true;
+    }
+    bool startStream(const std::string& id,const QUrl& url,const QAudioDevice& route,qint64 start,qint64 end,double volume,QString& why,
+                     const QJsonObject& plan={}){
         if(active_||uncertain_||!ensure(why))return false;
         route_=route;items_.clear();blocks_.clear();lastAudibleId_.clear();statusAge_.invalidate();rigidGuard_={};flexGuard_={};
         const auto result=command({{"op","mix_stream_start"},{"id",QString::fromStdString(id)},{"url",url.toString(QUrl::FullyEncoded)},
             {"date",QDate::currentDate().toString(Qt::ISODate)},{"route",QString::fromLatin1(route.id().toBase64())},
-            {"start",start},{"end",end},{"volume",std::clamp(volume,0.,1.)}},why);
+            {"start",start},{"end",end},{"volume",std::clamp(volume,0.,1.)},{"next",plan}},why);
         if(!confirmed(result,why)){terminateOwned();return false;}
-        streamMode_=true;active_=true;paused_=false;uncertain_=false;workerHealth_.restart();statusFields(result);poll_.start();return true;
+        streamNextRequest_={};streamMode_=true;active_=true;paused_=false;uncertain_=false;workerHealth_.restart();statusFields(result);poll_.start();return true;
     }
     std::function<void(const std::string&,const QString&)> onFlexLimit;
     bool syncFlexGuard(const QString& slot,const QString& block,qint64 nominal,int wait,double base,QString& why){
@@ -609,7 +635,7 @@ public:
     }
     void stop() override{
         if(stopping_)return;
-        stopping_=true;++epoch_;volume_.reset();rigidGuard_={};flexGuard_={};
+        stopping_=true;++epoch_;volume_.reset();rigidGuard_={};flexGuard_={};streamNextRequest_={};
         if(workerOwned_&&(adopted_||worker_.state()==QProcess::Running)){
             QString why;const auto r=command({{"op","mix_stop"}},why);
             if(!confirmed(r,why)||r.value("active").toBool())terminateOwned();

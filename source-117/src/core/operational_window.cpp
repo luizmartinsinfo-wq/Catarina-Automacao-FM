@@ -60,6 +60,26 @@ OperationalWindow operationalWindow(const Timeline& t,const std::string& anchor,
     out.stopReason="Fim da programacao disponivel";
     return out;
 }
+OperationalWindow afterStreamWindow(const Timeline& timeline,std::size_t maximum){
+    OperationalWindow out;
+    const auto stream=timeline.current(),blockId=timeline.currentBlockId();
+    if(!stream||!streaming::isItem(*stream)||!blockId||maximum==0||maximum>8)return out;
+    const auto& blocks=timeline.blocks();
+    const auto block=std::find_if(blocks.begin(),blocks.end(),[&](const auto& b){return b.id==*blockId;});
+    if(block==blocks.end())return out;
+    const auto at=std::find_if(block->items.begin(),block->items.end(),[&](const auto& i){return i.id==stream->id;});
+    if(at==block->items.end())return out;
+    for(auto b=block;b!=blocks.end();++b){
+        if(b->date!=block->date||(b!=block&&b->hardStart&&!b->items.empty()))break;
+        for(auto i=b==block?at+1:b->items.begin();i!=b->items.end();++i){
+            if(i->path.empty()||streaming::isItem(*i)||
+               (i->type!=ItemType::Music&&i->type!=ItemType::Vinheta&&i->type!=ItemType::Commercial))return out;
+            out.items.push_back(*i);out.blockIds.push_back(b->id);
+            if(out.items.size()==maximum)return out;
+        }
+    }
+    return out;
+}
 std::string rigidWaitPredecessor(const Timeline& timeline,const std::string& blockId){
     const auto current=timeline.currentBlockId();
     if(!current)return {};

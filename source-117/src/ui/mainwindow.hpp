@@ -204,6 +204,7 @@ private:
                                    const catarina::radio::Program& program);
     void dropLibraryCommand(const QString& name,int row,bool after);
     bool configureStreaming(catarina::Item* item=nullptr,const QString& initialUrl=QString());
+    QJsonObject streamContinuation(const catarina::Timeline& source,const QDateTime& end);
     void beginStreaming(const catarina::Item& item);
     void tickStreaming();
     void resetStreaming();
@@ -437,6 +438,9 @@ private:
     StudioCommandTile* playButton_ = nullptr;
     StudioCommandTile* pauseButton_ = nullptr;
     QMediaPlayer* arPlayer_ = nullptr;
+    catarina::Timeline::ContentToken streamContinuationContent_;
+    QHash<QString,QJsonObject> streamContinuationCache_;
+    qint64 streamContinuationAt_=0;
     QString streamId_;
     QDateTime streamStart_,streamEnd_,streamAttemptDeadline_;
     bool streamConnected_=false,streamFault_=false;

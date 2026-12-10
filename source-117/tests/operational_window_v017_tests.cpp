@@ -95,6 +95,27 @@ int main(){try{
     CHECK(reserve.items.size()==1 && reserve.items.front().id=="late");
     CHECK(reserve.stopReason=="Mudanca de dia civil");
     CHECK(operationalWindow(midnight,"late",8,false).items.empty());
+    // Stream -> ordinary audio, without crossing a second FIXO or pause.
+    Timeline afterStream;
+    Item stream{"stream","@STREAMING","Voz","https://example.org/live",ItemType::Other,3600};
+    CHECK(afterStream.addBlock(b("S",480,{stream,a("v",ItemType::Vinheta)},BlockType::Musical,true)));
+    CHECK(afterStream.addBlock(b("C",540,{a("c",ItemType::Commercial),a("m")})));
+    CHECK(afterStream.addBlock(b("N",550,{a("fixed")},BlockType::Musical,true)));
+    CHECK(afterStream.startFromBeginning());
+    auto streamNext=afterStreamWindow(afterStream);
+    CHECK(streamNext.items.size()==3&&streamNext.items[0].id=="v"&&streamNext.items[2].id=="m");
+    CHECK(streamNext.blockIds[0]=="S"&&streamNext.blockIds[1]=="C");
+    CHECK(afterStreamWindow(afterStream,1).items.size()==1);
+    CHECK(afterStream.insertItem("C",a("pause",ItemType::Pause),"c"));
+    CHECK(afterStreamWindow(afterStream).items.size()==1);
+    CHECK(afterStream.deleteItem("pause"));
+    CHECK(afterStream.next());
+    CHECK(afterStreamWindow(afterStream).items.empty());
+    Timeline nextFixed;
+    CHECK(nextFixed.addBlock(b("S",480,{stream})));
+    CHECK(nextFixed.addBlock(b("F",540,{a("f")},BlockType::Musical,true)));
+    CHECK(nextFixed.startFromBeginning());
+    CHECK(afterStreamWindow(nextFixed).items.empty());
     // Ensaiar 65 itens repartidos em 5 blocos: nenhuma perda durante refills.
     Timeline stress;
     for(int k=0;k<5;++k){
