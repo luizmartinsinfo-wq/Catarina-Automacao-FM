@@ -17,6 +17,7 @@
 #include <QLockFile>
 #include <QUrl>
 #include <QDate>
+#include <QJsonArray>
 #include <algorithm>
 
 #ifdef Q_OS_WIN
