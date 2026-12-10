@@ -517,13 +517,36 @@ int main(int argc, char** argv) {
     CatarinaMenuAppearance menus(&app);
     app.installEventFilter(&menus);
     MainWindow window;
+    // Detached Windows processes may inherit an initial show state from
+    // the previous process. Apply maximization again after the HWND is shown
+    // and the Qt event loop is running, not only before app.exec().
     const auto foreground=[&window]{
+        window.setWindowState((window.windowState()&~Qt::WindowMinimized)|Qt::WindowMaximized);
         window.showMaximized();window.raise();window.activateWindow();
 #ifdef Q_OS_WIN
-        SetForegroundWindow(reinterpret_cast<HWND>(window.winId()));
+        const HWND hwnd=reinterpret_cast<HWND>(window.winId());
+        if(IsIconic(hwnd))ShowWindow(hwnd,SW_RESTORE);
+        if(!IsZoomed(hwnd))ShowWindow(hwnd,SW_MAXIMIZE);
+        SetForegroundWindow(hwnd);
 #endif
     };
-    if(interfaceRestart)foreground();else window.show();
+    const auto reopenMaximized=[&window,foreground]{
+        foreground();
+        QTimer::singleShot(0,&window,foreground);
+        // Bounded retries: check the actual native state rather than stealing
+        // focus repeatedly. Never leave an always-on-top window behind.
+        const auto retry=[&window,foreground]{
+#ifdef Q_OS_WIN
+            const HWND hwnd=reinterpret_cast<HWND>(window.winId());
+            if(!IsWindowVisible(hwnd)||IsIconic(hwnd)||!IsZoomed(hwnd))foreground();
+#else
+            if(!window.isVisible()||window.isMinimized()||!window.isMaximized())foreground();
+#endif
+        };
+        QTimer::singleShot(250,&window,retry);
+        QTimer::singleShot(750,&window,retry);
+    };
+    if(interfaceRestart)reopenMaximized();else window.show();
     // Checkpoint atomico para recuperacao supervisionada da execucao.
     // O processo externo so observa o PID e o pulso do event-loop Qt.
     const QString session=QDir(stateFolder).filePath("sessao_"+
@@ -548,8 +571,17 @@ int main(int argc, char** argv) {
         const auto bytes=QJsonDocument(cp).toJson(QJsonDocument::Compact);
         if(file.write(bytes)!=bytes.size()||!file.commit()){why="Falha ao salvar checkpoint de reinicio";return false;}
         qint64 replacementPid=0;
-        if(!QProcess::startDetached(app.applicationFilePath(),
-           {"--motor-ar","--reiniciar-interface",ticket},QCoreApplication::applicationDirPath(),&replacementPid)){
+        QProcess replacement;
+        replacement.setProgram(app.applicationFilePath());
+        replacement.setArguments({"--motor-ar","--reiniciar-interface",ticket});
+        replacement.setWorkingDirectory(QCoreApplication::applicationDirPath());
+#ifdef Q_OS_WIN
+        replacement.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args){
+            args->startupInfo->dwFlags|=STARTF_USESHOWWINDOW;
+            args->startupInfo->wShowWindow=SW_SHOWMAXIMIZED;
+        });
+#endif
+        if(!replacement.startDetached(&replacementPid)){
             QFile::remove(ticket);why="Falha ao reabrir a interface";return false;
         }
 #ifdef Q_OS_WIN
@@ -576,17 +608,17 @@ int main(int argc, char** argv) {
     QObject::connect(&app,&QCoreApplication::aboutToQuit,&app,[&]{
         heartbeat.stop();window.setRecoveryCheckpointWriter({});writeCheckpoint("encerrado");
     });
-    QTimer::singleShot(1000,&window,[&window,stateFolder,interfaceRestart,restartCheckpoint,foreground]{
+    QTimer::singleShot(1000,&window,[&window,stateFolder,interfaceRestart,restartCheckpoint,reopenMaximized]{
         if(interfaceRestart){
             if(!restartCheckpoint.isEmpty()){
                 // Normally already authenticated. If the grant expired or the
                 // password changed, wait for normal login before reattaching.
                 auto* resume=new QTimer(&window);resume->setInterval(100);
-                QObject::connect(resume,&QTimer::timeout,&window,[&window,resume,restartCheckpoint,foreground]{
+                QObject::connect(resume,&QTimer::timeout,&window,[&window,resume,restartCheckpoint,reopenMaximized]{
                     if(CatarinaUsers::name().isEmpty())return;
                     resume->stop();resume->deleteLater();
                     window.offerRecoveryCheckpoint(restartCheckpoint,"Reinicio solicitado pelo operador");
-                    foreground();
+                    reopenMaximized();
                 });resume->start();
             }
             return;
