@@ -1,0 +1,261 @@
+// 1.0.17: independent experimental on-air process. Not yet wired to MainWindow.
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QDate>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QLockFile>
+#include <QSaveFile>
+#include <QTimer>
+#include <QSet>
+#include <utility>
+#include <QUrl>
+#include <QAudioOutput>
+#include <QMediaDevices>
+#include <QMediaPlayer>
+#include <cstdio>
+
+class Motor final : public QObject {
+    QLocalServer server;
+    QTimer pulse;
+    QString statePath, name;
+    QJsonArray queue;
+    int index=-1;
+    qint64 savedPosition=0, pendingSeek=0;
+    QString intent="stop", date, lastError;
+    QByteArray route;
+    QMediaPlayer* player=nullptr;
+    QAudioOutput* output=nullptr;
+    bool waitingForSeek=false, storageOk=true;
+    int failedAtCurrent=0;
+    quint64 generation=0;
+    QJsonObject current() const {
+        return index>=0 && index<queue.size()?queue.at(index).toObject():QJsonObject{};
+    }
+    static QString today(){return QDate::currentDate().toString(Qt::ISODate);}
+    qint64 position() const {
+        if(waitingForSeek)return pendingSeek;
+        return player?player->position():savedPosition;
+    }
+    bool persist(){
+        QSaveFile f(statePath);
+        f.setDirectWriteFallback(false);
+        const QJsonObject s{{"version",1},{"date",date},{"queue",queue},{"index",index},
+            {"intent",intent},{"position",double(position())},{"route",QString::fromLatin1(route.toBase64())},
+            {"recoveryAttempts",failedAtCurrent}};
+        const auto data=QJsonDocument(s).toJson(QJsonDocument::Compact);
+        storageOk=f.open(QIODevice::WriteOnly)&&f.write(data)==data.size()&&f.commit();
+        if(!storageOk)lastError="checkpoint write failed";
+        return storageOk;
+    }
+    void dispose(){
+        ++generation;
+        if(player){auto* p=player;player=nullptr;p->disconnect(this);p->stop();p->deleteLater();}
+        if(output){output->deleteLater();output=nullptr;}
+        waitingForSeek=false;
+    }
+    QAudioDevice device() const {
+        for(const auto& d:QMediaDevices::audioOutputs())if(d.id()==route)return d;
+        return {};
+    }
+    void finish(){
+        dispose();
+        intent="stop";savedPosition=0;persist();
+    }
+    void advance(){
+        dispose();savedPosition=0;pendingSeek=0;failedAtCurrent=0;
+        if(intent!="play" || ++index>=queue.size()){finish();return;}
+        if(!persist()){finish();return;}
+        start(0);
+    }
+    void failed(const QString& why){
+        lastError=why;
+        const auto g=generation;
+        QTimer::singleShot(0,this,[this,g]{if(g==generation&&intent=="play")advance();});
+    }
+    void start(qint64 offset){
+        dispose();
+        savedPosition=qMax<qint64>(0,offset);pendingSeek=savedPosition;
+        if(intent!="play"||current().isEmpty()||date!=today()){finish();return;}
+        const auto dev=device();
+        if(dev.isNull()){lastError="configured output unavailable";finish();return;}
+        const auto url=QUrl::fromLocalFile(current().value("path").toString());
+        if(!QFileInfo(url.toLocalFile()).isFile()){failed("audio missing");return;}
+        output=new QAudioOutput(dev,this);
+        player=new QMediaPlayer(this);
+        auto* p=player;const auto g=generation;
+        p->setAudioOutput(output);
+        waitingForSeek=pendingSeek>0;
+        connect(p,&QMediaPlayer::mediaStatusChanged,this,[this,p,g](QMediaPlayer::MediaStatus status){
+            if(g!=generation||p!=player)return;
+            if(status==QMediaPlayer::EndOfMedia){
+                QTimer::singleShot(0,this,[this,g]{if(g==generation&&intent=="play")advance();});
+            }else if(status==QMediaPlayer::InvalidMedia){failed(p->errorString());}
+            else if(waitingForSeek&&(status==QMediaPlayer::LoadedMedia||status==QMediaPlayer::BufferedMedia)){
+                if(!p->isSeekable()){failed("resume position unavailable");return;}
+                p->setPosition(qMin(pendingSeek,qMax<qint64>(0,p->duration()-1)));
+                waitingForSeek=false;
+                if(intent=="play")p->play();
+            }
+        });
+        connect(p,&QMediaPlayer::errorOccurred,this,[this,p,g](QMediaPlayer::Error e,const QString& why){
+            if(g==generation&&p==player&&e!=QMediaPlayer::NoError)failed(why);
+        });
+        p->setSource(url);
+        if(!waitingForSeek)p->play();
+        // A decoder that never loads must not block the entire queue.
+        QTimer::singleShot(12000,this,[this,p,g]{
+            if(g==generation&&p==player&&intent=="play"&&
+                p->playbackState()!=QMediaPlayer::PlayingState)failed("decoder start timeout");
+        });
+    }
+    static bool validQueue(const QJsonArray& a){
+        if(a.isEmpty()||a.size()>10000)return false;
+        QSet<QString> ids;
+        for(const auto& v:a){
+            const auto o=v.toObject();const auto id=o.value("id").toString(),path=o.value("path").toString();
+            if(id.isEmpty()||id.size()>512||ids.contains(id)||!QDir::isAbsolutePath(path)||path.size()>32768)return false;
+            ids.insert(id);
+        }
+        return true;
+    }
+    QJsonObject status() const {
+        return {{"ok",true},{"intent",intent},{"current",current().value("id")},
+            {"position",double(position())},{"index",index},{"date",date},{"storageOk",storageOk},
+            {"playing",player&&player->playbackState()==QMediaPlayer::PlayingState},
+            {"pid",double(QCoreApplication::applicationPid())},{"error",lastError}};
+    }
+    static QJsonObject reject(const QString& why){return {{"ok",false},{"error",why}};}
+    QJsonObject request(const QJsonObject& r){
+        const auto op=r.value("op").toString();
+        if(op=="status")return status();
+        if(op=="devices"){
+            QJsonArray a;for(const auto& d:QMediaDevices::audioOutputs())
+                a.append(QJsonObject{{"id",QString::fromLatin1(d.id().toBase64())},{"name",d.description()}});
+            return {{"ok",true},{"devices",a}};
+        }
+        if(op=="load"){
+            if(intent!="stop")return reject("load requires stopped engine");
+            const auto a=r.value("queue").toArray();
+            const auto d=r.value("date").toString();
+            const auto dev=QByteArray::fromBase64(r.value("route").toString().toLatin1());
+            if(!validQueue(a)||d!=today()||dev.isEmpty())return reject("invalid date, queue or output");
+            const auto oldRoute=route;route=dev;
+            if(device().isNull()){route=oldRoute;return reject("output not available");}
+            queue=a;date=d;index=0;savedPosition=0;failedAtCurrent=0;
+            if(!persist())return reject(lastError);
+        }else if(op=="replace_future"){
+            if(index<0||current().value("id")!=r.value("current")||date!=today())return reject("stale current item");
+            QJsonArray a;for(int i=0;i<=index&&i<queue.size();++i)a.append(queue.at(i));
+            for(const auto& v:r.value("future").toArray())a.append(v);
+            if(!validQueue(a))return reject("duplicate or invalid future item");
+            const auto old=queue;queue=a;
+            if(!persist()){queue=old;return reject(lastError);}
+        }else if(op=="play"){
+            if(intent=="play")return status();
+            if(current().isEmpty()||date!=today()||device().isNull())return reject("no valid current item or output");
+            const auto previous=intent;intent="play";
+            if(!persist()){intent=previous;return reject(lastError);}
+            if(player&&!waitingForSeek)player->play();else start(savedPosition);
+        }else if(op=="pause"){
+            savedPosition=position();intent="pause";
+            if(!persist()){dispose();return reject(lastError);}
+            if(player)player->pause();
+        }else if(op=="stop"){
+            // Persist deliberate stop before touching a possibly faulty backend.
+            intent="stop";savedPosition=position();
+            const bool ok=persist();dispose();savedPosition=0;
+            if(!ok||!persist())return reject(lastError);
+        }else if(op=="next"){
+            if(intent!="play")return reject("not playing");
+            advance();
+        }else return reject("unknown op");
+        return status();
+    }
+public:
+    Motor(QString socketName,QString state,QObject* parent=nullptr):QObject(parent),statePath(std::move(state)),name(std::move(socketName)){
+        QFile f(statePath);
+        if(f.open(QIODevice::ReadOnly)&&f.size()<16*1024*1024){
+            auto s=QJsonDocument::fromJson(f.readAll()).object();
+            auto a=s.value("queue").toArray();
+            if(s.value("version").toInt()==1&&s.value("date").toString()==today()&&validQueue(a)){
+                queue=a;date=today();index=s.value("index").toInt(-1);
+                if(index<0||index>=queue.size())index=-1;
+                savedPosition=qMax<qint64>(0,qint64(s.value("position").toDouble()));
+                route=QByteArray::fromBase64(s.value("route").toString().toLatin1());
+                intent=s.value("intent").toString("stop");
+                if(intent!="play"&&intent!="pause")intent="stop";
+                failedAtCurrent=qMax(0,s.value("recoveryAttempts").toInt());
+            }
+        }
+        pulse.setInterval(500);
+        connect(&pulse,&QTimer::timeout,this,[this]{if(intent=="play")persist();});
+    }
+    bool listen(bool recover){
+        server.setSocketOptions(QLocalServer::UserAccessOption);
+        QLocalServer::removeServer(name); // caller holds the exclusive process lock
+        if(!server.listen(name))return false;
+        connect(&server,&QLocalServer::newConnection,this,[this]{
+            while(auto* s=server.nextPendingConnection()){
+                s->setReadBufferSize(4*1024*1024);
+                const auto handle=[this,s]{
+                    if(!s->canReadLine()){
+                        if(s->bytesAvailable()>=4*1024*1024)s->abort();
+                        return;
+                    }
+                    const auto r=QJsonDocument::fromJson(s->readLine()).object();
+                    const auto a=QJsonDocument(request(r)).toJson(QJsonDocument::Compact)+"\n";
+                    s->write(a);s->disconnectFromServer();
+                };
+                connect(s,&QLocalSocket::readyRead,this,handle);
+                connect(s,&QLocalSocket::disconnected,s,&QObject::deleteLater);
+                QTimer::singleShot(5000,s,[s]{if(s->state()!=QLocalSocket::UnconnectedState)s->abort();});
+                handle();
+            }
+        });
+        if(recover&&intent=="play"&&!current().isEmpty()){
+            // One retry at the saved position; repeated failure skips that item.
+            if(failedAtCurrent>=1){++index;savedPosition=0;failedAtCurrent=0;}
+            else ++failedAtCurrent;
+            if(current().isEmpty()||!persist())finish();
+            else QTimer::singleShot(0,this,[this]{start(savedPosition);});
+        }else if(intent=="play"){intent="stop";persist();}
+        pulse.start();return true;
+    }
+};
+
+int main(int argc,char** argv){
+    QCoreApplication app(argc,argv);
+    const auto a=app.arguments();
+    if(a.size()<3)return 2;
+    const auto name=a.at(2);
+    if(a.at(1)=="--request"&&a.size()==4){
+        QLocalSocket s;s.connectToServer(name);
+        if(!s.waitForConnected(3000))return 3;
+        s.write(a.at(3).toUtf8()+"\n");
+        while(s.bytesToWrite()>0)if(!s.waitForBytesWritten(3000))return 4;
+        QByteArray reply;
+        while(!reply.contains('\n')){
+            reply+=s.readAll();
+            if(reply.contains('\n'))break;
+            if(!s.waitForReadyRead(5000)){reply+=s.readAll();break;}
+        }
+        if(reply.isEmpty())return 5;
+        std::fputs(reply.constData(),stdout);
+        return QJsonDocument::fromJson(reply).object().value("ok").toBool()?0:6;
+    }
+    if(a.at(1)!="--serve"||a.size()<4)return 2;
+    const auto folder=QDir(a.at(3)).absolutePath();
+    if(!QDir().mkpath(folder))return 7;
+    // Fixed folder and socket name are supplied by the future launcher.
+    QLockFile lock(QDir(folder).filePath("motor.lock"));lock.setStaleLockTime(0);
+    if(!lock.tryLock(0))return 8;
+    Motor m(name,QDir(folder).filePath("motor.json"));
+    if(!m.listen(a.contains("--recover")))return 9;
+    return app.exec();
+}
