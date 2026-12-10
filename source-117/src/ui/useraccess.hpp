@@ -19,6 +19,9 @@ struct Account {
     QStringList allowedFolders;
 };
 bool initialLogin(QWidget* parent=nullptr);
+// Called only after a valid one-use handoff from the already running motor.
+QString restartOperatorProof(const QString& grant);
+bool resumeOperator(const QString& name,const QString& grant,const QString& proof);
 bool switchLogin(QWidget* parent=nullptr);
 bool isAdmin();
 Account current();

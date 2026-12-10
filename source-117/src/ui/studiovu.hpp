@@ -25,6 +25,8 @@
 #include <array>
 #include <cmath>
 #include <vector>
+#include <functional>
+#include <QJsonObject>
 #if QT_VERSION >= QT_VERSION_CHECK(6,8,0)
 #include <QAudioBufferOutput>
 #endif
@@ -156,6 +158,8 @@ public:
         clock_.start();timer_.setParent(this);timer_.setInterval(33);timer_.setTimerType(Qt::PreciseTimer);
         connect(&timer_,&QTimer::timeout,this,[this]{refresh();});timer_.start();
     }
+    std::function<QJsonObject()> remoteReadings;
+    QJsonObject snapshot()const{return reading_;}
     void attach(QMediaPlayer* player,QAudioOutput* output){
         if(!player||!output)return;
 #if QT_VERSION >= QT_VERSION_CHECK(6,8,0)
@@ -214,7 +218,7 @@ private:
         source.peakL=peaks[0];source.peakR=peaks[1];source.lastAt=clock_.elapsed();
     }
     void refresh(){
-        if(!widget_)return;
+        // The same analyzer also runs headless in CatarinaMotor.
         // QMediaPlayer notifica PCM no mesmo pipeline do QAudioOutput, mas a
         // placa pode aplicar buffering. Nunca inventar movimento sem PCM.
         const qint64 now=clock_.elapsed();
@@ -229,6 +233,18 @@ private:
             for(int c=0;c<2;++c){powers[c]+=a[c]*a[c];peak[c]=std::max(peak[c],b[c]);}
             hasSignal=true;
         }
+        if(remoteReadings){
+            const auto r=remoteReadings();
+            if(r.value("signal").toBool()){
+                const double a[]={std::clamp(r.value("l").toDouble(),0.,1.),std::clamp(r.value("r").toDouble(),0.,1.)};
+                const double b[]={std::clamp(r.value("pl").toDouble(),0.,1.),std::clamp(r.value("pr").toDouble(),0.,1.)};
+                for(int c=0;c<2;++c){powers[c]+=a[c]*a[c];peak[c]=std::max(peak[c],b[c]);}
+                hasSignal=true;
+            }
+        }
+        reading_={{"signal",hasSignal},{"l",std::clamp(std::sqrt(powers[0]),0.,1.)},
+            {"r",std::clamp(std::sqrt(powers[1]),0.,1.)},{"pl",peak[0]},{"pr",peak[1]}};
+        if(!widget_)return;
         for(int c=0;c<2;++c){
             const double input=std::clamp(std::sqrt(powers[c]),0.0,1.0);
             // 33ms ataque rapido, 190ms queda. Os dois canais sao independentes.
@@ -241,6 +257,7 @@ private:
         widget_->setSignalAvailable(hasSignal);
         widget_->setReadings(smooth_[0],smooth_[1],held_[0],held_[1]);
     }
+    QJsonObject reading_;
     QPointer<StudioVuMeter> widget_;
     QElapsedTimer clock_;QTimer timer_;
     std::vector<Source> sources_;

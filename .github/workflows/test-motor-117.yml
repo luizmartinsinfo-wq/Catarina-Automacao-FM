@@ -57,6 +57,9 @@ jobs:
           # Validate the real mixer IPC contract without requiring a sound card.
           "$exe" --request "$name" '{"op":"mix_status"}' | grep -q '"active":false'
           if "$exe" --request "$name" '{"op":"mix_attach","session":"invalid","current":"ci-1","route":"invalid"}'; then echo 'Inactive session attached'; exit 1; fi
+          if "$exe" --request "$name" '{"op":"mix_restart_grant","expectedSession":"invalid","operator":"Administrador"}'; then echo 'Inactive session issued operator handoff'; exit 1; fi
+          if "$exe" --request "$name" '{"op":"mix_restart_consume","session":"invalid","grant":"fake"}'; then echo 'Forged handoff accepted'; exit 1; fi
+          "$exe" --request "$name" '{"op":"mix_status"}' | grep -q '"signal":false'
           if "$exe" --request "$name" '{"op":"mix_stop","expectedSession":"stale"}'; then echo 'Stale controller stopped session'; exit 1; fi
           if "$exe" --request "$name" '{"op":"mix_release_idle","expectedSession":"stale"}'; then echo 'Stale controller released worker'; exit 1; fi
           if "$exe" --request "$name" '{"op":"mix_rigid_guard","slot":"invalid","deadline":1,"block":"FIXO","baseVolume":1}'; then echo 'Inactive motor accepted rigid guard'; exit 1; fi

@@ -117,6 +117,7 @@ class RemoteAirMixSession final : public AirMixSession {
     bool clockMode_=false;
     bool streamMode_=false,streamConnected_=false,waitingFixed_=false;
     QString streamMeters_;
+    QJsonObject arVu_;
     bool volumeTurn_=true;
     qint64 seq_=0,pid_=0,position_=0,duration_=0;
     quint64 epoch_=0;
@@ -237,6 +238,7 @@ class RemoteAirMixSession final : public AirMixSession {
         paused_=r.value("paused").toBool();waitingFixed_=r.value("waitingFixed").toBool();
         statusAge_.restart();
         streamConnected_=r.value("streamConnected").toBool();streamMeters_=r.value("streamMeters").toString();
+        arVu_=r.value("arVu").toObject();
         sessionId_=r.value("session").toString();
         position_=r.value("position").toInteger();duration_=r.value("duration").toInteger();
         file_=r.value("file").toString();tail_=r.value("tail").toString();current_=r.value("current").toString();
@@ -514,6 +516,20 @@ public:
             why="A reprodução ainda não está confirmada ou restam menos de 45 segundos seguros.";return false;
         }
         snapshot=r;statusFields(r);workerHealth_.healthy();return true;
+    }
+    QJsonObject restartOperatorGrant(const QString& name,QString& why){
+        if(!workerOwned_||!active_||uncertain_||name.isEmpty())return {};
+        const auto r=command({{"op","mix_restart_grant"},{"operator",name}},why);
+        return confirmed(r,why)?r:QJsonObject{};
+    }
+    QString consumeRestartOperator(const QString& session,const QString& grant){
+        if(session.isEmpty()||grant.isEmpty())return {};
+        QString why;
+        const auto r=command({{"op","mix_restart_consume"},{"session",session},{"grant",grant}},why);
+        return r.value("ok").toBool()?r.value("operator").toString():QString{};
+    }
+    QJsonObject freshArVu()const{
+        return active_&&!uncertain_&&statusAge_.isValid()&&statusAge_.elapsed()<=350?arVu_:QJsonObject{};
     }
     void preserveForInterfaceRestart(){preserveOnExit_=true;poll_.stop();stopping_=true;}
     bool readyForPlayback(QString& why){

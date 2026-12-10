@@ -28,6 +28,14 @@
 #include <QProcess>
 #include <QTimer>
 #include <QUuid>
+#include "useraccess.hpp"
+#include "menuappearance.hpp"
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace {
 // A V0.17.0 usa dados proprios e copia cadastros anteriores sem regravar a base.
@@ -436,7 +444,7 @@ int main(int argc, char** argv) {
     const int restartArg=app.arguments().indexOf("--reiniciar-interface");
     const bool interfaceRestart=restartArg>=0;
     if(interfaceRestart&&(restartArg+1>=app.arguments().size()||
-       !app.arguments().contains("--motor-ar")))return 4;
+       app.arguments().contains("--motor-local")))return 4;
     if(!single.tryLock(interfaceRestart?20000:0)){
         QMessageBox::critical(nullptr,"Catarina ja aberto",
             "Ja existe um Catarina aberto nesta configuracao. Duas instancias nao podem usar o mesmo AR.");
@@ -482,12 +490,42 @@ int main(int argc, char** argv) {
     app.setFont(QFont("Segoe UI", 10));
     if(!warnings.isEmpty())QMessageBox::warning(nullptr,"Dados anteriores",
         warnings.join("\n")+"\n\nOs cadastros das versoes anteriores nao foram alterados.");
-    MainWindow window;
-    window.show();
-    // Checkpoint atomico para recuperacao supervisionada da execucao.
-    // O processo externo so observa o PID e o pulso do event-loop Qt.
     const QString stateFolder=QDir(lockFolder).filePath("Supervisao");
     QDir().mkpath(stateFolder);
+    QJsonObject restartCheckpoint;
+    if(interfaceRestart){
+        const QFileInfo ticket(app.arguments().at(restartArg+1));
+        if(ticket.absolutePath()==QDir(stateFolder).absolutePath()&&
+           ticket.fileName().startsWith("REINICIO_INTERFACE_")&&ticket.suffix()=="json"&&!ticket.isSymLink()){
+            QFile file(ticket.absoluteFilePath());
+            if(file.open(QIODevice::ReadOnly)){
+                const auto doc=QJsonDocument::fromJson(file.readAll());file.close();
+                QFile::remove(ticket.absoluteFilePath());
+                const auto cp=doc.object();
+                const auto age=QDateTime::currentMSecsSinceEpoch()-cp.value("unix_ms").toInteger();
+                if(doc.isObject()&&age>=0&&age<60000&&cp.value("continuar").toBool()){
+                    RemoteAirMixSession probe;
+                    const auto name=probe.consumeRestartOperator(cp.value("motor_session").toString(),
+                                                               cp.value("operator_grant").toString());
+                    restartCheckpoint=cp;
+                    restartCheckpoint.remove("operator_grant");restartCheckpoint.remove("operator_proof");
+                    if(!name.isEmpty())CatarinaUsers::resumeOperator(name,cp.value("operator_grant").toString(),cp.value("operator_proof").toString());
+                }
+            }
+        }
+    }
+    CatarinaMenuAppearance menus(&app);
+    app.installEventFilter(&menus);
+    MainWindow window;
+    const auto foreground=[&window]{
+        window.showMaximized();window.raise();window.activateWindow();
+#ifdef Q_OS_WIN
+        SetForegroundWindow(reinterpret_cast<HWND>(window.winId()));
+#endif
+    };
+    if(interfaceRestart)foreground();else window.show();
+    // Checkpoint atomico para recuperacao supervisionada da execucao.
+    // O processo externo so observa o PID e o pulso do event-loop Qt.
     const QString session=QDir(stateFolder).filePath("sessao_"+
         QUuid::createUuid().toString(QUuid::WithoutBraces)+".json");
     const auto writeCheckpoint=[&window,session](const QString& phase){
@@ -509,10 +547,14 @@ int main(int argc, char** argv) {
         if(!file.open(QIODevice::WriteOnly)){why=file.errorString();return false;}
         const auto bytes=QJsonDocument(cp).toJson(QJsonDocument::Compact);
         if(file.write(bytes)!=bytes.size()||!file.commit()){why="Falha ao salvar checkpoint de reinicio";return false;}
+        qint64 replacementPid=0;
         if(!QProcess::startDetached(app.applicationFilePath(),
-           {"--motor-ar","--reiniciar-interface",ticket},QCoreApplication::applicationDirPath())){
+           {"--motor-ar","--reiniciar-interface",ticket},QCoreApplication::applicationDirPath(),&replacementPid)){
             QFile::remove(ticket);why="Falha ao reabrir a interface";return false;
         }
+#ifdef Q_OS_WIN
+        if(replacementPid>0)AllowSetForegroundWindow(static_cast<DWORD>(replacementPid));
+#endif
         return true;
     });
     window.setRecoveryCheckpointWriter([writeCheckpoint]{writeCheckpoint("ativo");});
@@ -525,7 +567,7 @@ int main(int argc, char** argv) {
     if(QSettings().value("recuperacao/monitor_ativo",true).toBool() && QFileInfo::exists(watchdog)){
         qint64 watcherPid=0;
         QStringList watchdogArgs{"--watch",QString::number(app.applicationPid()),session,app.applicationFilePath()};
-        if(app.arguments().contains("--motor-ar"))watchdogArgs<<"--motor-ar";
+        watchdogArgs<<(app.arguments().contains("--motor-local")?"--motor-local":"--motor-ar");
         if(!QProcess::startDetached(watchdog,watchdogArgs,QCoreApplication::applicationDirPath(),&watcherPid)){
             QMessageBox::warning(&window,"Monitor externo indisponivel",
                 "O Catarina abriu normalmente, mas o monitor de recuperacao nao foi iniciado.");
@@ -534,19 +576,19 @@ int main(int argc, char** argv) {
     QObject::connect(&app,&QCoreApplication::aboutToQuit,&app,[&]{
         heartbeat.stop();window.setRecoveryCheckpointWriter({});writeCheckpoint("encerrado");
     });
-    const QString restartTicket=interfaceRestart?app.arguments().at(restartArg+1):QString();
-    QTimer::singleShot(1000,&window,[&window,stateFolder,restartTicket]{
-        if(!restartTicket.isEmpty()){
-            const QFileInfo ticket(restartTicket);
-            if(ticket.absolutePath()!=QDir(stateFolder).absolutePath()||
-               !ticket.fileName().startsWith("REINICIO_INTERFACE_")||ticket.suffix()!="json")return;
-            QFile file(ticket.absoluteFilePath());
-            if(!file.open(QIODevice::ReadOnly))return;
-            const auto doc=QJsonDocument::fromJson(file.readAll());file.close();
-            QFile::remove(ticket.absoluteFilePath());
-            const auto cp=doc.object();
-            const auto age=QDateTime::currentMSecsSinceEpoch()-cp.value("unix_ms").toInteger();
-            if(age>=0&&age<60000)window.offerRecoveryCheckpoint(cp,"Reinicio solicitado pelo operador");
+    QTimer::singleShot(1000,&window,[&window,stateFolder,interfaceRestart,restartCheckpoint,foreground]{
+        if(interfaceRestart){
+            if(!restartCheckpoint.isEmpty()){
+                // Normally already authenticated. If the grant expired or the
+                // password changed, wait for normal login before reattaching.
+                auto* resume=new QTimer(&window);resume->setInterval(100);
+                QObject::connect(resume,&QTimer::timeout,&window,[&window,resume,restartCheckpoint,foreground]{
+                    if(CatarinaUsers::name().isEmpty())return;
+                    resume->stop();resume->deleteLater();
+                    window.offerRecoveryCheckpoint(restartCheckpoint,"Reinicio solicitado pelo operador");
+                    foreground();
+                });resume->start();
+            }
             return;
         }
         const QString failure=QDir(stateFolder).filePath("RECUPERACAO_ULTIMA_FALHA.json");

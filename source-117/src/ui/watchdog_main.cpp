@@ -36,8 +36,8 @@ int main(int argc,char** argv){
  // quando o processo original tiver efetivamente terminado.
  const auto args=app.arguments();
  if((args.size()!=5&&args.size()!=6)||args[1]!="--watch"||
-    (args.size()==6&&args[5]!="--motor-ar"))return 2;
- const bool motorAr=args.size()==6;
+    (args.size()==6&&args[5]!="--motor-ar"&&args[5]!="--motor-local"))return 2;
+ const QString motorMode=args.size()==6?args[5]:QStringLiteral("--motor-local");
  bool valid=false;
  const qint64 pid=args[2].toLongLong(&valid);
  const QString session=args[3];
@@ -100,7 +100,7 @@ int main(int argc,char** argv){
  if(!allowed)return 6; // ciclo de falhas: exige operador
  qint64 newPid=0;
  QStringList restartArgs{"--apos-falha-supervisionada"};
- if(motorAr)restartArgs<<"--motor-ar";
+ restartArgs<<motorMode;
  if(!QProcess::startDetached(exe,restartArgs,QFileInfo(exe).absolutePath(),&newPid))return 7;
  return 0;
 }

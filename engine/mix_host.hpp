@@ -13,6 +13,7 @@
 #include <QtConcurrent/QtConcurrentRun>
 #include "stream_host.hpp"
 #include "programbackground.hpp"
+#include "studiovu.hpp"
 #include <QDateTime>
 #include <QAudioDevice>
 #include <QCoreApplication>
@@ -33,6 +34,8 @@
 #include <vector>
 
 class MotorMixHost final {
+    // Reuse the PCM analyzer in the process which actually owns the AR decks.
+    AirVuAnalyzer arMeter_{nullptr};
     AirMixSession mix;
     MotorStreamHost stream;
     ProgramBackground background;
@@ -46,6 +49,8 @@ class MotorMixHost final {
     QJsonArray events;
     qint64 sequence=0, sessionStartSequence_=0;
     QString lastError, day, recoveredId, sessionId_, sessionRoute_;
+    QString restartGrant_,restartOperator_,restartSession_;
+    QElapsedTimer restartGrantAge_;
     qint64 recoveredOffset=0;
     QTimer fixedClock_;
     QString rigidSlot_,rigidBlock_;
@@ -484,6 +489,9 @@ class MotorMixHost final {
     }
 public:
     MotorMixHost(){
+        const auto attach=[this](QMediaPlayer* player,QAudioOutput* output){arMeter_.attach(player,output);};
+        mix.onPlayerCreated=attach;background.onPlayerCreated=attach;stream.onPlayerCreated=attach;
+        arMeter_.remoteReadings=[this]{return stream.vuReadings();};
         fixedClock_.setInterval(40);fixedClock_.setTimerType(Qt::PreciseTimer);
         QObject::connect(&fixedClock_,&QTimer::timeout,&fixedClock_,[this]{
             tickRigidGuard();
@@ -568,14 +576,14 @@ public:
     }
     ~MotorMixHost(){fixedClock_.stop();background.stopAll();stream.stop();mix.stop();}
     bool active() const{return mix.active()||stream.active()||waitingRigidStream_||!clockId_.isEmpty();}
-    void stop(){clearClock();streamNext_={};background.stopAll();backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();clearReserve();stream.stop();mix.stop();clearRigidGuard();clearFlexGuard();acceptedIds.clear();intros.clear();preparedTts_.clear();recoveredId.clear();recoveredOffset=0;event("stop");}
+    void stop(){restartGrant_.clear();restartOperator_.clear();restartSession_.clear();restartGrantAge_.invalidate();clearClock();streamNext_={};background.stopAll();backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();clearReserve();stream.stop();mix.stop();clearRigidGuard();clearFlexGuard();acceptedIds.clear();intros.clear();preparedTts_.clear();recoveredId.clear();recoveredOffset=0;event("stop");}
     QJsonObject status(qint64 after=0) const {
         QJsonArray visible;
         for(const auto& v:events)if(v.toObject().value("seq").toInteger()>after)visible.append(v);
         const auto first=events.isEmpty()?sequence+1:events.first().toObject().value("seq").toInteger();
         const auto current=!clockId_.isEmpty()?clockId_:(stream.active()?stream.id():(waitingRigidStream_?lastCueId_:QString::fromStdString(mix.currentCueItemId())));
         const auto offset=current==recoveredId&&mix.currentDuration()>0?recoveredOffset:0;
-        return {{"ok",true},{"active",active()},{"paused",mix.paused()},{"waitingFixed",waitingRigidStream_},{"clock",!clockId_.isEmpty()},{"stream",stream.active()},{"streamConnected",stream.connected()},{"streamMeters",stream.meters()},
+        return {{"ok",true},{"active",active()},{"paused",mix.paused()},{"waitingFixed",waitingRigidStream_},{"clock",!clockId_.isEmpty()},{"stream",stream.active()},{"streamConnected",stream.connected()},{"streamMeters",stream.meters()},{"arVu",arMeter_.snapshot()},
             {"current",current},{"session",sessionId_},{"route",sessionRoute_},{"date",day},
             {"rigidSlot",rigidSlot_},{"rigidDeadline",rigidDeadline_},{"flexSlot",flexSlot_},{"flexDeadline",flexDeadline_},
             {"position",stream.active()?stream.position():mix.currentPosition()+offset},{"duration",stream.active()?stream.duration():mix.currentDuration()+offset},
@@ -590,6 +598,27 @@ public:
     QJsonObject request(const QJsonObject& r,bool queueStopped){
         const auto op=r.value("op").toString();
         if(op=="mix_status")return status(r.value("after").toInteger());
+        // Same Windows user only (QLocalServer::UserAccessOption).
+        // One-time, short-lived grant, scoped to the live audio session.
+        // A ticket or command-line username alone cannot bypass login.
+        if(op=="mix_restart_grant"){
+            const auto name=r.value("operator").toString();
+            if(!active()||mix.paused()||sessionId_.isEmpty()||day!=today()||
+               r.value("expectedSession").toString()!=sessionId_||name.isEmpty()||name.size()>256)
+                return reject("Sessao de operador nao autorizada para reinicio");
+            restartGrant_=QUuid::createUuid().toString(QUuid::WithoutBraces)+QUuid::createUuid().toString(QUuid::WithoutBraces);
+            restartOperator_=name;restartSession_=sessionId_;restartGrantAge_.start();
+            return {{"ok",true},{"pid",QCoreApplication::applicationPid()},{"grant",restartGrant_}};
+        }
+        if(op=="mix_restart_consume"){
+            if(restartGrant_.isEmpty()||r.value("grant").toString()!=restartGrant_||
+               !restartGrantAge_.isValid()||restartGrantAge_.elapsed()>=60000||
+               !active()||day!=today()||sessionId_!=restartSession_||
+               r.value("session").toString()!=restartSession_)return reject("Autorizacao de reinicio ausente ou vencida");
+            const auto name=restartOperator_;
+            restartGrant_.clear();restartOperator_.clear();restartSession_.clear();restartGrantAge_.invalidate();
+            return {{"ok",true},{"operator",name}};
+        }
         if(op=="mix_attach"){
             if(!active()||mix.paused()||sessionId_.isEmpty()||day!=today()||
                r.value("session").toString()!=sessionId_||

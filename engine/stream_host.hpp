@@ -9,6 +9,7 @@
 #include <QSettings>
 #include <QPointer>
 #include <utility>
+#include <functional>
 
 class MotorStreamHost final : public QObject {
     QMediaPlayer* player_=nullptr;
@@ -40,6 +41,7 @@ class MotorStreamHost final : public QObject {
         }else{
             output_=new QAudioOutput(this);output_->setDevice(device_);output_->setVolume(volume_);
             player_=new QMediaPlayer(this);player_->setAudioOutput(output_);
+            if(onPlayerCreated)onPlayerCreated(player_,output_);
             const QPointer<QMediaPlayer> guard(player_);
             connect(player_,&QMediaPlayer::errorOccurred,this,[this,guard](QMediaPlayer::Error code,const QString& why){
                 if(guard&&player_==guard.data()&&code!=QMediaPlayer::NoError)error_=why;
@@ -48,6 +50,7 @@ class MotorStreamHost final : public QObject {
         }
     }
 public:
+    std::function<void(QMediaPlayer*,QAudioOutput*)> onPlayerCreated;
     ~MotorStreamHost() override{stop();}
     bool active()const{return active_;}
     bool connected()const{return active_&&connected_;}
@@ -57,6 +60,7 @@ public:
     qint64 endTime()const{return active_?end_:0;}
     QString error()const{return error_;}
     QString meters()const{return fx_&&fx_->playing()?fx_->meters():QString();}
+    QJsonObject vuReadings()const{return fx_&&fx_->playing()?fx_->vuReadings():QJsonObject{};}
     qint64 duration()const{return active_?end_-start_:0;}
     qint64 position()const{return active_?std::clamp<qint64>(QDateTime::currentMSecsSinceEpoch()-start_,0,end_-start_):0;}
     void setMaster(double v){volume_=std::clamp(v,0.,1.);if(output_)output_->setVolume(volume_);if(fx_)fx_->setMaster(volume_);}

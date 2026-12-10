@@ -185,6 +185,22 @@ bool mayRead(){return authenticated&&(session.admin||session.canRead);}
 bool mayTts(){return authenticated&&(session.admin||session.canTts);}
 bool moduleVisible(const QString& key){return !session.hiddenModules.contains(key);}
 QStringList foldersAllowed(){return isAdmin()?QStringList():session.allowedFolders;}
+static QString handoffProof(const Account& account,const QString& grant){
+    return QString::fromLatin1(QCryptographicHash::hash(
+        (grant+"|"+account.name+"|"+account.salt+"|"+account.hash).toUtf8(),
+        QCryptographicHash::Sha256).toHex());
+}
+QString restartOperatorProof(const QString& grant){
+    return authenticated&&!grant.isEmpty()?handoffProof(session,grant):QString{};
+}
+bool resumeOperator(const QString& name,const QString& grant,const QString& proof){
+    authenticated=false;session=Account{};
+    if(name.isEmpty()||grant.isEmpty()||proof.size()!=64||!load())return false;
+    for(const auto& account:accounts)if(account.name==name&&handoffProof(account,grant)==proof){
+        session=account;authenticated=true;return true;
+    }
+    return false;
+}
 bool initialLogin(QWidget* parent){
     if(!load()){QMessageBox::critical(parent,"Controle de usuários",errorText);return false;}
     if(accounts.isEmpty()){

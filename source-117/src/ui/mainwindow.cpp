@@ -384,11 +384,11 @@ MainWindow::MainWindow() {
 
     mediaDevices_ = new QMediaDevices(this);
     arPlayer_ = new QMediaPlayer(this);
-    // The operational PLAY path, not a preview: explicit development mode
-    // until scheduler ownership, recovery and hardware validation are complete.
-    airMix_ = QCoreApplication::arguments().contains("--motor-ar")
-        ? static_cast<AirMixSession*>(new RemoteAirMixSession(this))
-        : new AirMixSession(this);
+    // In this offline validation branch the normal studio executable opens
+    // the independent motor. Keep a deliberate conventional fallback.
+    airMix_ = QCoreApplication::arguments().contains("--motor-local")
+        ? new AirMixSession(this)
+        : static_cast<AirMixSession*>(new RemoteAirMixSession(this));
     if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_)){
         horaMix_=new RemoteHourMixSession(remote,this);
         setWindowTitle("Catarina Automação FM — 1.0.17 | Motor independente (TESTE)");
@@ -736,7 +736,7 @@ MainWindow::MainWindow() {
     updateRds(); // cria RDS/RDS.txt mesmo antes da primeira musica
     // Login APÓS construir a interface; autenticar nao toca em arPlayer_/airMix_/timeline_.
     QTimer::singleShot(0,this,[this]{
-        if(!CatarinaUsers::initialLogin(this)){
+        if(CatarinaUsers::name().isEmpty()&&!CatarinaUsers::initialLogin(this)){
             QCoreApplication::quit();return;
         }
         applyUserAccess();
@@ -992,6 +992,11 @@ void MainWindow::buildPlayerArea() {
     topRow->addWidget(studioVu_,0,Qt::AlignVCenter);
     arVuAnalyzer_=new AirVuAnalyzer(studioVu_,this);
     arVuAnalyzer_->attach(arPlayer_,arOutput_);
+    arVuAnalyzer_->remoteReadings=[this]{
+        if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);remote&&remote->active())
+            return remote->freshArVu();
+        return streamFx_?streamFx_->vuReadings():QJsonObject{};
+    };
     const auto attachArPlayer=[this](QMediaPlayer* player,QAudioOutput* output){
         if(arVuAnalyzer_)arVuAnalyzer_->attach(player,output);
     };
@@ -1114,17 +1119,20 @@ void MainWindow::buildPlayerArea() {
     clockBox->setContentsMargins(1,0,1,0);clockBox->setSpacing(0);
     studioDateLabel_=new QLabel(playerPanel_);
     studioDateLabel_->setAlignment(Qt::AlignHCenter|Qt::AlignVCenter);
-    studioDateLabel_->setStyleSheet("background:transparent;color:#a1c9df;font-size:10px;font-weight:700;");
+    studioDateLabel_->setStyleSheet("background:transparent;color:#a1c9df;font-size:12px;font-weight:700;");
+    studioDateLabel_->setWordWrap(true);
+    studioDateLabel_->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
     clockBox->addWidget(studioDateLabel_);
     studioClock_=new QLabel("00:00:00",playerPanel_);
     studioClock_->setAlignment(Qt::AlignHCenter|Qt::AlignVCenter);
-    studioClock_->setStyleSheet("background:transparent;color:#f9fcff;font-size:29px;font-weight:900;");
-    clockBox->addWidget(studioClock_);
+    studioClock_->setStyleSheet("background:transparent;color:#f9fcff;font-size:37px;font-weight:900;");
+    studioClock_->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Expanding);
+    clockBox->addWidget(studioClock_,1);
     auto* clockWrapper=new QWidget(playerPanel_);
     clockWrapper_=clockWrapper;
     clockWrapper->setFixedWidth(175);
     clockWrapper->setLayout(clockBox);
-    topRow->addWidget(clockWrapper,0,Qt::AlignVCenter);
+    topRow->addWidget(clockWrapper,0);
     auto* adminTools=new QHBoxLayout;
     adminTools->setContentsMargins(0,0,0,0);adminTools->setSpacing(3);
     userSwitchButton_=new QPushButton("Admin ▾",topHeader_);
@@ -1221,7 +1229,7 @@ void MainWindow::buildPlayerArea() {
         const auto now=QDateTime::currentDateTime();
         studioClock_->setText(now.toString("HH:mm:ss"));
         if(studioDateLabel_)studioDateLabel_->setText(
-            QLocale(QLocale::Portuguese,QLocale::Brazil).toString(now.date(),"ddd, dd/MM/yyyy"));
+            QLocale(QLocale::Portuguese,QLocale::Brazil).toString(now.date(),"dddd, d 'de' MMMM 'de' yyyy"));
     });timeUpdate->start(250);
     premiumWeather_=new StudioWeather(this);
     premiumWeather_->onUpdate=[this](const QString& display,const QString& status){
@@ -1499,41 +1507,6 @@ void MainWindow::buildCenterArea() {
         menu.addAction("Mover acima", this, [this] { moveSelected(true); });
         menu.addAction("Mover abaixo", this, [this] { moveSelected(false); });
         menu.addAction("Centralizar no ar", this, [this] { centerOnAir(); });
-        // Compact labels and distinct icons; never change action handlers.
-        QAction* previewAction=nullptr;
-        QAction* markerAction=nullptr;
-        const auto coloredIcon=[](const QColor& color,bool play){
-            QPixmap pix(18,18);pix.fill(Qt::transparent);
-            QPainter painter(&pix);painter.setRenderHint(QPainter::Antialiasing);
-            painter.setPen(Qt::NoPen);painter.setBrush(color);
-            if(play){QPolygon triangle;triangle<<QPoint(5,2)<<QPoint(16,9)<<QPoint(5,16);painter.drawPolygon(triangle);}
-            else {painter.setPen(QPen(color,2.5,Qt::SolidLine,Qt::RoundCap));painter.drawLine(4,4,14,14);painter.drawLine(14,4,4,14);}
-            return QIcon(pix);
-        };
-        for(auto* action:menu.actions()){
-            const QString label=action->text().toLower();
-            if(label.contains("escut")||label.contains("cue")){
-                action->setText("Pré-escuta");action->setIcon(coloredIcon(QColor("#22c55e"),true));previewAction=action;
-            }else if(label.contains("marcador")){
-                action->setText("Editar marcadores");action->setIcon(style()->standardIcon(QStyle::SP_FileDialogDetailedView));markerAction=action;
-            }else if(label.startsWith("excluir")){
-                action->setIcon(coloredIcon(QColor("#ef4444"),false));
-            }else if(label.startsWith("esvaziar")){
-                action->setIcon(style()->standardIcon(QStyle::SP_TrashIcon));
-            }else if(label.startsWith("inserir")){
-                action->setIcon(style()->standardIcon(QStyle::SP_FileDialogNewFolder));
-            }else if(label.startsWith("mover acima")){
-                action->setIcon(style()->standardIcon(QStyle::SP_ArrowUp));
-            }else if(label.startsWith("mover abaixo")){
-                action->setIcon(style()->standardIcon(QStyle::SP_ArrowDown));
-            }else if(label.startsWith("restaurar")){
-                action->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
-            }else if(label.startsWith("centralizar")){
-                action->setIcon(style()->standardIcon(QStyle::SP_DialogApplyButton));
-            }
-        }
-        if(previewAction){menu.removeAction(previewAction);if(menu.actions().isEmpty())menu.addAction(previewAction);else menu.insertAction(menu.actions().first(),previewAction);}
-        if(markerAction){menu.removeAction(markerAction);menu.addSeparator();menu.addAction(markerAction);}
         menu.exec(playlist_->viewport()->mapToGlobal(pos));
     });
     auto* playlistPane=new QWidget;
@@ -3795,18 +3768,18 @@ void MainWindow::applyTopHeaderAppearance(){
     }
     if(punctualityPanel_)punctualityPanel_->setVisible(moduleVisible("punctuality"));
     if(clockWrapper_)clockWrapper_->setVisible(moduleVisible("clock"));
-    int clockWidth=178;
     const int budget=std::max(1050,width()-24);
+    int clockWidth=budget>=1500?218:178;
     const bool compactPunctuality=budget<1370;
     if(punctualityPanel_){
         punctualityPanel_->setCompact(compactPunctuality);
         punctualityPanel_->setFixedWidth(compactPunctuality?38:132);
     }
     const int weatherWidth=std::clamp(settings.value("studio/tempo_largura",200).toInt(),160,320);
-    const int fixed=metricCount*118 + (moduleVisible("punctuality")?(compactPunctuality?38:132):0) + (showWeather?weatherWidth:0) + 112 + (moduleVisible("clock")?178:0) + 49;
+    const int fixed=metricCount*118 + (moduleVisible("punctuality")?(compactPunctuality?38:132):0) + (showWeather?weatherWidth:0) + 112 + (moduleVisible("clock")?clockWidth:0) + 49;
     int available=budget-fixed;
     if(available<335&&showWeather){showWeather=false;available+=weatherWidth;}
-    if(available<335){clockWidth=155;available+=23;}
+    if(available<335&&moduleVisible("clock")){available+=clockWidth-155;clockWidth=155;}
     if(logoWidth+vuWidth>available){
         int excess=logoWidth+vuWidth-available;
         const int shrinkLogo=std::min(logoWidth-175,(excess+1)/2);
@@ -3823,7 +3796,14 @@ void MainWindow::applyTopHeaderAppearance(){
         studioVu_->setVisible(moduleVisible("vu")&&settings.value("studio/vu_visivel",true).toBool());
     }
     if(weatherCard_){weatherCard_->setFixedWidth(weatherWidth);weatherCard_->setVisible(showWeather);}
-    if(clockWrapper_)clockWrapper_->setFixedWidth(clockWidth);
+    if(clockWrapper_){
+        clockWidth=std::min(300,clockWidth+std::max(0,available-logoWidth-vuWidth));
+        clockWrapper_->setFixedWidth(clockWidth);
+        clockWrapper_->setFixedHeight(std::max(68,h-3));
+        // Size by both the available width and height; no clipping at small resolutions.
+        const int pixels=std::clamp(std::min((clockWidth-8)/5,h-35),26,58);
+        if(studioClock_)studioClock_->setStyleSheet(QString("background:transparent;color:#f9fcff;font-size:%1px;font-weight:900;").arg(pixels));
+    }
     // Reescala sempre a imagem original, nunca o pixmap ja reduzido.
     refreshStudioBrand();
 }
@@ -10369,7 +10349,7 @@ void MainWindow::requestInterfaceRestart(){
     auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);
     const auto current=timeline_.current();
     QString why;
-    if(!remote){refused("Modo convencional ativo. Abra pelo atalho Motor independente (TESTE).");return;}
+    if(!remote){refused("Modo convencional ativo. Abra o Catarina normalmente para usar o motor independente.");return;}
     if(!current||!timeline_.hasStarted()){refused("Inicie a programação pelo PLAY principal.");return;}
     if(current->type!=ItemType::Music&&!remote->streamMode()&&!remote->waitingForFixed()){
         refused("Aguarde uma música estável; esta ocorrência não permite reinício seguro.");return;
@@ -10395,10 +10375,15 @@ void MainWindow::requestInterfaceRestart(){
         const auto window=catarina::mix::operationalWindow(timeline_,current->id,std::size_t(live.size()),true);
         if(!restartFileQueueMatches(live,window.items,window.blockIds,why)){refused(why);return;}
     }
-    const auto cp=recoveryCheckpoint();
+    auto cp=recoveryCheckpoint();
     if(cp.value("motor_session").toString().isEmpty()||!cp.value("continuar").toBool()){
         refused("Checkpoint de continuidade não autorizado.");return;
     }
+    const auto grant=remote->restartOperatorGrant(CatarinaUsers::name(),why).value("grant").toString();
+    if(grant.isEmpty()){refused(why.isEmpty()?"Não foi possível preservar o operador atual.":why);return;}
+    const auto proof=CatarinaUsers::restartOperatorProof(grant);
+    if(proof.isEmpty()){refused("Operador atual não autenticado.");return;}
+    cp.insert("operator_grant",grant);cp.insert("operator_proof",proof);
     if(studioHost_)QSettings().setValue("studio/painel_estado",studioHost_->saveState(1));
     QSettings().sync();
     if(!interfaceRestartHandler_(cp,why)){refused(why);return;}
