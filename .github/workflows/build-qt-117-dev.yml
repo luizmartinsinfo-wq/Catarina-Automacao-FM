@@ -9,13 +9,17 @@ on:
         type: boolean
         default: false
 
+concurrency:
+  group: catarina-117-windows-local
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
 jobs:
   build-installer:
     if: inputs.ready_for_homologation == true
-    runs-on: windows-2022
+    runs-on: [self-hosted, Windows, X64, catarina-build]
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -54,6 +58,8 @@ jobs:
         with:
           msystem: UCRT64
           update: true
+          cache: false
+          release: true
           install: >-
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-cmake
@@ -125,8 +131,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
           if (!(Test-Path $iscc)) {
-            choco install innosetup --yes --no-progress
-            if ($LASTEXITCODE -ne 0 -or !(Test-Path $iscc)) { throw 'Inno Setup nao instalado.' }
+            throw 'Instale previamente Inno Setup 6 no computador de compilacao.'
           }
           $iss = 'packaging/catarina-qt-117.iss'
           $content = (Get-Content -LiteralPath 'packaging/catarina-qt-116.iss' -Raw -Encoding utf8).Replace('"1.0.16"','"1.0.17"').Replace('CatarinaFM_1_0_16.exe','CatarinaFM_1_0_17.exe').Replace('Catarina_Automacao_FM_1_0_16_Setup_x64','Catarina_Automacao_FM_1_0_17_Setup_x64').Replace('..\qt116-source\CATARINA_AUTOMACAO_FM_1_0_16\assets\catarina_app.ico','..\source-117\assets\catarina_app.ico').Replace("OR Name = ''CatarinaAudio.exe''","OR Name = ''CatarinaAudio.exe'' OR Name = ''CatarinaMotor.exe''")
