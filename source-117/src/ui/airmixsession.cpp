@@ -59,7 +59,8 @@ bool AirMixSession::start(const std::vector<catarina::Item>& items,
                          const std::vector<catarina::mix::Profile>& profiles,
                          const QAudioDevice& dev,double volume,
                          const std::vector<std::optional<catarina::AudioMarkers>>& markers,
-                         const std::vector<std::string>& blockIds, QString& error){
+                         const std::vector<std::string>& blockIds, QString& error,
+                         qint64 recoveryOffsetMs,qint64 expectedUsefulDurationMs){
     error.clear();
     if(active()){error="Outra sequencia ainda esta ativa.";return false;}
     if(items.empty()||items.size()>8||profiles.size()!=items.size()||markers.size()!=items.size()||blockIds.size()!=items.size()||dev.isNull()){
@@ -71,7 +72,13 @@ bool AirMixSession::start(const std::vector<catarina::Item>& items,
             error="Arquivo indisponivel: "+info.filePath();return false;
         }
     }
+    if(recoveryOffsetMs<0||recoveryOffsetMs>86400000||expectedUsefulDurationMs<0||
+       (recoveryOffsetMs>0&&(items.front().type!=catarina::ItemType::Music||
+          profiles.front().protectSpeech||expectedUsefulDurationMs-recoveryOffsetMs<15000))){
+        error="Ponto de recuperacao musical invalido.";return false;
+    }
     stop();
+    initialRecoveryOffset_=recoveryOffsetMs;initialRecoveryDuration_=expectedUsefulDurationMs;
     snapshot_=items;profiles_=profiles;markers_=markers;blockIds_=blockIds;
     introMs_.clear();introTriggered_.clear();
     for(const auto& i:items){
@@ -402,6 +409,21 @@ void AirMixSession::tryBegin(){
             fail("Marcador invalido: "+QString::fromStdString(snapshot_[k].title)+
                  " — "+QString::fromStdString(why));return;
         }
+        if(k==0&&initialRecoveryOffset_>0){
+            // Revalidate the original useful window after decoding. The
+            // requested point is relative to the original marker start.
+            const auto offset=initialRecoveryOffset_;
+            if(window->durationMs!=initialRecoveryDuration_||
+               offset>window->durationMs-15000||
+               (window->mixAtMs&&window->beginMs+offset>=*window->mixAtMs)||
+               (!introMs_.empty()&&introMs_.front()>=0)||!decks_[0].player->isSeekable()){
+                fail("Recuperacao recusada: janela, marcador, BG ou seek do audio mudou.");return;
+            }
+            window->beginMs+=offset;window->durationMs-=offset;
+            if(window->introEndRelativeMs)
+                window->introEndRelativeMs=std::max<std::int64_t>(0,*window->introEndRelativeMs-offset);
+            window->mixInDurationMs.reset();
+        }
         prepared.push_back(*window);
         if(snapshot_[k].type==catarina::ItemType::Track){
             const bool full=window->beginMs==0 && window->endMs==decks_[k].player->duration();
@@ -467,6 +489,7 @@ void AirMixSession::tryBegin(){
                 plan->cues[k].fadeOutMs=std::min(actualOverlap,plan->cues[k].durationMs);
         }
     }
+    if(initialRecoveryOffset_>0)plan->cues.front().fadeInMs=0;
     // Quando a sessao inicia diretamente por uma locucao, tocar primeiro
     // os 2s de BG. O relogio do mix usa wallClock antes do primeiro cue,
     // portanto nao interfere nas janelas uteis de outros audios.
@@ -745,6 +768,7 @@ void AirMixSession::stop(){
     manualFadingCue_=-1;
     manualClockActive_=false;manualClockWallMs_=0;manualClockAudioMs_=0;
     lastAudioTimelineMs_=0;seekTargetMs_=-1;
+    initialRecoveryOffset_=0;initialRecoveryDuration_=0;
     plan_.reset();
     for(auto& d:pendingDecks_){
         retireDeck(d.player,d.output,this);
