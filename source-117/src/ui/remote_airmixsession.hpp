@@ -94,7 +94,7 @@ class RemoteAirMixSession final : public AirMixSession {
         if(onFailure)onFailure(why);
     }
     void statusFields(const QJsonObject& r){
-        active_=r.value("active").toBool();paused_=r.value("paused").toBool();
+        paused_=r.value("paused").toBool();
         position_=r.value("position").toInteger();duration_=r.value("duration").toInteger();
         file_=r.value("file").toString();tail_=r.value("tail").toString();current_=r.value("current").toString();
         tailLoop_=r.value("tailLoop").toBool();looping_=r.value("looping").toBool();
@@ -111,7 +111,8 @@ class RemoteAirMixSession final : public AirMixSession {
             if(n<=seq_)continue;
             if(n!=seq_+1){failRemote("Eventos de áudio fora de ordem");return;}
             seq_=n;
-            const auto type=e.value("type").toString(),id=e.value("id").toString().toStdString();
+            const auto type=e.value("type").toString();
+            const auto id=e.value("id").toString().toStdString();
             if(type=="cue"){
                 if(onCue&&!onCue(id)){failRemote("Ocorrência remota diverge da GRADE/MAPA");return;}
             }else if(type=="audio_started"){
@@ -140,9 +141,9 @@ class RemoteAirMixSession final : public AirMixSession {
     }
     void poll(){
         if(!workerOwned_||stopping_||client_->busy())return;
-        if(!active_)return;
+        if(!active_&&!uncertain_)return;
         const auto generation=epoch_;
-        if(volume_){
+        if(volume_&&!uncertain_){
             const double v=*volume_;volume_.reset();
             client_->send({{"op","mix_volume"},{"volume",v}},[this,generation](const auto&,const auto& e){
                 if(generation==epoch_&&!e.isEmpty())uncertain_=true;
@@ -252,7 +253,9 @@ public:
         const auto i=std::find_if(items_.begin(),items_.end(),[&](const auto& v){return v.id==current_.toStdString();});
         if(i==items_.end())return false;
         const auto offset=std::size_t(i-items_.begin());
-        return catarina::mix::preparedFutureMatches(timeline,{i,items_.end()},{blocks_.begin()+offset,blocks_.end()});
+        return catarina::mix::preparedFutureMatches(timeline,
+            std::vector<catarina::Item>(i,items_.end()),
+            std::vector<std::string>(blocks_.begin()+offset,blocks_.end()));
     }
     void stop() override{
         if(stopping_)return;
