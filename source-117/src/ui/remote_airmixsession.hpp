@@ -196,6 +196,9 @@ class RemoteAirMixSession final : public AirMixSession {
         const auto n=std::size_t(i-items_.begin()+1);items_.resize(n);blocks_.resize(n);
     }
 public:
+    // Only a positively observed worker exit permits automatic recovery.
+    // An IPC timeout by itself never authorizes another audio process.
+    std::function<void(const std::string&)> onWorkerExited;
     explicit RemoteAirMixSession(QObject* parent=nullptr):AirMixSession(parent){
         folder_=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/MotorAR";
         socket_="CatarinaMotorAR-"+QString::fromLatin1(QCryptographicHash::hash(folder_.toUtf8(),QCryptographicHash::Sha256).toHex().left(24));
@@ -204,12 +207,24 @@ public:
         poll_.setInterval(75);
         connect(&poll_,&QTimer::timeout,this,[this]{poll();});
         connect(&worker_,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this](int,QProcess::ExitStatus){
-            const bool was=active_;
-            workerOwned_=false;active_=false;paused_=false;poll_.stop();
-            if(was&&!stopping_&&onFailure)onFailure("Processo do motor AR terminou");
+            const bool was=active_||uncertain_;
+            const auto last=current_.toStdString();
+            const bool deliberate=stopping_;
+            workerOwned_=false;active_=false;paused_=false;uncertain_=false;pid_=0;poll_.stop();
+            ++epoch_;volume_.reset();
+            if(was&&!deliberate){
+                // Avoid re-entering PLAY from QProcess::finished while a
+                // command or explicit stop is still unwinding.
+                const auto generation=epoch_;
+                QTimer::singleShot(0,this,[this,last,generation]{
+                    if(epoch_!=generation||stopping_||active_)return;
+                    if(onWorkerExited)onWorkerExited(last);
+                    else if(onFailure)onFailure("Processo do motor AR terminou");
+                });
+            }
         });
     }
-    ~RemoteAirMixSession() override{stop();stopping_=true;terminateOwned();}
+    ~RemoteAirMixSession() override{onWorkerExited={};onFailure={};stop();stopping_=true;terminateOwned();}
     bool readyForPlayback(QString& why){return ensure(why);}
     bool start(const std::vector<catarina::Item>& items,
         const std::vector<catarina::mix::Profile>& rules,const QAudioDevice& route,double volume,
