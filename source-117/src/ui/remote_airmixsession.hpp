@@ -261,6 +261,7 @@ public:
         auto r=batch("mix_start",items,rules,marks,blocks);
         if(r.isEmpty()){why="Lote operacional inválido";return false;}
         r.insert("route",QString::fromLatin1(route.id().toBase64()));r.insert("volume",volume);
+        r.insert("reserve",true);
         route_=route;items_=items;blocks_=blocks;
         const auto result=command(r,why);
         if(!confirmed(result,why)){
@@ -280,6 +281,7 @@ public:
         auto r=batch("mix_append",items,rules,marks,blocks);
         if(r.isEmpty()){why="Lote inválido";return false;}
         r.insert("tail",tail_);r.insert("manualAfterLoop",manual);
+        trimToTail(); // explicit append replaces any still-unopened reserve
         std::vector<std::string> ids;
         const auto current=std::find_if(items_.begin(),items_.end(),[&](const auto& i){return i.id==current_.toStdString();});
         if(current==items_.end()){why="Cursor remoto não confirmado";return false;}
@@ -301,7 +303,9 @@ public:
         QString why;
         const auto r=command({{"op","mix_check_processed"}},why);
         if(!confirmed(r,why))return false;
-        statusFields(r);trimToTail();return r.value("processed").toBool();
+        statusFields(r);
+        if(r.value("reserveTail").toString().isEmpty())trimToTail();
+        return r.value("processed").toBool();
     }
     bool preparedFutureMatches(const catarina::Timeline& timeline)const override{
         const auto i=std::find_if(items_.begin(),items_.end(),[&](const auto& v){return v.id==current_.toStdString();});
