@@ -1,0 +1,72 @@
+name: Catarina 1.0.17 - Motor independente (teste isolado)
+on:
+  push:
+    branches: [qt-1.0.17-motor-independente-tts-mapa]
+    paths:
+      - 'engine/**'
+      - '.github/workflows/test-motor-117.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  motor:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-multimedia
+            mingw-w64-ucrt-x86_64-qt6-multimedia-ffmpeg
+      - name: Compilar processo separado
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          cmake -S engine -B engine-build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build engine-build
+      - name: Testar IPC, processo exclusivo e STOP persistente (sem dispositivo de audio)
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          exe=./engine-build/CatarinaMotor.exe
+          name="CatarinaMotorCI-$GITHUB_RUN_ID"
+          tmp="$(mktemp -d)"
+          state="$(cygpath -w "$tmp")"
+          "$exe" --serve "$name" "$state" &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true' EXIT
+          for i in {1..20}; do
+            if "$exe" --request "$name" '{"op":"status"}' > "$tmp/status.json"; then break; fi
+            sleep 1
+          done
+          grep -q '"intent":"stop"' "$tmp/status.json"
+          first="$("$exe" --request "$name" '{"op":"status"}')"
+          second="$("$exe" --request "$name" '{"op":"status"}')"
+          test "$first" = "$second"
+          set +e
+          "$exe" --serve "$name" "$state"
+          rc=$?
+          set -e
+          test "$rc" = 8
+          if "$exe" --request "$name" '{"op":"play"}'; then echo 'Invalid play accepted'; exit 1; fi
+          if "$exe" --request "$name" '{"op":"load","queue":[],"date":"invalid","route":""}'; then echo 'Invalid queue accepted'; exit 1; fi
+          "$exe" --request "$name" '{"op":"stop"}' | grep -q '"intent":"stop"'
+          grep -q '"intent":"stop"' "$tmp/motor.json"
+          kill "$server"
+          wait "$server" || true
+          "$exe" --serve "$name" "$state" --recover &
+          server=$!
+          for i in {1..20}; do
+            if "$exe" --request "$name" '{"op":"status"}' > "$tmp/restarted.json"; then break; fi
+            sleep 1
+          done
+          grep -q '"intent":"stop"' "$tmp/restarted.json"
+          grep -q '"playing":false' "$tmp/restarted.json"
+          echo "IPC smoke tests passed; audio hardware, integration, mix and continuity not yet validated"
