@@ -13,6 +13,7 @@
 #include <QMediaDevices>
 #include <QSet>
 #include <QHash>
+#include <QUuid>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -23,7 +24,7 @@ class MotorMixHost final {
     AirMixSession mix;
     QJsonArray events;
     qint64 sequence=0;
-    QString lastError, day, recoveredId;
+    QString lastError, day, recoveredId, sessionId_, sessionRoute_;
     qint64 recoveredOffset=0;
     QSet<QString> acceptedIds;
     QHash<QString,int> intros;
@@ -160,7 +161,7 @@ public:
         const auto current=QString::fromStdString(mix.currentCueItemId());
         const auto offset=current==recoveredId&&mix.currentDuration()>0?recoveredOffset:0;
         return {{"ok",true},{"active",mix.active()},{"paused",mix.paused()},
-            {"current",current},
+            {"current",current},{"session",sessionId_},{"route",sessionRoute_},{"date",day},
             {"position",mix.currentPosition()+offset},{"duration",mix.currentDuration()+offset},
             {"tail",QString::fromStdString(mix.lastQueuedId())},
             {"reserveTail",reserve_.items.empty()?QString():QString::fromStdString(reserve_.items.back().id)},
@@ -173,6 +174,36 @@ public:
     QJsonObject request(const QJsonObject& r,bool queueStopped){
         const auto op=r.value("op").toString();
         if(op=="mix_status")return status(r.value("after").toInteger());
+        if(op=="mix_attach"){
+            if(!mix.active()||mix.paused()||sessionId_.isEmpty()||day!=today()||
+               r.value("session").toString()!=sessionId_||
+               r.value("route").toString()!=sessionRoute_||
+               r.value("current").toString()!=QString::fromStdString(mix.currentCueItemId())||
+               mix.currentDuration()<=0)
+                return reject("live session does not match recovery checkpoint");
+            auto items=mix.liveItems();auto blocks=mix.liveBlocks();
+            if(items.empty()||items.size()!=blocks.size())return reject("invalid live snapshot");
+            if(!reserve_.items.empty()){
+                const auto it=std::find_if(reserve_.items.begin(),reserve_.items.end(),
+                    [&](const auto& i){return i.id==items.back().id;});
+                if(it==reserve_.items.end())return reject("reserve not reconciled");
+                for(auto p=it+1;p!=reserve_.items.end();++p){
+                    items.push_back(*p);blocks.push_back(reserve_.blocks[std::size_t(p-reserve_.items.begin())]);
+                }
+            }
+            // Do not attach during a BG, TTS, command or loop session.
+            QJsonArray live;
+            for(std::size_t n=0;n<items.size();++n){
+                const auto& item=items[n];const auto id=QString::fromStdString(item.id);
+                if((item.type!=catarina::ItemType::Music&&item.type!=catarina::ItemType::Vinheta&&
+                    item.type!=catarina::ItemType::Commercial)||intros.value(id,-1)>=0)
+                    return reject("dynamic audio requires scheduler reconciliation");
+                live.append(QJsonObject{{"id",id},{"path",QString::fromStdString(item.path)},
+                    {"block",QString::fromStdString(blocks[n])},{"type",int(item.type)}});
+            }
+            if(live.size()>16)return reject("live snapshot exceeds recovery window");
+            auto result=status(sequence);result.insert("live",live);return result;
+        }
         if(op=="mix_stop"){stop();return status();}
         if(op=="mix_validate"||op=="mix_start"||op=="mix_append"){
             Batch batch;QString why;
@@ -196,6 +227,8 @@ public:
                         return reject("invalid musical recovery point");
                 }
                 acceptedIds.clear();intros=batch.intros;lastError.clear();day=today();
+                sessionId_=QUuid::createUuid().toString(QUuid::WithoutBraces);
+                sessionRoute_=QString::fromLatin1(dev.id().toBase64());
                 recoveredId=offset>0?QString::fromStdString(batch.items.front().id):QString();
                 recoveredOffset=offset;
                 for(const auto& item:batch.items)acceptedIds.insert(QString::fromStdString(item.id));
