@@ -41,6 +41,9 @@ class RemoteAirMixSession final : public AirMixSession {
     // advance. No nested event loop or automatic retry of uncertain mutations.
     QJsonObject command(QJsonObject r,QString& why){
         ++epoch_;
+        const auto op=r.value("op").toString();
+        if(workerOwned_&&!sessionId_.isEmpty()&&op!="mix_status"&&op!="mix_attach")
+            r.insert("expectedSession",sessionId_);
         // Use a direct named-pipe exchange rather than launching another
         // Qt/FFmpeg executable for every command. Bound waits, no nested
         // GUI event loop, and never retry an ambiguous mutation.
@@ -109,7 +112,7 @@ class RemoteAirMixSession final : public AirMixSession {
             const auto r=command({{"op","mix_status"}},issue);
             if(r.value("ok").toBool()&&r.value("pid").toInteger()==worker_.processId()&&!r.value("active").toBool()){
                 workerOwned_=true;pid_=worker_.processId();seq_=r.value("seq").toInteger();
-                workerHealth_.start();killRequested_=false;
+                workerHealth_.start();killRequested_=false;sessionId_=r.value("session").toString();
                 poll_.start();return true;
             }
             if(worker_.state()!=QProcess::Running)break;
@@ -206,7 +209,7 @@ class RemoteAirMixSession final : public AirMixSession {
         if(volume_&&!uncertain_&&volumeTurn_){
             volumeTurn_=false;
             const double v=*volume_;volume_.reset();
-            client_->send({{"op","mix_volume"},{"volume",v}},[this,generation](const auto&,const auto& e){
+            client_->send({{"op","mix_volume"},{"volume",v},{"expectedSession",sessionId_}},[this,generation](const auto&,const auto& e){
                 if(generation==epoch_&&!e.isEmpty())uncertain_=true;
             });
             return;
@@ -220,7 +223,7 @@ class RemoteAirMixSession final : public AirMixSession {
                     if(lock.tryLock(0)){
                         lock.unlock();
                         const auto id=current_.toStdString();
-                        adopted_=false;workerOwned_=false;active_=false;uncertain_=false;pid_=0;
+                        adopted_=false;workerOwned_=false;active_=false;uncertain_=false;pid_=0;sessionId_.clear();
                         poll_.stop();++epoch_;
                         if(onWorkerExited)onWorkerExited(id);
                     }
@@ -289,7 +292,12 @@ public:
             }
         });
     }
-    ~RemoteAirMixSession() override{onWorkerExited={};onFailure={};stop();stopping_=true;terminateOwned();}
+    ~RemoteAirMixSession() override{
+        onWorkerExited={};onFailure={};stop();stopping_=true;
+        if(adopted_){
+            if(!active_&&!uncertain_){QString why;command({{"op","mix_release_idle"}},why);}
+        }else terminateOwned();
+    }
     bool readyForPlayback(QString& why){return ensure(why);}
     QString recoverySession() const{return active_&&!uncertain_?sessionId_:QString();}
     QJsonObject inspectSurvivingSession(const QString& token,const QString& expectedCurrent,
@@ -391,7 +399,7 @@ public:
         if(workerOwned_&&(adopted_||worker_.state()==QProcess::Running)){
             QString why;const auto r=command({{"op","mix_stop"}},why);
             if(!confirmed(r,why)||r.value("active").toBool())terminateOwned();
-            else seq_=r.value("seq").toInteger();
+            else {seq_=r.value("seq").toInteger();uncertain_=false;active_=false;}
         }
         if(uncertain_&&(adopted_||worker_.state()!=QProcess::NotRunning)){stopping_=false;return;}
         active_=false;paused_=false;uncertain_=false;items_.clear();blocks_.clear();
