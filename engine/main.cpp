@@ -15,6 +15,7 @@
 #include <QSet>
 #include <utility>
 #include <QUrl>
+#include <QAudioDevice>
 #include <QAudioOutput>
 #include <QMediaDevices>
 #include <QMediaPlayer>
