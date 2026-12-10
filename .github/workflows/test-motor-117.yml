@@ -121,8 +121,8 @@ jobs:
         run: |
           set -euo pipefail
           cmake -S source-117 -B core-117-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCATARINA_BUILD_GUI=OFF
-          cmake --build core-117-build --target catarina_mapa_112_tests catarina_centralizar_v096_tests catarina_tts_identity_tests catarina_operational_window_v017_tests --parallel 4
-          ctest --test-dir core-117-build -R '^(Mapa112|CentralizarV096|CodigosTtsGradeR21Z18F|PlaylistOperacionalContinuaV017)$' --output-on-failure --no-tests=error
+          cmake --build core-117-build --target catarina_mapa_112_tests catarina_centralizar_v096_tests catarina_tts_identity_tests catarina_operational_window_v017_tests catarina_recovery_r21z18_tests --parallel 4
+          ctest --test-dir core-117-build -R '^(Mapa112|CentralizarV096|CodigosTtsGradeR21Z18F|PlaylistOperacionalContinuaV017|RecuperacaoSemReplayR21Z18)$' --output-on-failure --no-tests=error
 
       - name: Compilar automacao real, supervisor e restaurador sem publicar candidato incompleto
         shell: msys2 {0}
