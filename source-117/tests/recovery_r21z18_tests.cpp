@@ -22,5 +22,14 @@ int main(){
  check(!recovery::verifiedFollowingItem(timeline,"C","A")); // nunca retroceder
  check(!recovery::verifiedFollowingItem(timeline,"B","B"));
  check(!recovery::verifiedFollowingItem(timeline,"","B"));
- std::puts("R21Z18: circuito anti-loop e checkpoint consecutivo OK");
+ check(recovery::musicalResumeOffset(ItemType::Music,60000,180000,40000,false)==59000);
+ check(!recovery::musicalResumeOffset(ItemType::Music,60000,180000,40000,true));
+ check(!recovery::musicalResumeOffset(ItemType::Commercial,60000,180000,40000,false));
+ check(!recovery::musicalResumeOffset(ItemType::Tts,60000,180000,40000,false));
+ check(!recovery::musicalResumeOffset(ItemType::Music,3000,180000,40000,false));
+ check(!recovery::musicalResumeOffset(ItemType::Music,170000,180000,std::nullopt,false));
+ check(!recovery::musicalResumeOffset(ItemType::Music,60000,180000,4000,false));
+ check(!recovery::musicalResumeOffset(ItemType::Music,180000,180000,std::nullopt,false));
+ check(recovery::musicalResumeOffset(ItemType::Music,60000,180000,std::nullopt,false)==59000);
+ std::puts("R21Z18: circuito anti-loop, checkpoint consecutivo e retomada musical OK");
 }
