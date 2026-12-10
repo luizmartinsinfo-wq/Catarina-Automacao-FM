@@ -5,6 +5,7 @@
 #include "airmixsession.hpp"
 #include "fixed_fade.hpp"
 #include "stream_host.hpp"
+#include "programbackground.hpp"
 #include <QDateTime>
 #include <QAudioDevice>
 #include <QCoreApplication>
@@ -27,6 +28,14 @@
 class MotorMixHost final {
     AirMixSession mix;
     MotorStreamHost stream;
+    ProgramBackground background;
+    QAudioDevice audioRoute_;
+    QHash<QString,catarina::radio::Program> backgrounds_;
+    QHash<QString,QString> voiceFiles_;
+    QString lastVoice_;
+    void beginIntro(const QString& id){
+        if(backgrounds_.contains(id))background.startIntro(id,backgrounds_.value(id),voiceFiles_.value(id),audioRoute_);
+    }
     QJsonArray events;
     qint64 sequence=0;
     QString lastError, day, recoveredId, sessionId_, sessionRoute_;
@@ -38,7 +47,7 @@ class MotorMixHost final {
     QString flexSlot_,flexBlock_;
     double flexBaseVolume_=1.0;
     double commandedVolume_=1.0,rigidBaseVolume_=1.0;
-    void setOutputVolume(double volume){if(stream.active())stream.setMaster(volume);else mix.setMasterVolume(volume);}
+    void setOutputVolume(double volume){if(stream.active())stream.setMaster(volume);else mix.setMasterVolume(volume);background.setMaster(volume);}
     void clearRigidGuard(){
         rigidSlot_.clear();rigidBlock_.clear();rigidDeadline_=0;
         setOutputVolume(commandedVolume_);
@@ -64,7 +73,7 @@ class MotorMixHost final {
         // completion remains an existing scheduler callback.
         const auto slot=rigidDue?rigidSlot_:flexSlot_;
         const auto block=rigidDue?rigidBlock_:flexBlock_;
-        clearReserve();mix.stop();stream.stop();clearRigidGuard();clearFlexGuard();
+        clearReserve();mix.stop();stream.stop();background.stopAll();clearRigidGuard();clearFlexGuard();
         event(rigidDue?"fixed_due":"fixed_flex_limit",block,slot);
     }
     QSet<QString> acceptedIds;
@@ -75,6 +84,8 @@ class MotorMixHost final {
         std::vector<std::optional<catarina::AudioMarkers>> markers;
         std::vector<std::string> blocks;
         QHash<QString,int> intros;
+        QHash<QString,catarina::radio::Program> backgrounds;
+        QHash<QString,QString> voiceFiles;
     };
     // A small, validated future reserve is data only. The real mixer opens
     // the next decoder on demand, so GUI stalls do not require opening eight
@@ -161,6 +172,24 @@ class MotorMixHost final {
             }
             qint64 intro=-1;
             if(o.contains("introMs")&&!integer(o,"introMs",intro,-1,60000)){why="invalid voice intro";return false;}
+            if(o.contains("background")){
+                const auto b=o.value("background").toObject();
+                const auto folder=b.value("folder").toString();
+                qint64 db,duck,in,outro,attack,release,pause;
+                if(folder.isEmpty()||!QDir::isAbsolutePath(folder)||folder.size()>32768||
+                   !integer(b,"db",db,-100,0)||!integer(b,"duck",duck,0,100)||
+                   !integer(b,"intro",in,0,60000)||in!=intro||
+                   !integer(b,"outro",outro,0,60000)||!integer(b,"attack",attack,1,60000)||
+                   !integer(b,"release",release,1,60000)||!integer(b,"pause",pause,0,60000)||
+                   !b.value("ducking").isBool()||!b.value("loop").isBool()){
+                    why="invalid voice background profile";return false;
+                }
+                catarina::radio::Program p;
+                p.bgFolder=folder.toStdString();p.bgDb=int(db);p.duckDb=int(duck);
+                p.introMs=int(in);p.outroMs=int(outro);p.attackMs=int(attack);p.releaseMs=int(release);p.pauseMs=int(pause);
+                p.ducking=b.value("ducking").toBool();p.bgLoop=b.value("loop").toBool();
+                out.backgrounds.insert(id,p);out.voiceFiles.insert(id,path);
+            }
             out.intros.insert(id,int(intro));
             ids.insert(id);
             out.items.push_back({id.toStdString(),o.value("code").toString().toStdString(),
@@ -188,11 +217,13 @@ public:
         mix.onCue=[this](const std::string& id){
             const auto q=QString::fromStdString(id);
             if(!acceptedIds.contains(q))return false;
+            if(!lastVoice_.isEmpty()&&lastVoice_!=q)background.finishVoice(lastVoice_);
+            beginIntro(q);background.startVoice(q);lastVoice_=q;
             event("cue",q);return true;
         };
         mix.onAudioStarted=[this](const catarina::Item& item){event("audio_started",QString::fromStdString(item.id));};
         mix.onComplete=[this]{clearReserve();clearRigidGuard();clearFlexGuard();event("complete");};
-        mix.onFailure=[this](const QString& why){clearReserve();clearRigidGuard();clearFlexGuard();lastError=why;event("failure",{},why);};
+        mix.onFailure=[this](const QString& why){background.stopAll();clearReserve();clearRigidGuard();clearFlexGuard();lastError=why;event("failure",{},why);};
         mix.onNeedMore=[this](const std::string& tail){
             if(!refillFromReserve(tail))event("need_more",QString::fromStdString(tail));
         };
@@ -202,12 +233,12 @@ public:
         mix.isSequenceStillSafe=[this]{return day==today();};
         mix.onPrefetchWarning=[this](const QString& why){event("prefetch_warning",{},why);};
         mix.onVoiceIntroMs=[this](const std::string& id){return intros.value(QString::fromStdString(id),-1);};
-        mix.onVoiceIntro=[this](const std::string& id){event("voice_intro",QString::fromStdString(id));};
-        mix.onVoiceFinished=[this](const std::string& id){event("voice_finished",QString::fromStdString(id));};
+        mix.onVoiceIntro=[this](const std::string& id){beginIntro(QString::fromStdString(id));event("voice_intro",QString::fromStdString(id));};
+        mix.onVoiceFinished=[this](const std::string& id){background.finishVoice(QString::fromStdString(id));event("voice_finished",QString::fromStdString(id));};
     }
-    ~MotorMixHost(){fixedClock_.stop();stream.stop();mix.stop();}
+    ~MotorMixHost(){fixedClock_.stop();background.stopAll();stream.stop();mix.stop();}
     bool active() const{return mix.active()||stream.active();}
-    void stop(){clearReserve();stream.stop();mix.stop();clearRigidGuard();clearFlexGuard();acceptedIds.clear();intros.clear();recoveredId.clear();recoveredOffset=0;event("stop");}
+    void stop(){background.stopAll();backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();clearReserve();stream.stop();mix.stop();clearRigidGuard();clearFlexGuard();acceptedIds.clear();intros.clear();recoveredId.clear();recoveredOffset=0;event("stop");}
     QJsonObject status(qint64 after=0) const {
         QJsonArray visible;
         for(const auto& v:events)if(v.toObject().value("seq").toInteger()>after)visible.append(v);
@@ -282,7 +313,7 @@ public:
                !volume.isDouble()||volume.toDouble()<0||volume.toDouble()>1||
                !stream.start(r.value("id").toString(),QUrl(r.value("url").toString(),QUrl::StrictMode),dev,start,end,volume.toDouble()))
                 return reject("invalid stream, time window or output");
-            clearReserve();acceptedIds.clear();intros.clear();recoveredId.clear();recoveredOffset=0;lastError.clear();
+            background.stopAll();backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();clearReserve();acceptedIds.clear();intros.clear();recoveredId.clear();recoveredOffset=0;lastError.clear();
             day=today();sessionId_=QUuid::createUuid().toString(QUuid::WithoutBraces);
             sessionRoute_=QString::fromLatin1(dev.id().toBase64());commandedVolume_=volume.toDouble();
             clearRigidGuard();clearFlexGuard();event("stream_start",stream.id());return status();
@@ -310,7 +341,7 @@ public:
                        batch.intros.value(QString::fromStdString(batch.items.front().id),-1)>=0)
                         return reject("invalid musical recovery point");
                 }
-                acceptedIds.clear();intros=batch.intros;lastError.clear();day=today();
+                acceptedIds.clear();intros=batch.intros;backgrounds_=batch.backgrounds;voiceFiles_=batch.voiceFiles;audioRoute_=dev;lastVoice_.clear();lastError.clear();day=today();
                 commandedVolume_=volume.toDouble();clearRigidGuard();clearFlexGuard();
                 sessionId_=QUuid::createUuid().toString(QUuid::WithoutBraces);
                 sessionRoute_=QString::fromLatin1(dev.id().toBase64());
@@ -342,6 +373,8 @@ public:
             clearReserve(); // a new explicit operational append supersedes old reserve
             acceptedIds.unite(added);
             for(auto it=batch.intros.cbegin();it!=batch.intros.cend();++it)intros.insert(it.key(),it.value());
+            for(auto it=batch.backgrounds.cbegin();it!=batch.backgrounds.cend();++it)backgrounds_.insert(it.key(),it.value());
+            for(auto it=batch.voiceFiles.cbegin();it!=batch.voiceFiles.cend();++it)voiceFiles_.insert(it.key(),it.value());
             if(!mix.append(batch.items,batch.profiles,batch.markers,batch.blocks,why,r.value("manualAfterLoop").toBool())){
                 for(const auto& id:added)acceptedIds.remove(id);
                 return reject(why);
@@ -390,8 +423,8 @@ public:
             return status();
         }
         if(!active())return reject("no active mix");
-        if(op=="mix_pause")mix.pause();
-        else if(op=="mix_resume")mix.resume();
+        if(op=="mix_pause"){mix.pause();background.setPaused(true);}
+        else if(op=="mix_resume"){mix.resume();background.setPaused(false);}
         else if(op=="mix_volume"){
             const auto v=r.value("volume");if(!v.isDouble()||v.toDouble()<0||v.toDouble()>1)return reject("invalid volume");
             commandedVolume_=v.toDouble();
