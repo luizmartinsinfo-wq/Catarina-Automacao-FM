@@ -9,6 +9,16 @@
 #include <QJsonObject>
 #include <QCryptographicHash>
 namespace catarina::motor_tts {
+// Installed 1.0.17 and local build are intentionally named differently.
+// Never pick an older version or an arbitrary executable on PATH.
+inline QString generatorExecutable(const QString& folder){
+    const QDir dir(folder);
+    for(const auto* name:{"CatarinaFM_1_0_17.exe","CatarinaAutomacaoFM.exe"}){
+        const QFileInfo file(dir.filePath(QLatin1String(name)));
+        if(file.isFile()&&!file.isSymLink()&&file.isReadable())return file.absoluteFilePath();
+    }
+    return {};
+}
 inline QJsonObject readObject(const QString& path){
     QFile f(path);
     if(!f.open(QIODevice::ReadOnly)||f.size()>1024*1024)return {};

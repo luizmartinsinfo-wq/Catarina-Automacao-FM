@@ -31,6 +31,7 @@ std::optional<Timeline> clockBoundaryAfter(const Timeline& timeline,const std::s
 OperationalWindow afterClockWindow(const Timeline& timeline,std::size_t maximum=8);
 // Prove a natural stream-to-file return from the checkpoint stream.
 bool verifiedStreamRecoveryAdvance(const Timeline& timeline,const std::vector<std::string>& observed);
+bool verifiedClockRecoveryAdvance(const Timeline& timeline,const std::vector<std::string>& observed);
 // True only if the entire prepared prefix after NO AR is still exact.
 // A zero-length future must be refreshed to discover a new insertion.
 bool preparedFutureMatches(const Timeline& timeline, const std::vector<Item>& prepared,

@@ -599,7 +599,8 @@ public:
         pid_=snapshot.value("pid").toInteger();seq_=snapshot.value("seq").toInteger();
         route_=route;items_=items;blocks_=blocks;statusFields(snapshot);
         streamMode_=snapshot.value("stream").toBool();streamNextRequest_={};
-        lastAudibleId_=(streamMode_||waitingFixed_)?QString():current_;workerHealth_.start();poll_.start();
+        clockMode_=snapshot.value("clock").toBool();clockRequest_={};
+        lastAudibleId_=(streamMode_||waitingFixed_||clockMode_)?QString():current_;workerHealth_.start();poll_.start();
         return true;
     }
     bool hasFreshAudiblePoint(const std::string& id)const{

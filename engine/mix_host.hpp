@@ -52,8 +52,9 @@ class MotorMixHost final {
     QJsonObject rigidStream_,streamNext_;
     bool waitingRigidStream_=false;
     QString lastCueId_;
-    QJsonObject clockPlan_;
+    QJsonObject clockPlan_,activeClockPlan_;
     TtsWorker ttsWorker_;
+    qint64 nextTtsPoll_=0;
     QHash<QString,qint64> ttsAttempt_;
     void prepareTts(const QJsonObject& plan){
         const auto id=plan.value("id").toString(),path=plan.value("ttsPath").toString(),
@@ -65,7 +66,10 @@ class MotorMixHost final {
         if(ttsAttempt_.value(id)>now)return;
         if(ttsAttempt_.size()>256)ttsAttempt_.clear();
         ttsAttempt_.insert(id,now+60000);
-        const auto exe=QDir(QCoreApplication::applicationDirPath()).filePath("CatarinaAutomacaoFM.exe");
+        const auto exe=catarina::motor_tts::generatorExecutable(QCoreApplication::applicationDirPath());
+        if(exe.isEmpty()){
+            event("tts_generation_failed",id,"Executavel TTS 1.0.17 ausente");return;
+        }
         ttsWorker_.start(exe,path+".job.json",id,[this,id](bool ok,QString){
             event(ok?"tts_generated":"tts_generation_failed",id);
             if(!ok)ttsAttempt_.insert(id,QDateTime::currentMSecsSinceEpoch()+60000);
@@ -73,7 +77,7 @@ class MotorMixHost final {
     }
     QString clockId_,clockBankKey_,previousClockVoice_,previousClockPhrase_;
     std::shared_ptr<catarina::motor_clock::Bank> clockBank_;
-    void clearClock(){clockPlan_={};clockId_.clear();}
+    void clearClock(){clockPlan_={};activeClockPlan_={};clockId_.clear();}
     void prepareClockBank(const QJsonObject& plan){
         const auto registry=plan.value("registry").toString(),catalog=plan.value("catalog").toString(),markers=plan.value("markers").toString();
         QString key;
@@ -407,11 +411,11 @@ class MotorMixHost final {
     }
     void finishClock(){
         const auto id=clockId_;
-        clockId_.clear();
+        clockId_.clear();activeClockPlan_={};
         if(!resumeAfterStream(id,true)){clearRigidGuard();clearFlexGuard();event("complete");}
     }
     void dispatchClock(){
-        const auto plan=clockPlan_;clockPlan_={};
+        const auto plan=clockPlan_;clockPlan_={};activeClockPlan_=plan;
         clockId_=plan.value("id").toString();lastCueId_=clockId_;
         streamNext_=plan.value("next").toObject();
         const auto now=QTime::currentTime();
@@ -481,6 +485,14 @@ public:
         fixedClock_.setInterval(40);fixedClock_.setTimerType(Qt::PreciseTimer);
         QObject::connect(&fixedClock_,&QTimer::timeout,&fixedClock_,[this]{
             tickRigidGuard();
+            // Retry only an authorized current-day job, independently of UI
+            // retransmission of an identical plan. Never block on synthesis.
+            const auto pollNow=QDateTime::currentMSecsSinceEpoch();
+            if(pollNow>=nextTtsPoll_){
+                nextTtsPoll_=pollNow+1000;
+                if(active()&&day==today()&&clockId_.isEmpty()&&clockPlan_.contains("ttsPath"))
+                    prepareTts(clockPlan_);
+            }
             const auto streamId=stream.id();
             const auto state=stream.tick();
             if(state==MotorStreamHost::Tick::Connected)event("stream_connected",streamId);
@@ -601,11 +613,29 @@ public:
                 }
                 return result;
             }
-            if(!clockId_.isEmpty()||!mix.active()||mix.currentDuration()<=0)return reject("no ordinary audible mix to attach");
+            if(!clockId_.isEmpty()){
+                const auto after=activeClockPlan_.value("after").toString();
+                if((checkpointId!=clockId_&&checkpointId!=after)||!mix.active()||
+                   activeClockPlan_.value("id").toString()!=clockId_)
+                    return reject("clock occurrence changed");
+                auto result=status(sequence);
+                result.insert("live",QJsonArray{QJsonObject{{"id",clockId_}}});
+                result.insert("advance",QJsonArray{clockId_});
+                result.insert("clockAfter",after);
+                result.insert("clockBlock",activeClockPlan_.value("block"));
+                result.insert("clockTts",activeClockPlan_.contains("ttsPath"));
+                if(activeClockPlan_.contains("ttsPath")){
+                    result.insert("clockPath",activeClockPlan_.value("ttsPath"));
+                    result.insert("clockCode",activeClockPlan_.value("command"));
+                    result.insert("clockSignature",activeClockPlan_.value("ttsSignature"));
+                }
+                return result;
+            }
+            if(!mix.active()||mix.currentDuration()<=0)return reject("no ordinary audible mix to attach");
             const auto liveId=QString::fromStdString(mix.currentCueItemId());
             if(checkpointId.isEmpty()||liveId.isEmpty())return reject("missing recovery occurrence");
             QJsonArray advance;
-            QString streamOrigin;
+            QString streamOrigin,clockOrigin;
             if(checkpointId==liveId)advance.append(liveId);
             else{
                 // Prove forward movement using actual cues from this session.
@@ -614,18 +644,21 @@ public:
                     const auto e=value.toObject();
                     if(e.value("seq").toInteger()<=sessionStartSequence_)continue;
                     const auto type=e.value("type").toString(),id=e.value("id").toString();
-                    if(type=="stream_resumed"&&id==checkpointId){
-                        advance=QJsonArray{};found=true;streamOrigin=id;continue;
+                    if((type=="stream_resumed"||type=="clock_resumed")&&id==checkpointId){
+                        advance=QJsonArray{};found=true;
+                        streamOrigin=type=="stream_resumed"?id:QString();
+                        clockOrigin=type=="clock_resumed"?id:QString();
+                        continue;
                     }
-                    if(type=="cue"&&id==checkpointId){advance=QJsonArray{};advance.append(id);found=true;streamOrigin.clear();continue;}
+                    if(type=="cue"&&id==checkpointId){advance=QJsonArray{};advance.append(id);found=true;streamOrigin.clear();clockOrigin.clear();continue;}
                     if(!found)continue;
                     if(type=="stop"||type=="complete"||type=="failure"||type=="fixed_due"||type=="fixed_flex_limit"||
                        type=="stream_start"||type=="fixed_audio_started"||type=="fixed_stream_started"){
-                        found=false;advance=QJsonArray{};streamOrigin.clear();continue;
+                        found=false;advance=QJsonArray{};streamOrigin.clear();clockOrigin.clear();continue;
                     }
                     if(type=="cue")advance.append(id);
                 }
-                if(!found||advance.size()<(streamOrigin.isEmpty()?2:1)||advance.size()>8||advance.last().toString()!=liveId)
+                if(!found||advance.size()<((streamOrigin.isEmpty()&&clockOrigin.isEmpty())?2:1)||advance.size()>8||advance.last().toString()!=liveId)
                     return reject("live advancement not proven");
             }
             auto items=mix.liveItems();auto blocks=mix.liveBlocks();
@@ -651,6 +684,7 @@ public:
             if(live.size()>16)return reject("live snapshot exceeds recovery window");
             auto result=status(sequence);result.insert("live",live);result.insert("advance",advance);
             if(!streamOrigin.isEmpty())result.insert("streamOrigin",streamOrigin);
+            if(!clockOrigin.isEmpty())result.insert("clockOrigin",clockOrigin);
             return result;
         }
         if(r.contains("expectedSession")&&r.value("expectedSession").toString()!=sessionId_)

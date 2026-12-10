@@ -154,6 +154,11 @@ int main(){try{
     const auto ttsProbe=clockBoundaryAfter(ttsBoundary,"pretts");
     CHECK(ttsProbe&&ttsProbe->current()->id=="tts");
     CHECK(afterClockWindow(*ttsProbe).items.size()==1&&afterClockWindow(*ttsProbe).items.front().id=="posttts");
+    CHECK(verifiedClockRecoveryAdvance(*ttsProbe,{"posttts"}));
+    CHECK(verifiedClockRecoveryAdvance(*clockProbe,{"afterclock"}));
+    CHECK(!verifiedClockRecoveryAdvance(*clockProbe,{"afterclock","fixedclock"}));
+    CHECK(!verifiedClockRecoveryAdvance(clockTimeline,{"afterclock"}));
+    CHECK(!verifiedClockRecoveryAdvance(*ttsProbe,{"pretts"}));
     // Ensaiar 65 itens repartidos em 5 blocos: nenhuma perda durante refills.
     Timeline stress;
     for(int k=0;k<5;++k){

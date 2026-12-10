@@ -25,6 +25,13 @@ int main(int argc,char** argv) {
     auto write=[&](const QString& path,const QByteArray& data){
         QFile f(path);return f.open(QIODevice::WriteOnly|QIODevice::Truncate)&&f.write(data)==data.size();
     };
+    check(catarina::motor_tts::generatorExecutable(temp.path()).isEmpty(),"nao procura TTS fora da instalacao");
+    check(write(temp.path()+"/CatarinaFM_1_0_16.exe","old"),"executavel antigo");
+    check(catarina::motor_tts::generatorExecutable(temp.path()).isEmpty(),"nao executa versao anterior");
+    check(write(temp.path()+"/CatarinaAutomacaoFM.exe","dev"),"executavel de compilacao");
+    check(catarina::motor_tts::generatorExecutable(temp.path()).endsWith("CatarinaAutomacaoFM.exe"),"nome de compilacao");
+    check(write(temp.path()+"/CatarinaFM_1_0_17.exe","installed"),"executavel instalado");
+    check(catarina::motor_tts::generatorExecutable(temp.path()).endsWith("CatarinaFM_1_0_17.exe"),"nome da instalacao tem prioridade");
     QJsonObject job{{"occurrenceId","tts1"},{"commandId","cmd"},{"code","TTS_AVISO"},{"outputPath",wav},
         {"dataReferencia",date},{"validadeAudio","diario"},{"signature",signature},{"isHour",false}};
     QJsonObject meta{{"occurrenceId","tts1"},{"commandId","cmd"},{"signature",signature},{"audioSha256",sha},{"dataReferencia",date}};

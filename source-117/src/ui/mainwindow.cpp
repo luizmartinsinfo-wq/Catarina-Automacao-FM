@@ -8811,12 +8811,30 @@ void MainWindow::offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QSt
                     if(!timeline_.next())break;
                 const bool inStream=snapshot.value("stream").toBool();
                 const bool inWait=snapshot.value("waitingFixed").toBool();
-                if(inStream||inWait){
+                const bool inClock=snapshot.value("clock").toBool();
+                if(inStream||inWait||inClock){
+                    if(inClock&&checkpointId!=currentId){
+                        const auto probe=catarina::mix::clockBoundaryAfter(timeline_,checkpointId);
+                        if(!probe||!probe->current()||probe->current()->id!=currentId||
+                           snapshot.value("clockAfter").toString()!=previous){
+                            timeline_.stop();rejected("entrada de comando remoto nao comprovada");return;
+                        }
+                        timeline_=*probe;
+                    }
                     const auto current=timeline_.current();
                     const auto blockId=timeline_.currentBlockId();
-                    bool valid=current&&blockId&&current->id==checkpointId&&checkpointId==currentId;
+                    bool valid=current&&blockId&&current->id==currentId&&(inClock||checkpointId==currentId);
                     QDateTime begin,end;
-                    if(valid&&inStream){
+                    if(valid&&inClock){
+                        valid=snapshot.value("clockBlock").toString()==toQt(*blockId);
+                        if(valid&&snapshot.value("clockTts").toBool()){
+                            valid=current->type==ItemType::Tts&&
+                                snapshot.value("clockPath").toString()==toQt(current->path)&&
+                                snapshot.value("clockCode").toString()==toQt(current->code)&&
+                                catarina::motor_tts::jobMatches(toQt(current->path),toQt(current->id),toQt(current->code),
+                                    toQt(today),snapshot.value("clockSignature").toString());
+                        }else if(valid)valid=isHoraCertaItem(*current);
+                    }else if(valid&&inStream){
                         const auto startMs=snapshot.value("streamStart").toInteger();
                         const auto endMs=snapshot.value("streamEnd").toInteger();
                         begin=QDateTime::fromMSecsSinceEpoch(startMs);
@@ -8840,7 +8858,7 @@ void MainWindow::offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QSt
                     }
                     recoveryReady_=false;recoveryHold_=false;mixRevision_=timeline_.revision();
                     if(scanningDurations_)finishDurationScan("reconexao ao motor AR");
-                    appendOccurrence("MOTOR_AR_RECONECTADO",previous+" | streaming/FIXO preservado");
+                    appendOccurrence("MOTOR_AR_RECONECTADO",previous+" | streaming/FIXO/comando preservado");
                     if(recoveryCheckpointWriter_)recoveryCheckpointWriter_();
                     refreshPlaylist();refreshNowPlaying();updateRds();tickFixedSchedule();
                     return;
@@ -8851,6 +8869,9 @@ void MainWindow::offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QSt
                 bool proven=false;
                 if(snapshot.value("streamOrigin").toString()==previous&&!observed.empty()){
                     proven=observed.back()==currentId&&catarina::mix::verifiedStreamRecoveryAdvance(timeline_,observed);
+                    if(proven)proven=timeline_.next();
+                }else if(snapshot.value("clockOrigin").toString()==previous&&!observed.empty()){
+                    proven=observed.back()==currentId&&catarina::mix::verifiedClockRecoveryAdvance(timeline_,observed);
                     if(proven)proven=timeline_.next();
                 }else{
                     proven=!observed.empty()&&observed.back()==currentId&&
