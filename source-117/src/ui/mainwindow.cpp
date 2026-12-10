@@ -57,7 +57,8 @@
 #include "mixpreview.hpp"
 #include "playlistmixlabdialog.hpp"
 #include "airmixsession.hpp"
-#include "motor_lab_dialog.hpp"
+#include "remote_airmixsession.hpp"
+#include <QLockFile>
 #include "playlist_mix_lab.hpp"
 #include "playlist_forecast.hpp"
 #include "grade_mix_preview.hpp"
@@ -382,7 +383,11 @@ MainWindow::MainWindow() {
 
     mediaDevices_ = new QMediaDevices(this);
     arPlayer_ = new QMediaPlayer(this);
-    airMix_ = new AirMixSession(this);
+    // The operational PLAY path, not a preview: explicit development mode
+    // until scheduler ownership, recovery and hardware validation are complete.
+    airMix_ = QCoreApplication::arguments().contains("--motor-ar")
+        ? static_cast<AirMixSession*>(new RemoteAirMixSession(this))
+        : new AirMixSession(this);
     horaMix_ = new AirMixSession(this);
     voiceBackground_=new ProgramBackground(this);
     previewBackground_=new ProgramBackground(this);
@@ -1083,6 +1088,8 @@ void MainWindow::buildPlayerArea() {
     mixOnPlay_=new QCheckBox("MIX");
     mixOnPlay_->setToolTip("PADRÃO LIGADO: sobreposições no Mixer, sem fades automaticos. Pare o AR para desativar.");
     mixOnPlay_->setStyleSheet("color:#8ef0bc;font-weight:700;");mixOnPlay_->setChecked(true);
+    if(dynamic_cast<RemoteAirMixSession*>(airMix_))
+        mixOnPlay_->setToolTip("PLAY principal: mixer em processo CatarinaMotor.exe (modo de desenvolvimento)");
     connect(mixOnPlay_,&QCheckBox::toggled,this,[this](bool enabled){
         if(timeline_.hasStarted()||arPlayer_->playbackState()!=QMediaPlayer::StoppedState||airMix_->active()){
             QSignalBlocker guard(mixOnPlay_);mixOnPlay_->setChecked(!enabled);
@@ -1890,7 +1897,7 @@ void MainWindow::applyUserAccess(){
         quickBoard_->setEnabled(CatarinaUsers::mayButtons());
         quickBoard_->setEditAllowed(admin);
     }
-    if(mixOnPlay_)mixOnPlay_->setEnabled(admin);
+    if(mixOnPlay_)mixOnPlay_->setEnabled(admin&&!dynamic_cast<RemoteAirMixSession*>(airMix_));
     appendOccurrence("USUARIO_CONECTADO",CatarinaUsers::name()+ (admin?" | ADMINISTRADOR":" | OPERADOR"));
     if(statusLabel_)statusLabel_->setText("OPERADOR ATUAL: "+CatarinaUsers::name()+" — áudio e playlist mantidos.");
 }
@@ -3108,55 +3115,6 @@ void MainWindow::buildSettingsWindow(){
     });
     addTool(labTools,"playlist","PRÉVIA DA GRADE","Conferir passagens da grade",[this]{previewMixFromGrade();});
     addTool(labTools,"vinyl","PLAYLIST MIXADA — PRÉVIA","Testar uma sequência de áudios",[this]{previewPlaylistMixLab();});
-    addTool(labTools,"headphones","MOTOR INDEPENDENTE — HOMOLOGAÇÃO",
-        "Testar a sequência selecionada pela saída PRÉ, com o AR parado",[this]{
-        if(!requireAdmin())return;
-        const auto pre=preOutput_->device(),ar=arOutput_->device();
-        if(!gradeIsStopped()||programmedLeituraActive()||horaCertaActive_||
-           !streamId_.isEmpty()||arDeviceNeedsConfirmation_||pre.isNull()||ar.isNull()||pre.id()==ar.id()){
-            QMessageBox::warning(this,"Homologação do motor",
-                "Pare o AR e confirme duas saídas de áudio distintas (AR e PRÉ). O teste nunca utiliza a saída AR.");return;
-        }
-        const auto selected=selectedItemId();
-        std::string reason;
-        auto items=catarina::mix::labItemsFromSelected(timeline_,selected,8,reason);
-        if(items.empty()){QMessageBox::information(this,"Homologação do motor",toQt(reason));return;}
-        std::string blockId;
-        const auto today=toStd(QDate::currentDate().toString(Qt::ISODate));
-        for(const auto& block:timeline_.blocks()){
-            if(block.date==today&&std::any_of(block.items.begin(),block.items.end(),
-                [&](const auto& i){return i.id==selected;})){blockId=block.id;break;}
-        }
-        if(blockId.empty()){
-            QMessageBox::information(this,"Homologação do motor","Selecione um trecho da programação de hoje.");return;
-        }
-        // Keep all voice material with dynamic commands out of this first
-        // hardware test; validate music/commercial/jingle mix without BG.
-        for(const auto& item:items){
-            const QFileInfo info(toQt(item.path));
-            if(!info.isFile()||!info.isReadable()||
-               (item.type!=ItemType::Music&&item.type!=ItemType::Vinheta&&item.type!=ItemType::Commercial)||
-               backgroundIntroForItem(item.id)>=0){
-                QMessageBox::warning(this,"Homologação do motor",
-                    "Selecione músicas, vinhetas ou comerciais sem trilha de locução. Arquivo ou tipo não suportado: "+toQt(item.title));return;
-            }
-        }
-        std::vector<catarina::mix::Profile> rules;
-        std::vector<std::optional<catarina::AudioMarkers>> marks;QString error;
-        if(!loadMixData(items,rules,marks,error)){
-            QMessageBox::warning(this,"Homologação do motor",error);return;
-        }
-        if(std::any_of(items.begin(),items.end(),[](const auto& i){return i.type==ItemType::Track;})){
-            QMessageBox::warning(this,"Homologação do motor","O teste não admite trilha em loop.");return;
-        }
-        if(QMessageBox::question(this,"Homologação do motor",
-            "Confirme que a saída PRÉ está fisicamente desconectada do transmissor. O teste não substitui o PLAY principal.",
-            QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
-        stopLibraryPreview();
-        MotorLabDialog dialog(this,motorMixBatch("mix_start",items,rules,marks,
-            std::vector<std::string>(items.size(),blockId)),pre);
-        dialog.exec();
-    });
     diagnose->addStretch();
 
     addNavigation("Sistema e Backup","folder");
@@ -8529,6 +8487,8 @@ void MainWindow::offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QSt
     if(!arRouteReady()){
         rejected("saida AR indisponivel ou nao confirmada");return;
     }
+    QString motorWhy;
+    if(!readyOperationalMotor(motorWhy)){rejected(motorWhy);return;}
     const bool nextToday=!next.isEmpty() && std::any_of(timeline_.blocks().begin(),
         timeline_.blocks().end(),[&](const auto& b){
             return b.date==today && std::any_of(b.items.begin(),b.items.end(),
@@ -8556,6 +8516,18 @@ void MainWindow::offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QSt
     playCurrentOrSkip(QDate::currentDate().toString("yyyy-MM-dd"));
 }
 
+bool MainWindow::readyOperationalMotor(QString& why){
+    if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_))return remote->readyForPlayback(why);
+    // If a previous independent process survived the GUI, do not start
+    // another local AR decoder on top of it.
+    const auto folder=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/MotorAR";
+    if(!QFileInfo::exists(folder+"/motor.lock"))return true;
+    QLockFile check(folder+"/motor.lock");check.setStaleLockTime(0);
+    if(check.tryLock(0))return true;
+    why="Motor AR independente ainda detém a saída. PLAY local bloqueado para evitar áudio duplo.";
+    return false;
+}
+
 void MainWindow::positionAndPlay(const QString& requestedDate,int requestedMinute,
                                  const QString& expectedBlock,const QString& expectedItem) {
     const bool manualStart=requestedMinute>=0;
@@ -8568,6 +8540,8 @@ void MainWindow::positionAndPlay(const QString& requestedDate,int requestedMinut
     if(!arRouteReady()){
         statusLabel_->setText("PLAY BLOQUEADO: saída AR indisponível. Confirme o dispositivo em Áudio e saídas.");return;
     }
+    QString motorWhy;
+    if(!readyOperationalMotor(motorWhy)){statusLabel_->setText("PLAY BLOQUEADO: "+motorWhy);return;}
     recoveryHold_=false;
     if(scanningDurations_)finishDurationScan("varredura cancelada para iniciar o AR");
     if (recoveryReady_ && timeline_.hasStarted()) {
@@ -9039,7 +9013,7 @@ bool MainWindow::startMixOnPlay(){
         return false;
     }
     arPlayer_->stop();
-    statusLabel_->setText("MIXAGEM R21D: encaixes sem fade; TRILHA cadastrada toca em LOOP ate PROXIMO/STOP.");
+    statusLabel_->setText(dynamic_cast<RemoteAirMixSession*>(airMix_)?"MOTOR AR INDEPENDENTE: sequência operacional em processo separado.":"MIXAGEM R21D: encaixes sem fade; TRILHA cadastrada toca em LOOP ate PROXIMO/STOP.");
     return true;
 }
 
