@@ -8848,6 +8848,13 @@ void MainWindow::recoverRemoteMixExit(const std::string& lastRemoteId){
     }
     remoteFailureTimes_.append(now);
     const auto id=current->id;
+    const auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);
+    const auto originalDuration=airMix_->currentDuration();
+    const auto resumeOffset=remote&&remote->hasFreshAudiblePoint(id)&&
+        backgroundIntroForItem(id)<0
+        ?catarina::recovery::musicalResumeOffset(current->type,airMix_->currentPosition(),
+            originalDuration,airMix_->millisecondsToNextCue(),remoteRetriedOccurrences_.contains(toQt(id)))
+        :std::nullopt;
     const auto next=timeline_.upcoming();
     const auto nextId=next?next->id:std::string{};
     const auto day=toStd(QDate::currentDate().toString(Qt::ISODate));
@@ -8861,7 +8868,7 @@ void MainWindow::recoverRemoteMixExit(const std::string& lastRemoteId){
     statusLabel_->setText("MOTOR AR: falha detectada — recuperando sequência.");
     // Keep current cursor until FIXO and the verified successor are checked.
     // STOP, edits or another PLAY may invalidate this callback.
-    QTimer::singleShot(250,this,[this,id,nextId,day,generation,route,serial]{
+    QTimer::singleShot(250,this,[this,id,nextId,day,generation,route,serial,resumeOffset,originalDuration]{
         if(serial!=remoteRecoverySerial_||recoveryHold_||!timeline_.hasStarted())return;
         const auto cur=timeline_.current();
         if(!cur||cur->id!=id)return; // another operational command already moved the cursor
@@ -8874,6 +8881,19 @@ void MainWindow::recoverRemoteMixExit(const std::string& lastRemoteId){
         // The live scheduler still owns FIXO; honor a due rigid/flexible
         // block before advancing through the normal sequence.
         if(finishPendingFixed(true))return;
+        const auto block=timeline_.currentBlockId();
+        const bool currentToday=block&&std::any_of(timeline_.blocks().begin(),timeline_.blocks().end(),
+            [&](const auto& b){return b.id==*block&&b.date==day;});
+        if(resumeOffset&&currentToday){
+            remoteRetriedOccurrences_.insert(toQt(id));
+            appendOccurrence("MOTOR_AR_RETOMADA_MUSICA",toQt(id)+" | posição útil "+QString::number(*resumeOffset)+" ms");
+            if(startMixOnPlay(*resumeOffset,originalDuration)){
+                if(recoveryCheckpointWriter_)recoveryCheckpointWriter_();
+                refreshPlaylist();refreshNowPlaying();
+                return;
+            }
+            if(!timeline_.hasStarted()||airMix_->active())return;
+        }
         const auto upcoming=timeline_.upcoming();
         const bool sameDay=!nextId.empty()&&std::any_of(timeline_.blocks().begin(),timeline_.blocks().end(),
             [&](const auto& b){return b.date==day&&std::any_of(b.items.begin(),b.items.end(),
@@ -9026,7 +9046,7 @@ bool MainWindow::isRefrainTts(const Item& item) const {
         catarina::ttsrefrain::registeredCommand(e.command,e.program).present;
 }
 
-bool MainWindow::startMixOnPlay(){
+bool MainWindow::startMixOnPlay(qint64 recoveryOffsetMs,qint64 expectedUsefulDurationMs){
     if(!mixOnPlay_||!mixOnPlay_->isChecked()||airMix_->active())return false;
     const auto current=timeline_.current();
     if(!current || current->type==ItemType::Pause||catarina::streaming::isItem(*current))return false;
@@ -9076,7 +9096,7 @@ bool MainWindow::startMixOnPlay(){
     mixRevision_=timeline_.revision();
     mixStarting_=true;
     const bool started=airMix_->start(future.items,rules,arOutput_->device(),
-                                      arVolume_->value()/100.0,markers,future.blockIds,error);
+                                      arVolume_->value()/100.0,markers,future.blockIds,error,recoveryOffsetMs,expectedUsefulDurationMs);
     mixStarting_=false;
     if(!started){
         timeline_.clearQueuedIds();
