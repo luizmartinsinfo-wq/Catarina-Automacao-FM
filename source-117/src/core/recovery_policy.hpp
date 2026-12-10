@@ -6,6 +6,20 @@
 #include <optional>
 
 namespace catarina::recovery {
+// A stalled UI is not evidence of a stalled worker. Start measuring only
+// when a status probe actually fails, and require repeated failed probes.
+struct WorkerHealth {
+    static constexpr std::int64_t minimumFailureMs=8000;
+    static constexpr int minimumFailedProbes=3;
+    std::optional<std::int64_t> firstFailure;
+    int failedProbes=0;
+    void healthy(){firstFailure.reset();failedProbes=0;}
+    bool failed(std::int64_t nowMs){
+        if(!firstFailure||nowMs<*firstFailure){firstFailure=nowMs;failedProbes=0;}
+        if(failedProbes<minimumFailedProbes)++failedProbes;
+        return failedProbes>=minimumFailedProbes&&nowMs-*firstFailure>=minimumFailureMs;
+    }
+};
 // Circuit breaker: no maximo duas tentativas em dez minutos.
 std::vector<std::int64_t> recentRestarts(const std::vector<std::int64_t>& history,
                                          std::int64_t nowMs,

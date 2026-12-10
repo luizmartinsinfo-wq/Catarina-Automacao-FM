@@ -4,6 +4,7 @@
 #include "airmixsession.hpp"
 #include "motor_client.hpp"
 #include "operational_window.hpp"
+#include "recovery_policy.hpp"
 #include "radio_programs.hpp"
 #include <QProcess>
 #include <QStandardPaths>
@@ -120,7 +121,8 @@ class RemoteAirMixSession final : public AirMixSession {
     qint64 seq_=0,pid_=0,position_=0,duration_=0;
     quint64 epoch_=0;
     QString file_,tail_,current_,lastAudibleId_;
-    QElapsedTimer statusAge_,workerHealth_;
+    QElapsedTimer statusAge_,workerHealthClock_;
+    catarina::recovery::WorkerHealth workerHealth_;
     bool killRequested_=false;
     bool tailLoop_=false,looping_=false;
     std::optional<qint64> next_;
@@ -201,7 +203,7 @@ class RemoteAirMixSession final : public AirMixSession {
             const auto r=command({{"op","mix_status"}},issue);
             if(r.value("ok").toBool()&&r.value("pid").toInteger()==worker_.processId()&&!r.value("active").toBool()){
                 workerOwned_=true;pid_=worker_.processId();seq_=r.value("seq").toInteger();
-                workerHealth_.start();killRequested_=false;sessionId_=r.value("session").toString();
+                workerHealthClock_.start();workerHealth_.healthy();killRequested_=false;sessionId_=r.value("session").toString();
                 poll_.start();return true;
             }
             if(worker_.state()!=QProcess::Running)break;
@@ -348,15 +350,9 @@ class RemoteAirMixSession final : public AirMixSession {
     void poll(){
         if(!workerOwned_||stopping_)return;
         if(!active_&&!uncertain_)return;
-        // A worker can hang without exiting. Only terminate the exact child
-        // whose PID and exclusive socket we confirmed at startup. QProcess
-        // finished() is the sole authority to initiate recovery.
-        if(workerHealth_.isValid()&&workerHealth_.elapsed()>8000&&
-           worker_.state()==QProcess::Running&&worker_.processId()==pid_){
-            if(!killRequested_){killRequested_=true;uncertain_=true;worker_.kill();}
-            return;
-        }
-        if(client_->busy())return;
+        // Never infer worker failure from the time the GUI spent frozen.
+        // Send a fresh probe first; only consecutive failed probes qualify.
+        if(killRequested_||client_->busy())return;
         const auto generation=epoch_;
         if(volume_&&!uncertain_&&volumeTurn_){
             volumeTurn_=false;
@@ -369,8 +365,17 @@ class RemoteAirMixSession final : public AirMixSession {
         volumeTurn_=true;
         client_->send({{"op","mix_status"},{"after",seq_}},[this,generation](const QJsonObject& r,const QString& e){
             if(generation!=epoch_||stopping_)return;
-            if(!e.isEmpty()){uncertain_=true;
-                if(adopted_&&workerHealth_.isValid()&&workerHealth_.elapsed()>8000){
+            if(!e.isEmpty()){
+                uncertain_=true;
+                if(!workerHealthClock_.isValid())workerHealthClock_.start();
+                const bool unresponsive=workerHealth_.failed(workerHealthClock_.elapsed());
+                if(unresponsive&&!adopted_&&worker_.state()==QProcess::Running&&worker_.processId()==pid_){
+                    // Exact owned process, not a reused PID. Exit callback
+                    // is still the only authority to restart playback.
+                    if(!killRequested_){killRequested_=true;worker_.kill();}
+                    return;
+                }
+                if(adopted_&&unresponsive){
                     QLockFile lock(folder_+"/motor.lock");lock.setStaleLockTime(0);
                     if(lock.tryLock(0)){
                         lock.unlock();
@@ -384,7 +389,7 @@ class RemoteAirMixSession final : public AirMixSession {
                 }
                 return;
             }
-            if(r.value("ok").toBool()&&r.value("pid").toInteger()==pid_)workerHealth_.restart();
+            if(r.value("ok").toBool()&&r.value("pid").toInteger()==pid_)workerHealth_.healthy();
             uncertain_=false;consume(r);
         });
     }
@@ -419,7 +424,7 @@ class RemoteAirMixSession final : public AirMixSession {
             return false;
         }
         // Leave the event cursor untouched; the next poll delivers events.
-        workerHealth_.restart();statusFields(result);return true;
+        workerHealth_.healthy();statusFields(result);return true;
     }
     void trimToTail(){
         const auto i=std::find_if(items_.begin(),items_.end(),[&](const auto& item){return item.id==tail_.toStdString();});
@@ -454,7 +459,7 @@ public:
             const bool deliberate=stopping_;
             QPointer<AirMixSession> receiver=auxiliary_;auxiliary_.clear();
             workerOwned_=false;active_=false;paused_=false;uncertain_=false;pid_=0;poll_.stop();
-            workerHealth_.invalidate();killRequested_=false;
+            workerHealthClock_.invalidate();workerHealth_.healthy();killRequested_=false;
             ++epoch_;volume_.reset();
             if(was&&!deliberate){
                 // Avoid re-entering PLAY from QProcess::finished while a
@@ -553,7 +558,7 @@ public:
             {"date",QDate::currentDate().toString(Qt::ISODate)},{"route",QString::fromLatin1(route.id().toBase64())},
             {"start",start},{"end",end},{"volume",std::clamp(volume,0.,1.)},{"next",plan}},why);
         if(!confirmed(result,why)){terminateOwned();return false;}
-        streamNextRequest_={};streamMode_=true;active_=true;paused_=false;uncertain_=false;workerHealth_.restart();statusFields(result);poll_.start();return true;
+        streamNextRequest_={};streamMode_=true;active_=true;paused_=false;uncertain_=false;workerHealth_.healthy();statusFields(result);poll_.start();return true;
     }
     std::function<void(const std::string&,const QString&)> onFlexLimit;
     bool syncFlexGuard(const QString& slot,const QString& block,qint64 nominal,int wait,double base,QString& why,
@@ -600,7 +605,7 @@ public:
         route_=route;items_=items;blocks_=blocks;statusFields(snapshot);
         streamMode_=snapshot.value("stream").toBool();streamNextRequest_={};
         clockMode_=snapshot.value("clock").toBool();clockRequest_={};
-        lastAudibleId_=(streamMode_||waitingFixed_||clockMode_)?QString():current_;workerHealth_.start();poll_.start();
+        lastAudibleId_=(streamMode_||waitingFixed_||clockMode_)?QString():current_;workerHealthClock_.start();workerHealth_.healthy();poll_.start();
         return true;
     }
     bool hasFreshAudiblePoint(const std::string& id)const{
@@ -631,7 +636,7 @@ public:
             // never fall back to a second local decoder.
             terminateOwned();return false;
         }
-        active_=true;paused_=false;uncertain_=false;workerHealth_.restart();statusFields(result);
+        active_=true;paused_=false;uncertain_=false;workerHealth_.healthy();statusFields(result);
         // Host may have started the first cue during the RPC. Deliver events
         // via poll, after startMixOnPlay has finished its cursor protection.
         poll_.start();return true;

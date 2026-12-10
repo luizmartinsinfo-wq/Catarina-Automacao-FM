@@ -5,6 +5,22 @@ using namespace catarina;
 static void check(bool ok){if(!ok){std::fputs("FALHOU R21Z18 RECOVERY\n",stderr);std::abort();}}
 int main(){
  const std::int64_t now=1000000;
+ recovery::WorkerHealth health;
+ // A GUI may be frozen for a minute: its first failed probe is not
+ // sufficient to terminate a still-playing motor.
+ check(!health.failed(60000));
+ check(!health.failed(60100));
+ check(!health.failed(60200));
+ check(health.failed(68000));
+ health.healthy();
+ check(!health.failed(120000)); // recovered worker / new incident
+ check(!health.failed(128500)); // only two real failures
+ check(health.failed(128600));
+ health.healthy();
+ check(!health.failed(150000));
+ check(!health.failed(149000)); // clock discontinuity resets evidence
+ check(!health.failed(149100));
+ check(!health.failed(149200));
  check(recovery::mayRestart({},now));
  check(recovery::mayRestart({now-600000,now-50},now)); // fronteira expirada
  check(!recovery::mayRestart({now-120000,now-100},now));
