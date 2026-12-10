@@ -1,5 +1,6 @@
 #include "mainwindow.hpp"
 #include "motor_client.hpp"
+#include "remote_airmixsession.hpp"
 #include "stamp_audio.hpp"
 #include "audio_processing.hpp"
 #include "tts_production/batch_tts.h"
@@ -416,6 +417,14 @@ int main(int argc, char** argv) {
             }))app.exit(24);
         });
         return app.exec();
+    }
+    // CI verifies the exact production process wrapper can be destroyed
+    // without terminating its detached worker. No audio or user data touched.
+    if(app.arguments().size()==5&&app.arguments().at(1)=="--motor-detach-check"){
+        MotorOwnedProcess worker;
+        if(!worker.start(app.arguments().at(2),{"--serve",app.arguments().at(3),app.arguments().at(4)}))
+            return 26;
+        return worker.processId()>0?0:27;
     }
     const QString lockFolder=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     if(!QDir().mkpath(lockFolder)){
