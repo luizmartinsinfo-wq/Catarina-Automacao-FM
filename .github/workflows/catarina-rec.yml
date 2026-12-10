@@ -1,0 +1,112 @@
+name: Catarina REC - Windows 7 a 11
+on:
+  push:
+    branches: [catarina-rec-1.0]
+    paths: ['catarina-rec/**', '.github/workflows/catarina-rec.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-x86:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MP3 encoder and icon tooling
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install mp3lame:x86-windows-static --classic
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install Pillow
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Generate multi-size icon and installer script
+        shell: pwsh
+        working-directory: catarina-rec
+        run: |
+          @'
+          from PIL import Image, ImageDraw
+          im=Image.new('RGBA',(256,256)); d=ImageDraw.Draw(im)
+          d.rounded_rectangle((8,8,248,248),radius=48,fill='#14243b')
+          d.rounded_rectangle((15,15,241,241),radius=43,outline='#304a6b',width=5)
+          d.ellipse((176,29,221,74),fill='#ff4655')
+          for x,y,w,h in [(51,110,17,36),(78,83,17,90),(105,62,17,132),(132,91,17,74),(159,110,17,36),(186,96,17,64)]:
+              d.rounded_rectangle((x,y,x+w,y+h),radius=8,fill='#f5faff')
+          im.save('CatarinaREC.ico',sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])
+          '@ | Set-Content -Encoding ascii icon.py
+          python icon.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          '1 ICON "CatarinaREC.ico"' | Set-Content -Encoding ascii rec.rc
+          @'
+          [Setup]
+          AppId=CatarinaREC-CensuraDigital
+          AppName=Catarina REC
+          AppVersion=1.0
+          AppPublisher=Catarina FM
+          DefaultDirName={localappdata}\Programs\Catarina REC
+          DefaultGroupName=Catarina REC
+          PrivilegesRequired=lowest
+          MinVersion=6.1sp1
+          OutputDir=dist
+          OutputBaseFilename=CATARINA_REC_1_0_SETUP
+          SetupIconFile=CatarinaREC.ico
+          UninstallDisplayIcon={app}\CatarinaREC.exe
+          Compression=lzma2
+          SolidCompression=yes
+          CloseApplications=yes
+          [Languages]
+          Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+          [Tasks]
+          Name: "desktopicon"; Description: "Criar atalho na area de trabalho"
+          [Files]
+          Source: "CatarinaREC.exe"; DestDir: "{app}"; Flags: ignoreversion
+          Source: "CatarinaREC.ico"; DestDir: "{app}"; Flags: ignoreversion
+          Source: "LAME-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+          [Icons]
+          Name: "{group}\Catarina REC"; Filename: "{app}\CatarinaREC.exe"
+          Name: "{userdesktop}\Catarina REC"; Filename: "{app}\CatarinaREC.exe"; Tasks: desktopicon
+          [Run]
+          Filename: "{app}\CatarinaREC.exe"; Description: "Abrir Catarina REC"; Flags: nowait postinstall skipifsilent
+          [Registry]
+          Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "CatarinaREC"; Flags: uninsdeletevalue dontcreatekey
+          '@ | Set-Content -Encoding ascii installer.iss
+      - name: Compile native x86 Windows application
+        shell: cmd
+        working-directory: catarina-rec
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars32.bat"
+          if errorlevel 1 exit /b 1
+          rc /nologo rec.rc
+          if errorlevel 1 exit /b 1
+          cl /nologo /O2 /MT /EHsc /std:c++17 /utf-8 /FIpropsys.h /FIpropvarutil.h /I"%VCPKG_INSTALLATION_ROOT%\installed\x86-windows-static\include" /c rec.cpp
+          if errorlevel 1 exit /b 1
+          link /nologo /OUT:CatarinaREC.exe /SUBSYSTEM:WINDOWS,6.01 /MACHINE:X86 rec.obj rec.res /LIBPATH:"%VCPKG_INSTALLATION_ROOT%\installed\x86-windows-static\lib" libmp3lame.lib ole32.lib uuid.lib ksuser.lib propsys.lib shell32.lib user32.lib gdi32.lib advapi32.lib comctl32.lib
+          if errorlevel 1 exit /b 1
+          dumpbin /headers CatarinaREC.exe
+          dumpbin /dependents CatarinaREC.exe
+      - name: Package installer
+        shell: pwsh
+        working-directory: catarina-rec
+        run: |
+          Copy-Item "$env:VCPKG_INSTALLATION_ROOT/installed/x86-windows-static/share/mp3lame/copyright" LAME-LICENSE.txt
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { throw 'Inno Setup 6 not installed' }
+          & $iscc installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item CatarinaREC.exe dist/
+          Copy-Item CatarinaREC.ico dist/
+          Copy-Item LAME-LICENSE.txt dist/
+          Copy-Item rec.obj dist/
+          Copy-Item rec.cpp dist/
+          Copy-Item rec.res dist/
+          @'
+          LAME 3.100 (LGPL): https://lame.sourceforge.io/
+          Source: https://sourceforge.net/projects/lame/files/lame/3.100/
+          Object rec.obj and rec.res are provided for relinking with a compatible modified libmp3lame.lib using the link command in the workflow.
+          Windows 7 SP1 compatibility is a target, not a validated test result.
+          '@ | Set-Content dist/BUILD-NOTICE.txt
+          Get-ChildItem dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CATARINA_REC_1_0_WINDOWS
+          path: catarina-rec/dist/
+          if-no-files-found: error
