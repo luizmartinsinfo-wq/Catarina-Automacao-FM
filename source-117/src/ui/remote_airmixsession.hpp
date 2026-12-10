@@ -14,6 +14,8 @@
 #include <QElapsedTimer>
 #include <QPointer>
 #include <QLockFile>
+#include <QUrl>
+#include <QDate>
 #include <algorithm>
 
 class RemoteAirMixSession final : public AirMixSession {
@@ -25,6 +27,8 @@ class RemoteAirMixSession final : public AirMixSession {
     bool workerOwned_=false,adopted_=false;
     QString sessionId_;
     QJsonObject rigidGuard_,flexGuard_;
+    bool streamMode_=false,streamConnected_=false;
+    QString streamMeters_;
     bool volumeTurn_=true;
     qint64 seq_=0,pid_=0,position_=0,duration_=0;
     quint64 epoch_=0;
@@ -145,6 +149,7 @@ class RemoteAirMixSession final : public AirMixSession {
     void statusFields(const QJsonObject& r){
         paused_=r.value("paused").toBool();
         statusAge_.restart();
+        streamConnected_=r.value("streamConnected").toBool();streamMeters_=r.value("streamMeters").toString();
         sessionId_=r.value("session").toString();
         position_=r.value("position").toInteger();duration_=r.value("duration").toInteger();
         file_=r.value("file").toString();tail_=r.value("tail").toString();current_=r.value("current").toString();
@@ -178,6 +183,10 @@ class RemoteAirMixSession final : public AirMixSession {
                 if(onVoiceFinished)onVoiceFinished(id);
             }else if(type=="prefetch_warning"){
                 if(onPrefetchWarning)onPrefetchWarning(e.value("detail").toString());
+            }else if(type=="stream_connected"){
+                if(onStreamConnected)onStreamConnected();
+            }else if(type=="stream_failed"){
+                if(onStreamFailed)onStreamFailed(e.value("detail").toString());
             }else if(type=="fixed_flex_limit"){
                 active_=false;paused_=false;rigidGuard_={};flexGuard_={};
                 if(onFlexLimit)onFlexLimit(id,e.value("detail").toString());
@@ -311,6 +320,20 @@ public:
         }else terminateOwned();
     }
     bool readyForPlayback(QString& why){return ensure(why);}
+    std::function<void()> onStreamConnected;
+    std::function<void(const QString&)> onStreamFailed;
+    bool streamMode()const{return streamMode_;}
+    bool streamConnected()const{return streamConnected_;}
+    QString streamMeters()const{return streamMeters_;}
+    bool startStream(const std::string& id,const QUrl& url,const QAudioDevice& route,qint64 start,qint64 end,double volume,QString& why){
+        if(active_||uncertain_||!ensure(why))return false;
+        route_=route;items_.clear();blocks_.clear();lastAudibleId_.clear();statusAge_.invalidate();rigidGuard_={};flexGuard_={};
+        const auto result=command({{"op","mix_stream_start"},{"id",QString::fromStdString(id)},{"url",url.toString(QUrl::FullyEncoded)},
+            {"date",QDate::currentDate().toString(Qt::ISODate)},{"route",QString::fromLatin1(route.id().toBase64())},
+            {"start",start},{"end",end},{"volume",std::clamp(volume,0.,1.)}},why);
+        if(!confirmed(result,why)){terminateOwned();return false;}
+        streamMode_=true;active_=true;paused_=false;uncertain_=false;workerHealth_.restart();statusFields(result);poll_.start();return true;
+    }
     std::function<void(const std::string&,const QString&)> onFlexLimit;
     bool syncFlexGuard(const QString& slot,const QString& block,qint64 nominal,int wait,double base,QString& why){
         if(!active_||uncertain_)return false;
@@ -373,6 +396,7 @@ public:
             r.insert("recoveryOffsetMs",recoveryOffsetMs);
             r.insert("recoveryDurationMs",expectedUsefulDurationMs);
         }
+        streamMode_=false;streamConnected_=false;streamMeters_.clear();
         route_=route;items_=items;blocks_=blocks;lastAudibleId_.clear();statusAge_.invalidate();rigidGuard_={};flexGuard_={};
         const auto result=command(r,why);
         if(!confirmed(result,why)){
@@ -409,7 +433,7 @@ public:
         trimToTail();return true;
     }
     bool checkProcessedFuture() override{
-        if(!active_)return true;
+        if(!active_||streamMode_)return true;
         if(!workerOwned_||uncertain_)return false;
         QString why;
         const auto r=command({{"op","mix_check_processed"}},why);
@@ -419,6 +443,7 @@ public:
         return r.value("processed").toBool();
     }
     bool preparedFutureMatches(const catarina::Timeline& timeline)const override{
+        if(streamMode_)return true;
         const auto i=std::find_if(items_.begin(),items_.end(),[&](const auto& v){return v.id==current_.toStdString();});
         if(i==items_.end())return false;
         const auto offset=std::size_t(i-items_.begin());
@@ -435,7 +460,7 @@ public:
             else {seq_=r.value("seq").toInteger();uncertain_=false;active_=false;}
         }
         if(uncertain_&&(adopted_||worker_.state()!=QProcess::NotRunning)){stopping_=false;return;}
-        active_=false;paused_=false;uncertain_=false;items_.clear();blocks_.clear();
+        active_=false;paused_=false;uncertain_=false;streamMode_=false;streamConnected_=false;streamMeters_.clear();items_.clear();blocks_.clear();
         current_.clear();tail_.clear();file_.clear();lastAudibleId_.clear();statusAge_.invalidate();position_=0;duration_=0;next_.reset();stopping_=false;
     }
     void pause() override{QString why;if(!control({{"op","mix_pause"}},why))failRemote(why);}
