@@ -11,6 +11,14 @@
 #include <functional>
 #include <memory>
 #include <utility>
+#include <QJsonArray>
+#include <QDate>
+#include <QAudioDevice>
+#include <vector>
+#include <optional>
+#include <cstdint>
+#include "mix_policy.hpp"
+#include "audio_markers.hpp"
 
 class MotorClient final : public QObject {
 public:
@@ -44,7 +52,15 @@ private:
             active_=false;
             QPointer<MotorClient> guard(this);
             auto callback=std::move(state->job.reply);
+            // A failed exchange may already have changed remote audio.
+            // Discard commands queued behind it; callers must reconcile status.
+            QQueue<Job> cancelled;
+            if(!error.isEmpty())cancelled.swap(queue_);
             if(callback)callback(reply,error);
+            while(guard&&!cancelled.isEmpty()){
+                auto cancelledJob=cancelled.dequeue();
+                if(cancelledJob.reply)cancelledJob.reply({},"Comando cancelado: reconciliar estado do motor");
+            }
             if(guard)QTimer::singleShot(0,guard.data(),[guard]{if(guard)guard->pump();});
         };
         const auto consume=[socket,state,finish]{
@@ -76,3 +92,36 @@ private:
         socket->connectToServer(name_);
     }
 };
+
+
+// Translate the actual operational window, not filenames or estimated order.
+inline QJsonObject motorMixBatch(const QString& op,
+    const std::vector<catarina::Item>& items,
+    const std::vector<catarina::mix::Profile>& profiles,
+    const std::vector<std::optional<catarina::AudioMarkers>>& markers,
+    const std::vector<std::string>& blocks){
+    if(items.empty()||items.size()>8||profiles.size()!=items.size()||
+       markers.size()!=items.size()||blocks.size()!=items.size())return {};
+    QJsonArray batch;
+    for(std::size_t i=0;i<items.size();++i){
+        const auto& item=items[i];const auto& p=profiles[i];
+        QJsonObject o{{"id",QString::fromStdString(item.id)},{"code",QString::fromStdString(item.code)},
+            {"title",QString::fromStdString(item.title)},{"path",QString::fromStdString(item.path)},
+            {"block",QString::fromStdString(blocks[i])},{"type",static_cast<int>(item.type)},
+            {"profile",QJsonObject{{"style",static_cast<int>(p.style)},{"overlapMs",qint64(p.overlapMs)},
+                {"duckDb",p.duckDb},{"fadeInMs",qint64(p.fadeInMs)},{"fadeOutMs",qint64(p.fadeOutMs)},
+                {"protectSpeech",p.protectSpeech}}}};
+        if(markers[i]){
+            const auto& m=*markers[i];
+            QJsonObject j{{"recordId",QString::fromStdString(m.recordId)},{"usefulStartMs",qint64(m.usefulStartMs)}};
+            const auto put=[&](const char* key,const std::optional<std::int64_t>& v){
+                if(v)j.insert(QLatin1String(key),QJsonValue(qint64(*v)));
+            };
+            put("usefulEndMs",m.usefulEndMs);put("mixPointMs",m.mixPointMs);
+            put("mixInDurationMs",m.mixInDurationMs);put("introEndMs",m.introEndMs);
+            o.insert("markers",j);
+        }
+        batch.append(o);
+    }
+    return {{"op",op},{"date",QDate::currentDate().toString(Qt::ISODate)},{"items",batch}};
+}
