@@ -54,6 +54,7 @@ jobs:
           if "$exe" --request "$name" '{"op":"mix_attach","session":"invalid","current":"ci-1","route":"invalid"}'; then echo 'Inactive session attached'; exit 1; fi
           if "$exe" --request "$name" '{"op":"mix_stop","expectedSession":"stale"}'; then echo 'Stale controller stopped session'; exit 1; fi
           if "$exe" --request "$name" '{"op":"mix_release_idle","expectedSession":"stale"}'; then echo 'Stale controller released worker'; exit 1; fi
+          if "$exe" --request "$name" '{"op":"mix_rigid_guard","slot":"invalid","deadline":1,"block":"FIXO","baseVolume":1}'; then echo 'Inactive motor accepted rigid guard'; exit 1; fi
           printf 'test file for contract validation only' > "$tmp/mix-fixture.wav"
           audio="$(cygpath -m "$tmp/mix-fixture.wav")"
           date="$(date +%F)"
@@ -124,8 +125,8 @@ jobs:
         run: |
           set -euo pipefail
           cmake -S source-117 -B core-117-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCATARINA_BUILD_GUI=OFF
-          cmake --build core-117-build --target catarina_mapa_112_tests catarina_centralizar_v096_tests catarina_tts_identity_tests catarina_operational_window_v017_tests catarina_recovery_r21z18_tests --parallel 4
-          ctest --test-dir core-117-build -R '^(Mapa112|CentralizarV096|CodigosTtsGradeR21Z18F|PlaylistOperacionalContinuaV017|RecuperacaoSemReplayR21Z18)$' --output-on-failure --no-tests=error
+          cmake --build core-117-build --target catarina_mapa_112_tests catarina_centralizar_v096_tests catarina_tts_identity_tests catarina_operational_window_v017_tests catarina_recovery_r21z18_tests catarina_fixo_v097_tests catarina_fixo_flex_rev6149d_tests catarina_fixo_fade_rev6149f_tests --parallel 4
+          ctest --test-dir core-117-build -R '^(Mapa112|CentralizarV096|CodigosTtsGradeR21Z18F|PlaylistOperacionalContinuaV017|RecuperacaoSemReplayR21Z18|FixoV097|FixoFlexRev6149D|FixoFadeRev6149F)$' --output-on-failure --no-tests=error
 
       - name: Compilar automacao real, supervisor e restaurador sem publicar candidato incompleto
         shell: msys2 {0}
