@@ -158,12 +158,17 @@ public:
             }
             if(!mix.active()||day!=today()||r.value("tail").toString()!=QString::fromStdString(mix.lastQueuedId()))
                 return reject("stale or inactive mix tail");
-            for(const auto& item:batch.items)if(acceptedIds.contains(QString::fromStdString(item.id)))
-                return reject("duplicate occurrence");
-            if(acceptedIds.size()+batch.items.size()>10000)return reject("batch identity budget exceeded");
-            for(const auto& item:batch.items)acceptedIds.insert(QString::fromStdString(item.id));
+            // AirMixSession rejects IDs already in its live snapshot. A future
+            // occurrence removed by refreshFuture may be prepared again.
+            QSet<QString> added;
+            for(const auto& item:batch.items){
+                const auto id=QString::fromStdString(item.id);
+                if(!acceptedIds.contains(id))added.insert(id);
+            }
+            if(acceptedIds.size()+added.size()>10000)return reject("batch identity budget exceeded");
+            acceptedIds.unite(added);
             if(!mix.append(batch.items,batch.profiles,batch.markers,batch.blocks,why,r.value("manualAfterLoop").toBool())){
-                for(const auto& item:batch.items)acceptedIds.remove(QString::fromStdString(item.id));
+                for(const auto& id:added)acceptedIds.remove(id);
                 return reject(why);
             }
             return status();
