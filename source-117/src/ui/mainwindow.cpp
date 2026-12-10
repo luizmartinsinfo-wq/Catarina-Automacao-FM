@@ -9032,13 +9032,20 @@ bool MainWindow::startMixOnPlay(){
     if(!current || current->type==ItemType::Pause||catarina::streaming::isItem(*current))return false;
     // NO AR + proximo; mesmo quando ha apenas UM arquivo antes de PAUSA/FIXO,
     // aplica INICIO UTIL/FINAL UTIL atraves do motor de decks R21C.
-    auto future=catarina::mix::operationalWindow(timeline_,current->id,2,true);
+    // Remote AR may carry a small descriptor reserve. Only two decoders
+    // start immediately; the motor lazily prepares each following item.
+    const bool independent=dynamic_cast<RemoteAirMixSession*>(airMix_)!=nullptr;
+    auto future=catarina::mix::operationalWindow(timeline_,current->id,independent?8:2,true);
     if(future.items.empty())return false;
     // Nao impedir o primeiro audio valido por causa de um arquivo FUTURO
     // ausente. Manter a barreira e a ordem; nunca saltar comandos ou
     // comerciais na pre-carga. O motor operacional trata a falta no cue.
     std::size_t playableCount=0;
     for(const auto& item:future.items){
+        // Dynamic voice/TTS timing and BG still depend on the scheduler:
+        // do not reserve them beyond the immediate next cue.
+        if(independent && playableCount>=2 &&
+           (item.type==ItemType::Tts||backgroundIntroForItem(item.id)>=0))break;
         // Dynamic refrain must be validated against the real playlist at its
         // entry, not locked into a decoder while the operator is editing.
         if(item.id!=current->id&&isRefrainTts(item))break;
