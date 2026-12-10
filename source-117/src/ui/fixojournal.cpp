@@ -67,8 +67,8 @@ bool FixoJournal::load(const QString& file,std::set<std::string>& registeredSlot
 
 bool FixoJournal::matchesReservation(const QString& file,const QString& slot,
         const QString& blockId,const QString& reason,QString& error){
-    QJsonArray records;std::set<std::string> slots;
-    if(!read(file,records,slots,error))return false;
+    QJsonArray records;std::set<std::string> reservedSlots;
+    if(!read(file,records,reservedSlots,error))return false;
     for(const auto& value:records){
         const auto r=value.toObject();
         if(r.value("slot").toString()!=slot)continue;

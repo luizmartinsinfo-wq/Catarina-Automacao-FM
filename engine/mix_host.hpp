@@ -84,9 +84,9 @@ class MotorMixHost final {
             const QUrl url(plan.value("url").toString(),QUrl::StrictMode);
             const auto dev=findDevice(QByteArray::fromBase64(sessionRoute_.toLatin1()));
             const double volume=rigidBaseVolume_;
-            QString why;std::set<std::string> slots;
+            QString why;std::set<std::string> reservedSlots;
             if(dev.isNull()||end<=now||!FixoJournal::reserve(plan.value("journal").toString(),
-                    slot,block,"MOTOR_FIXO_STREAM",slots,why)){
+                    slot,block,"MOTOR_FIXO_STREAM",reservedSlots,why)){
                 // Keep the old audio audible if the reservation or route
                 // cannot be verified; do not perform an unjournaled cut.
                 commandedVolume_=volume;clearRigidGuard();clearFlexGuard();
