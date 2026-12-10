@@ -33,7 +33,7 @@ class MotorLabDialog final : public QDialog {
     bool ready_=false,active_=false,paused_=false,closing_=false,uncertain_=false;
     qint64 pid_=0;
     void controls(){
-        const bool idle=ready_&&!uncertain_&&!closing_;
+        const bool idle=ready_&&!uncertain_&&!closing_&&(!client_||!client_->busy());
         play_->setEnabled(idle&&!active_);
         pause_->setEnabled(idle&&active_);
         next_->setEnabled(idle&&active_&&!paused_);
@@ -62,7 +62,7 @@ class MotorLabDialog final : public QDialog {
         controls();
     }
     void request(QJsonObject r){
-        if(closing_||!client_||client_->busy())return;
+        if(closing_||!client_)return;
         play_->setEnabled(false);pause_->setEnabled(false);next_->setEnabled(false);stop_->setEnabled(false);
         if(!client_->send(r,[this](const QJsonObject& result,const QString& error){
             if(closing_)return;
