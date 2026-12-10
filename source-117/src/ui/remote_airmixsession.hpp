@@ -22,6 +22,7 @@ class RemoteAirMixSession final : public AirMixSession {
     QString socket_,folder_,exe_;
     bool active_=false,paused_=false,uncertain_=false,stopping_=false;
     bool workerOwned_=false;
+    bool volumeTurn_=true;
     qint64 seq_=0,pid_=0,position_=0,duration_=0;
     quint64 epoch_=0;
     QString file_,tail_,current_;
@@ -53,10 +54,13 @@ class RemoteAirMixSession final : public AirMixSession {
         return result;
     }
     bool ensure(QString& why){
+        if(uncertain_){why="Estado do motor incerto; confirme STOP antes de continuar";return false;}
         if(worker_.state()==QProcess::Running&&workerOwned_)return true;
+        if(worker_.state()!=QProcess::NotRunning){why="Processo anterior ainda está ativo";return false;}
         if(!QFileInfo(exe_).isFile()||!QDir().mkpath(folder_)){
             why="CatarinaMotor.exe ou pasta de controle indisponível";return false;
         }
+        worker_.setProcessChannelMode(QProcess::ForwardedChannels);
         worker_.setProgram(exe_);worker_.setArguments({"--serve",socket_,folder_});
         worker_.start();
         if(!worker_.waitForStarted(700)){why=worker_.errorString();return false;}
@@ -79,7 +83,9 @@ class RemoteAirMixSession final : public AirMixSession {
         if(worker_.state()!=QProcess::NotRunning){
             worker_.kill();worker_.waitForFinished(3000);
         }
-        workerOwned_=false;pid_=0;poll_.stop();active_=false;paused_=false;uncertain_=false;
+        const bool alive=worker_.state()!=QProcess::NotRunning;
+        workerOwned_=alive;poll_.stop();active_=alive;paused_=false;uncertain_=alive;
+        if(!alive)pid_=0;
     }
     bool confirmed(const QJsonObject& r,QString& why){
         if(!r.value("ok").toBool())return false;
@@ -130,6 +136,8 @@ class RemoteAirMixSession final : public AirMixSession {
                 active_=false;paused_=false;
                 if(onComplete)onComplete();
                 return;
+            }else if(type=="stop"){
+                failRemote("Sessão de áudio encerrada externamente");return;
             }else if(type=="failure"){
                 failRemote(e.value("detail").toString());return;
             }
@@ -138,18 +146,21 @@ class RemoteAirMixSession final : public AirMixSession {
             // on the next poll instead.
             if(generation!=epoch_)return;
         }
+        if(!r.value("active").toBool()&&active_)failRemote("Motor parou sem evento de conclusão");
     }
     void poll(){
         if(!workerOwned_||stopping_||client_->busy())return;
         if(!active_&&!uncertain_)return;
         const auto generation=epoch_;
-        if(volume_&&!uncertain_){
+        if(volume_&&!uncertain_&&volumeTurn_){
+            volumeTurn_=false;
             const double v=*volume_;volume_.reset();
             client_->send({{"op","mix_volume"},{"volume",v}},[this,generation](const auto&,const auto& e){
                 if(generation==epoch_&&!e.isEmpty())uncertain_=true;
             });
             return;
         }
+        volumeTurn_=true;
         client_->send({{"op","mix_status"},{"after",seq_}},[this,generation](const QJsonObject& r,const QString& e){
             if(generation!=epoch_||stopping_)return;
             if(!e.isEmpty()){uncertain_=true;return;}
@@ -265,6 +276,7 @@ public:
             if(!confirmed(r,why)||r.value("active").toBool())terminateOwned();
             else seq_=r.value("seq").toInteger();
         }
+        if(uncertain_&&worker_.state()!=QProcess::NotRunning){stopping_=false;return;}
         active_=false;paused_=false;uncertain_=false;items_.clear();blocks_.clear();
         current_.clear();tail_.clear();file_.clear();position_=0;duration_=0;next_.reset();stopping_=false;
     }
