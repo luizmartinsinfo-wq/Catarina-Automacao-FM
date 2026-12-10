@@ -119,6 +119,22 @@ bool AirMixSession::start(const std::vector<catarina::Item>& items,
     tryBegin();
     return active();
 }
+std::vector<catarina::Item> AirMixSession::liveItems() const {
+    if(!active()||snapshot_.empty())return {};
+    const auto first=currentCue_>=0?std::size_t(currentCue_):0;
+    if(first>=snapshot_.size())return {};
+    std::vector<catarina::Item> result(snapshot_.begin()+first,snapshot_.end());
+    result.insert(result.end(),pendingItems_.begin(),pendingItems_.end());
+    return result;
+}
+std::vector<std::string> AirMixSession::liveBlocks() const {
+    if(!active()||blockIds_.size()!=snapshot_.size()||snapshot_.empty())return {};
+    const auto first=currentCue_>=0?std::size_t(currentCue_):0;
+    if(first>=blockIds_.size())return {};
+    std::vector<std::string> result(blockIds_.begin()+first,blockIds_.end());
+    result.insert(result.end(),pendingBlockIds_.begin(),pendingBlockIds_.end());
+    return result;
+}
 std::string AirMixSession::lastQueuedId() const {
     return snapshot_.empty()?std::string{}:snapshot_.back().id;
 }
