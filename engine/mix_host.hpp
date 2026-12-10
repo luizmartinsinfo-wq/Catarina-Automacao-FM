@@ -23,7 +23,8 @@ class MotorMixHost final {
     AirMixSession mix;
     QJsonArray events;
     qint64 sequence=0;
-    QString lastError, day;
+    QString lastError, day, recoveredId;
+    qint64 recoveredOffset=0;
     QSet<QString> acceptedIds;
     QHash<QString,int> intros;
     struct Batch {
@@ -151,14 +152,16 @@ public:
     }
     ~MotorMixHost(){mix.stop();}
     bool active() const{return mix.active();}
-    void stop(){clearReserve();mix.stop();acceptedIds.clear();intros.clear();event("stop");}
+    void stop(){clearReserve();mix.stop();acceptedIds.clear();intros.clear();recoveredId.clear();recoveredOffset=0;event("stop");}
     QJsonObject status(qint64 after=0) const {
         QJsonArray visible;
         for(const auto& v:events)if(v.toObject().value("seq").toInteger()>after)visible.append(v);
         const auto first=events.isEmpty()?sequence+1:events.first().toObject().value("seq").toInteger();
+        const auto current=QString::fromStdString(mix.currentCueItemId());
+        const auto offset=current==recoveredId&&mix.currentDuration()>0?recoveredOffset:0;
         return {{"ok",true},{"active",mix.active()},{"paused",mix.paused()},
-            {"current",QString::fromStdString(mix.currentCueItemId())},
-            {"position",mix.currentPosition()},{"duration",mix.currentDuration()},
+            {"current",current},
+            {"position",mix.currentPosition()+offset},{"duration",mix.currentDuration()+offset},
             {"tail",QString::fromStdString(mix.lastQueuedId())},
             {"reserveTail",reserve_.items.empty()?QString():QString::fromStdString(reserve_.items.back().id)},
             {"tailLoop",mix.lastQueuedIsLoopTrack()},{"looping",mix.loopingTrack()},
@@ -182,7 +185,19 @@ public:
                 const auto volume=r.value("volume");
                 if(dev.isNull()||!volume.isDouble()||volume.toDouble()<0||volume.toDouble()>1)
                     return reject("explicit valid route and volume required");
+                qint64 offset=0,duration=0;
+                if(r.contains("recoveryOffsetMs")||r.contains("recoveryDurationMs")){
+                    if(!integer(r,"recoveryOffsetMs",offset,1,86400000)||
+                       !integer(r,"recoveryDurationMs",duration,15000,86400000)||
+                       duration-offset<15000||
+                       batch.items.front().type!=catarina::ItemType::Music||
+                       batch.profiles.front().protectSpeech||
+                       batch.intros.value(QString::fromStdString(batch.items.front().id),-1)>=0)
+                        return reject("invalid musical recovery point");
+                }
                 acceptedIds.clear();intros=batch.intros;lastError.clear();day=today();
+                recoveredId=offset>0?QString::fromStdString(batch.items.front().id):QString();
+                recoveredOffset=offset;
                 for(const auto& item:batch.items)acceptedIds.insert(QString::fromStdString(item.id));
                 clearReserve();
                 if(r.value("reserve").toBool()&&batch.items.size()>2){
@@ -191,7 +206,7 @@ public:
                     batch.items.resize(2);batch.profiles.resize(2);
                     batch.markers.resize(2);batch.blocks.resize(2);
                 }
-                if(!mix.start(batch.items,batch.profiles,dev,volume.toDouble(),batch.markers,batch.blocks,why)){
+                if(!mix.start(batch.items,batch.profiles,dev,volume.toDouble(),batch.markers,batch.blocks,why,offset,duration)){
                     clearReserve();mix.stop();acceptedIds.clear();return reject(why.isEmpty()?lastError:why);
                 }
                 event("start");return status();
@@ -226,6 +241,8 @@ public:
             if(!integer(r,"fadeMs",fade,0,10000))return reject("invalid fade");
             if(!(op=="mix_next"?mix.manualNext(int(fade),why):mix.manualFadeToBarrier(int(fade),why)))return reject(why);
         }else if(op=="mix_seek"){
+            if(recoveredOffset>0&&QString::fromStdString(mix.currentCueItemId())==recoveredId)
+                return reject("seek disabled during recovered cue");
             qint64 value;QString why;
             if(!integer(r,"permille",value,0,1000)||!mix.seekCurrentMusic(r.value("id").toString().toStdString(),int(value),why))
                 return reject(why.isEmpty()?QString("invalid seek"):why);
