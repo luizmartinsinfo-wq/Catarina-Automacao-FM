@@ -11,11 +11,11 @@ def once(a,b):
 once('#include <QShortcut>', '#include <QShortcut>\n#include <QStyle>\n#include <QPainter>')
 # Preserve the existing activity/hold machinery and manual T behavior.
 once('    auto* goOnAir=new QPushButton("AGORA (T)");', '''    auto* holdButton=new QPushButton;
-    const QList<int> holdTimes{30,60,120,180,240,300,600,0};
+    const QList<int> holdTimes{0,5,10,30,60,120,180,240,300,600};
     const auto updateHoldButton=[holdButton]{
         const int seconds=QSettings().value("playlist/holdSeconds",120).toInt();
         holdButton->setText(seconds==0?QString("C OFF"):seconds<60?QString("C %1s").arg(seconds):QString("C %1m").arg(seconds/60));
-        holdButton->setToolTip("Retorno automático ao AR após inatividade. Clique para alternar; OFF mantém a posição até AGORA (T).");
+        holdButton->setToolTip("Retorno automático ao AR após inatividade. Clique para alternar; OFF desativa a centralização automática; AGORA (T) centraliza manualmente.");
     };
     if(!holdTimes.contains(QSettings().value("playlist/holdSeconds",120).toInt()))
         QSettings().setValue("playlist/holdSeconds",120);
@@ -31,6 +31,15 @@ once('    auto* goOnAir=new QPushButton("AGORA (T)");', '''    auto* holdButton=
         }
     });
     auto* goOnAir=new QPushButton("AGORA (T)");''')
+# The old patch only constructed/styled the control; it was never inserted in
+# viewControls, leaving it invisible. Put it beside AGORA, with no AR action.
+once('    viewControls->addWidget(goOnAir);', '''    viewControls->addWidget(goOnAir);
+    viewControls->addWidget(holdButton);''')
+# OFF disables the automatic visual jump even at track changes; AGORA/T remains manual.
+once('const bool centerNewItem=playlistFollowOnAir_&&!playlistEditingHold_&&changedItem&&!onAirId.isEmpty();',
+     'const bool centerNewItem=QSettings().value("playlist/holdSeconds",120).toInt()>0&&playlistFollowOnAir_&&!playlistEditingHold_&&changedItem&&!onAirId.isEmpty();')
+once('if(playlistFollowOnAir_&&!playlistEditingHold_&&current&&toQt(current->id)==onAirId)centerOnAir();',
+     'if(QSettings().value("playlist/holdSeconds",120).toInt()>0&&playlistFollowOnAir_&&!playlistEditingHold_&&current&&toQt(current->id)==onAirId)centerOnAir();')
 once('for(auto* nav:{goOnAir,goHour,playlistMoreHistoryButton_,playlistMoreButton_})','for(auto* nav:{goOnAir,goHour,playlistMoreHistoryButton_,playlistMoreButton_,holdButton})')
 # Every restart of the idle timer must honor the saved setting, including popup deferral.
 pattern=r'playlistIdleTimer_->start\([^;]*\);'
