@@ -62,7 +62,8 @@ OperationalWindow operationalWindow(const Timeline& t,const std::string& anchor,
 }
 OperationalWindow afterStreamWindow(const Timeline& timeline,std::size_t maximum){
     OperationalWindow out;
-    const auto stream=timeline.current(),blockId=timeline.currentBlockId();
+    const auto stream=timeline.current();
+    const auto blockId=timeline.currentBlockId();
     if(!stream||!streaming::isItem(*stream)||!blockId||maximum==0||maximum>8)return out;
     const auto& blocks=timeline.blocks();
     const auto block=std::find_if(blocks.begin(),blocks.end(),[&](const auto& b){return b.id==*blockId;});
