@@ -9271,9 +9271,10 @@ bool MainWindow::startMixOnPlay(qint64 recoveryOffsetMs,qint64 expectedUsefulDur
 void MainWindow::refillMixOnPlay(const std::string& tailId,bool manual){
     if(!flexPendingBlock_.isEmpty())return;
     if(!airMix_->active() || (airMix_->lastQueuedIsLoopTrack()&&!manual))return;
-    // Um deck novo por vez. Vinhetas curtas recebem pre-carga antecipada
-    // pela politica do AirMixSession, sem reservar a programacao inteira.
-    auto future=catarina::mix::operationalWindow(timeline_,tailId,1,false);
+    // Motor remoto: renovar a reserva de dados a cada extensao, mantendo
+    // apenas um novo decoder em preparacao. Comandos manuais seguem unitarios.
+    const bool independent=dynamic_cast<RemoteAirMixSession*>(airMix_)!=nullptr;
+    auto future=catarina::mix::operationalWindow(timeline_,tailId,independent&&!manual?8:1,false);
     // TRILHA em loop so pode ser ultrapassada por comando explicito.
     // A janela automatica a bloqueia; aqui coletamos o item imediatamente
     // seguinte, sem atravessar PAUSA, TXT ou bloco FIXO.
@@ -9292,19 +9293,25 @@ void MainWindow::refillMixOnPlay(const std::string& tailId,bool manual){
         }
     }
     if(future.items.empty())return; // barreira: manter PAUSA, TXT, FIXO
+    std::size_t playableCount=0;
     for(const auto& item:future.items){
-        if(isRefrainTts(item))return; // revalidate at the entry through playCurrentOrSkip
+        if(isRefrainTts(item))break; // revalidate at the entry through playCurrentOrSkip
+        const bool dynamicVoice=item.type==ItemType::Tts||backgroundIntroForItem(item.id)>=0;
+        if(independent&&playableCount>0&&dynamicVoice)break;
         if(item.type==ItemType::Tts && !ttsItemReady(item)){
             statusLabel_->setText("TTS futuro pendente: nao pre-carregar audio antigo.");
-            return;
+            break;
         }
-        if(isRefrainTts(item))return;
         const QFileInfo f(toQt(item.path));
         if(!f.isFile()||!f.isReadable()){
             statusLabel_->setText("Arquivo futuro ausente; transicao ficara no proximo bloco seguro.");
-            return;
+            break;
         }
+        ++playableCount;
+        if(independent&&dynamicVoice)break; // dynamic voices remain single-item extensions
     }
+    if(!playableCount)return;
+    future.items.resize(playableCount);future.blockIds.resize(playableCount);
     std::vector<catarina::mix::Profile> rules;
     std::vector<std::optional<catarina::AudioMarkers>> markers;
     QString error;
