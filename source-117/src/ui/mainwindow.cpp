@@ -9065,8 +9065,14 @@ void MainWindow::recoverRemoteMixExit(const std::string& lastRemoteId){
 void MainWindow::mixSessionFailed(const QString& why){
     ++remoteRecoverySerial_;
     recoveryHold_=true;
+    if(recoveryCheckpointWriter_)recoveryCheckpointWriter_();
     if(voiceBackground_)voiceBackground_->stopAll();
-    if(airMix_->active())airMix_->stop();
+    if(horaMix_&&horaMix_->active())horaMix_->stop();
+    if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);remote&&remote->engineActive())remote->stop();
+    else if(airMix_->active())airMix_->stop();
+    horaCertaActive_=false;horaCertaTrechos_.clear();horaCertaOcorrencia_.clear();
+    horaCertaDeviceId_.clear();horaCertaNextItemId_.clear();horaCertaAdvancedToNext_=false;
+    resetStreaming();
     timeline_.clearQueuedIds();
     arPlayer_->stop();
     timeline_.stop();
