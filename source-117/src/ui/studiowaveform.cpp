@@ -1,8 +1,9 @@
 #include "studiowaveform.hpp"
 #include "studiovisual.hpp"
-#include <QAudioBuffer>
-#include <QAudioDecoder>
-#include <QAudioFormat>
+#include "audio_processing.hpp"
+#include <QProcess>
+#include <QTimer>
+#include <QtEndian>
 #include <QFileInfo>
 #include <QPainter>
 #include <QJsonObject>
@@ -18,77 +19,108 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 namespace {
-float audioPeak(const QAudioBuffer& buffer,qsizetype frame,int channel){
-    const QAudioFormat fmt=buffer.format();
-    const int channels=fmt.channelCount();
-    if(channels<=0||frame<0||frame>=buffer.frameCount())return 0;
-    const auto offset=frame*channels+std::min(channel,channels-1);
-    float value=0;
-    switch(fmt.sampleFormat()){
-        case QAudioFormat::UInt8: value=std::abs((float(buffer.constData<quint8>()[offset])-128.f)/128.f);break;
-        case QAudioFormat::Int16: value=std::abs(float(buffer.constData<qint16>()[offset])/32768.f);break;
-        case QAudioFormat::Int32: value=std::abs(float(double(buffer.constData<qint32>()[offset])/2147483648.));break;
-        case QAudioFormat::Float: value=std::abs(buffer.constData<float>()[offset]);break;
-        default:break;
-    }
-    return std::clamp(value,0.f,1.f);
-}
 QString fmtTime(qint64 ms){
     ms=std::max<qint64>(0,ms);
     return QString("%1:%2").arg(ms/60000,2,10,QChar('0'))
                              .arg(ms/1000%60,2,10,QChar('0'));
 }
 }
-// Um unico worker atende o NO AR e, quando livre, prepara o PROXIMO.
-// O decoder pertence a sua thread, nunca aos widgets ou ao player AR.
+// Decode display-only PCM in the already bundled standalone FFmpeg executable.
+// A native resampler/decoder access violation must never terminate the studio
+// or the AR motor. The worker handles only a bounded stereo PCM stream.
 class StudioWaveDecodeWorker final : public QObject {
 public:
     using Result=std::function<void(QVector<float>,QVector<float>,qint64,bool)>;
     void begin(const QString& path,Result result,Result progress){
         cancel();result_=std::move(result);progress_=std::move(progress);paintClock_.start();
-        decoder_=new QAudioDecoder(this);
-        auto* const d=decoder_;
-        connect(d,&QAudioDecoder::durationChanged,this,[this,d](qint64 ms){if(decoder_==d&&ms>0)duration_=ms;});
-        connect(d,&QAudioDecoder::bufferReady,this,[this,d]{
-            if(decoder_!=d)return;
-            const auto b=d->read();
-            if(!b.isValid()||b.format().sampleRate()<=0)return;
-            const int rate=b.format().sampleRate();
-            const qsizetype stride=std::max<qsizetype>(1,rate/400);
-            const qint64 base=b.startTime()>=0?b.startTime()/1000:decodedMs_;
-            decodedMs_=std::max(decodedMs_,base+qint64(b.frameCount())*1000/rate);
-            for(qsizetype f=0;f<b.frameCount();f+=stride){
-                const qint64 bin=(base+qint64(f)*1000/rate)/90;
-                if(bin<0||bin>=160000)continue;
-                if(bin>=left_.size()){left_.resize(int(bin+1));right_.resize(int(bin+1));}
-                left_[int(bin)]=std::max(left_[int(bin)],audioPeak(b,f,0));
-                right_[int(bin)]=std::max(right_[int(bin)],audioPeak(b,f,1));
-            }
+        const auto exe=catarina::processing::executable();
+        if(exe.isEmpty()){finish(false);return;}
+        auto* p=new QProcess(this);process_=p;
+        p->setProcessChannelMode(QProcess::SeparateChannels);
+#ifdef Q_OS_WIN
+        p->setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments* args){
+            args->flags|=CREATE_NO_WINDOW|BELOW_NORMAL_PRIORITY_CLASS;
+        });
+#endif
+        auto* idle=new QTimer(p);idle->setSingleShot(true);idle->setInterval(15000);
+        connect(idle,&QTimer::timeout,this,[this,p]{if(process_==p)finish(false);});
+        connect(p,&QProcess::readyReadStandardOutput,this,[this,p,idle]{
+            if(process_!=p)return;
+            idle->start();consume(p->readAllStandardOutput());
             if(progress_&&paintClock_.elapsed()>=500){
-                paintClock_.restart();progress_(left_,right_,duration_,true);
+                paintClock_.restart();progress_(left_,right_,0,true);
             }
         });
-        connect(d,&QAudioDecoder::finished,this,[this,d]{if(decoder_==d)finish(true);});
-        connect(d,static_cast<void(QAudioDecoder::*)(QAudioDecoder::Error)>(&QAudioDecoder::error),this,[this,d](QAudioDecoder::Error){if(decoder_==d)finish(false);});
-        d->setSource(QUrl::fromLocalFile(path));d->start();
+        connect(p,&QProcess::readyReadStandardError,p,[p]{p->readAllStandardError();});
+        connect(p,&QProcess::errorOccurred,this,[this,p](QProcess::ProcessError error){
+            if(process_==p&&error==QProcess::FailedToStart)finish(false);
+        });
+        connect(p,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,
+            [this,p](int code,QProcess::ExitStatus status){
+                if(process_!=p)return;
+                consume(p->readAllStandardOutput());
+                finish(status==QProcess::NormalExit&&code==0&&frames_>0);
+            });
+        // 8 kHz stereo is sufficient for the 90 ms display bins. No audio
+        // output, no shared decoder, no writes to source audio or the grade.
+        p->setProgram(exe);
+        p->setArguments({"-hide_banner","-loglevel","error","-nostdin","-threads","1",
+            "-i",path,"-map","0:a:0","-vn","-sn","-dn","-ac","2","-ar","8000",
+            "-c:a","pcm_s16le","-f","s16le","pipe:1"});
+        idle->start();p->start();
     }
     void cancel(){
-        if(decoder_){auto* d=decoder_;decoder_=nullptr;d->disconnect(this);d->stop();d->deleteLater();}
-        result_={};progress_={};left_.clear();right_.clear();duration_=0;decodedMs_=0;
+        retire();
+        result_={};progress_={};left_.clear();right_.clear();carry_.clear();frames_=0;
     }
 private:
+    static constexpr qint64 rate=8000,binFrames=rate*90/1000,maxBins=160000;
+    void consume(const QByteArray& data){
+        if(data.isEmpty())return;
+        const QByteArray bytes=carry_+data;
+        const qsizetype usable=bytes.size()-bytes.size()%4;
+        const auto* pcm=reinterpret_cast<const uchar*>(bytes.constData());
+        for(qsizetype offset=0;offset<usable;offset+=4,++frames_){
+            const auto bin=frames_/binFrames;
+            if(bin>=maxBins)continue;
+            if(bin>=left_.size()){left_.resize(int(bin+1));right_.resize(int(bin+1));}
+            const float l=std::abs(int(qFromLittleEndian<qint16>(pcm+offset)))/32768.f;
+            const float r=std::abs(int(qFromLittleEndian<qint16>(pcm+offset+2)))/32768.f;
+            left_[int(bin)]=std::max(left_[int(bin)],l);
+            right_[int(bin)]=std::max(right_[int(bin)],r);
+        }
+        carry_=bytes.right(bytes.size()-usable);
+    }
+    void retire(){
+        auto* p=std::exchange(process_,nullptr);
+        if(!p)return;
+        p->disconnect(this);
+        for(auto* timer:p->findChildren<QTimer*>())timer->stop();
+        // This is the background worker, not the UI/AR event loop.
+        if(p->state()!=QProcess::NotRunning){
+            p->kill();p->waitForFinished(1000);
+        }
+        p->deleteLater();
+    }
     void finish(bool ok){
         auto callback=std::move(result_);progress_={};
         auto l=std::move(left_),r=std::move(right_);
-        const auto duration=std::max(duration_,decodedMs_);
-        auto* d=decoder_;decoder_=nullptr;d->disconnect(this);d->deleteLater();
+        const qint64 duration=frames_*1000/rate;
+        retire();carry_.clear();frames_=0;
         if(callback)callback(std::move(l),std::move(r),duration,ok);
     }
-    QAudioDecoder* decoder_=nullptr;
+    QProcess* process_=nullptr;
+    QByteArray carry_;
     QVector<float> left_,right_;
-    qint64 duration_=0,decodedMs_=0;
+    qint64 frames_=0;
     Result result_,progress_;
     QElapsedTimer paintClock_;
 };
