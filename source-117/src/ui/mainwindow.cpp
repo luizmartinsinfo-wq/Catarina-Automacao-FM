@@ -416,8 +416,19 @@ MainWindow::MainWindow() {
             return true; // primeiro audio do lote
         }
         const auto upcoming=timeline_.upcoming();
-        if(!upcoming || upcoming->id!=id)return false;
-        if(!timeline_.next())return false;
+        if(!upcoming || upcoming->id!=id){
+            appendOccurrence("MOTOR_CUE_DIVERGENTE",
+                QString("recebido=%1 | atual=%2 | esperado=%3 | bloco=%4 | revisao=%5 | fila=%6")
+                .arg(toQt(id),current?toQt(current->id):QString("-"),
+                     upcoming?toQt(upcoming->id):QString("-"),
+                     timeline_.currentBlockId()?toQt(*timeline_.currentBlockId()):QString("-"))
+                .arg(qulonglong(timeline_.revision())).arg(qulonglong(mixRevision_)));
+            return false;
+        }
+        if(!timeline_.next()){
+            appendOccurrence("MOTOR_CUE_DIVERGENTE","Falha ao avancar para "+toQt(id));
+            return false;
+        }
         // O proximo cue pode ser locucao ou musica. Encerrar o BG anterior
         // sem afetar o audio que esta entrando.
         if(!dynamic_cast<RemoteAirMixSession*>(airMix_)){
@@ -11147,16 +11158,22 @@ void MainWindow::refreshPlaylist(bool manualEdit, const std::optional<std::strin
     // O onCue atualiza mixRevision_ para nao confundir avance normal com edicao.
     if(airMix_ && airMix_->active() && !mixStarting_ &&
        timeline_.revision()!=mixRevision_){
-        mixRevision_=timeline_.revision();
+        const auto pendingRevision=timeline_.revision();
         QString why;
         if(manualEdit && airMix_->preparedFutureMatches(timeline_)){
             // Nenhuma mudanca na sequencia pre-carregada: nao destruir decks.
+            mixRevision_=pendingRevision;
         }else if(airMix_->refreshFuture(why)){
+            mixRevision_=pendingRevision;
             QTimer::singleShot(1600,this,[this]{
                 appendOccurrence("FILA_REPROGRAMADA","Fila futura atualizada; NO AR preservado.");
             });
-        }else if(!why.isEmpty()){
-            statusLabel_->setText("Atualizacao futura pendente: "+why);
+        }else {
+            // An RPC refusal/timeout is not a synchronization acknowledgement.
+            // Leave the revision pending for the next playlist refresh.
+            if(!why.isEmpty())statusLabel_->setText("Atualizacao futura pendente: "+why);
+            appendOccurrence("FILA_REPROGRAMACAO_PENDENTE",
+                QString("revisao=%1 | %2").arg(qulonglong(pendingRevision)).arg(why));
         }
     }
     // A timeline completa e a fila do motor permanecem intactas.
