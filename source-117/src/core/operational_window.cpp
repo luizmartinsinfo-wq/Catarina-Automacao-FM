@@ -43,6 +43,9 @@ OperationalWindow operationalWindow(const Timeline& t,const std::string& anchor,
         if(b>anchorB && blocks[b].hardStart && !blocks[b].items.empty()){
             out.stopReason="Proximo bloco FIXO";return out;
         }
+        if(blocks[b].date!=blocks[currentB].date){
+            out.stopReason="Mudanca de dia civil";return out;
+        }
         const auto start=b==anchorB?anchorI+(includeAnchor?0U:1U):0U;
         for(std::size_t i=start;i<blocks[b].items.size();++i){
             const auto& item=blocks[b].items[i];
