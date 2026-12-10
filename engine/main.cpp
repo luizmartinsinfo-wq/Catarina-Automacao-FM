@@ -23,9 +23,11 @@
 #include <QMediaDevices>
 #include <QMediaPlayer>
 #include <cstdio>
+#include "mix_host.hpp"
 
 class Motor final : public QObject {
     QLocalServer server;
+    MotorMixHost mixHost;
     QTimer pulse;
     QString statePath, name;
     QJsonArray queue;
@@ -137,7 +139,9 @@ class Motor final : public QObject {
     static QJsonObject reject(const QString& why){return {{"ok",false},{"error",why}};}
     QJsonObject request(const QJsonObject& r){
         const auto op=r.value("op").toString();
+        if(op.startsWith("mix_"))return mixHost.request(r,intent=="stop"&&!player);
         if(op=="status")return status();
+        if(mixHost.active()&&op!="stop"&&op!="devices")return reject("operational mix owns audio; use mix commands");
         if(op=="devices"){
             QJsonArray a;for(const auto& d:QMediaDevices::audioOutputs())
                 a.append(QJsonObject{{"id",QString::fromLatin1(d.id().toBase64())},{"name",d.description()}});
@@ -173,7 +177,7 @@ class Motor final : public QObject {
         }else if(op=="stop"){
             // Persist deliberate stop before touching a possibly faulty backend.
             intent="stop";savedPosition=position();
-            const bool ok=persist();dispose();savedPosition=0;
+            const bool ok=persist();mixHost.stop();dispose();savedPosition=0;
             if(!ok||!persist())return reject(lastError);
         }else if(op=="next"){
             if(intent!="play")return reject("not playing");
@@ -379,6 +383,10 @@ int main(int argc,char** argv){
     // Fixed folder and socket name are supplied by the future launcher.
     QLockFile lock(QDir(folder).filePath("motor.lock"));lock.setStaleLockTime(0);
     if(!lock.tryLock(0))return 8;
+    // Read the same per-file mix and processing settings as the operational UI.
+    QCoreApplication::setOrganizationName("Radio Catarina FM");
+    QCoreApplication::setApplicationName("Catarina Automacao FM Qt R21Z18F TTS UNIFICADO");
+    QCoreApplication::setApplicationVersion("1.0.17");
     Motor m(name,QDir(folder).filePath("motor.json"));
     if(!m.listen(a.contains("--recover")))return 9;
     return app.exec();
