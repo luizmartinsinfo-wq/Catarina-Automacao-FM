@@ -89,6 +89,7 @@ public:
     void offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QString& reason);
 
 private:
+    bool readyOperationalMotor(QString& why);
     void buildInterface();
     void buildPlayerArea();
     void buildCenterArea();
