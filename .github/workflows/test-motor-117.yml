@@ -3,15 +3,16 @@ on:
   push:
     branches: [qt-1.0.17-motor-independente-tts-mapa]
     paths:
-      - 'engine/**'
-      - 'source-117/**'
       - '.github/workflows/test-motor-117.yml'
   workflow_dispatch:
+concurrency:
+  group: catarina-117-windows-local
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
   motor:
-    runs-on: windows-2022
+    runs-on: [self-hosted, Windows, X64, catarina-build]
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -19,6 +20,8 @@ jobs:
         with:
           msystem: UCRT64
           update: true
+          cache: false
+          release: true
           install: >-
             mingw-w64-ucrt-x86_64-gcc
             mingw-w64-ucrt-x86_64-cmake
