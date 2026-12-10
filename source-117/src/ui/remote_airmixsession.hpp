@@ -25,7 +25,8 @@ class RemoteAirMixSession final : public AirMixSession {
     bool volumeTurn_=true;
     qint64 seq_=0,pid_=0,position_=0,duration_=0;
     quint64 epoch_=0;
-    QString file_,tail_,current_;
+    QString file_,tail_,current_,lastAudibleId_;
+    QElapsedTimer statusAge_;
     bool tailLoop_=false,looping_=false;
     std::optional<qint64> next_;
     std::vector<catarina::Item> items_;
@@ -126,6 +127,7 @@ class RemoteAirMixSession final : public AirMixSession {
     }
     void statusFields(const QJsonObject& r){
         paused_=r.value("paused").toBool();
+        statusAge_.restart();
         position_=r.value("position").toInteger();duration_=r.value("duration").toInteger();
         file_=r.value("file").toString();tail_=r.value("tail").toString();current_=r.value("current").toString();
         tailLoop_=r.value("tailLoop").toBool();looping_=r.value("looping").toBool();
@@ -147,6 +149,7 @@ class RemoteAirMixSession final : public AirMixSession {
             if(type=="cue"){
                 if(onCue&&!onCue(id)){failRemote("Ocorrência remota diverge da GRADE/MAPA");return;}
             }else if(type=="audio_started"){
+                lastAudibleId_=QString::fromStdString(id);
                 const auto i=std::find_if(items_.begin(),items_.end(),[&](const auto& item){return item.id==id;});
                 if(i!=items_.end()&&onAudioStarted)onAudioStarted(*i);
             }else if(type=="need_more"){
@@ -251,10 +254,15 @@ public:
     }
     ~RemoteAirMixSession() override{onWorkerExited={};onFailure={};stop();stopping_=true;terminateOwned();}
     bool readyForPlayback(QString& why){return ensure(why);}
+    bool hasFreshAudiblePoint(const std::string& id)const{
+        return statusAge_.isValid()&&statusAge_.elapsed()<=3000&&
+            current_==QString::fromStdString(id)&&lastAudibleId_==current_;
+    }
     bool start(const std::vector<catarina::Item>& items,
         const std::vector<catarina::mix::Profile>& rules,const QAudioDevice& route,double volume,
         const std::vector<std::optional<catarina::AudioMarkers>>& marks,
-        const std::vector<std::string>& blocks,QString& why) override{
+        const std::vector<std::string>& blocks,QString& why,
+        qint64 recoveryOffsetMs=0,qint64 expectedUsefulDurationMs=0) override{
         why.clear();
         if(active_||uncertain_||route.isNull()){why="Motor ocupado, incerto ou sem saída AR";return false;}
         if(!ensure(why))return false;
@@ -262,7 +270,11 @@ public:
         if(r.isEmpty()){why="Lote operacional inválido";return false;}
         r.insert("route",QString::fromLatin1(route.id().toBase64()));r.insert("volume",volume);
         r.insert("reserve",true);
-        route_=route;items_=items;blocks_=blocks;
+        if(recoveryOffsetMs>0){
+            r.insert("recoveryOffsetMs",recoveryOffsetMs);
+            r.insert("recoveryDurationMs",expectedUsefulDurationMs);
+        }
+        route_=route;items_=items;blocks_=blocks;lastAudibleId_.clear();statusAge_.invalidate();
         const auto result=command(r,why);
         if(!confirmed(result,why)){
             // A timed-out start may already be audible. Kill the owned child,
@@ -325,7 +337,7 @@ public:
         }
         if(uncertain_&&worker_.state()!=QProcess::NotRunning){stopping_=false;return;}
         active_=false;paused_=false;uncertain_=false;items_.clear();blocks_.clear();
-        current_.clear();tail_.clear();file_.clear();position_=0;duration_=0;next_.reset();stopping_=false;
+        current_.clear();tail_.clear();file_.clear();lastAudibleId_.clear();statusAge_.invalidate();position_=0;duration_=0;next_.reset();stopping_=false;
     }
     void pause() override{QString why;if(!control({{"op","mix_pause"}},why))failRemote(why);}
     void resume() override{QString why;if(!control({{"op","mix_resume"}},why))failRemote(why);}
