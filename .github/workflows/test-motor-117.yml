@@ -4,6 +4,7 @@ on:
     branches: [qt-1.0.17-motor-independente-tts-mapa]
     paths:
       - 'engine/**'
+      - 'source-117/**'
       - '.github/workflows/test-motor-117.yml'
   workflow_dispatch:
 permissions:
@@ -69,4 +70,43 @@ jobs:
           done
           grep -q '"intent":"stop"' "$tmp/restarted.json"
           grep -q '"playing":false' "$tmp/restarted.json"
-          echo "IPC smoke tests passed; audio hardware, integration, mix and continuity not yet validated"
+          kill "$server"
+          wait "$server" || true
+          trap - EXIT
+          # A Windows runner is dedicated to this test; clean up both test processes.
+          trap 'MSYS2_ARG_CONV_EXCL="*" taskkill.exe /IM CatarinaMotor.exe /F /T >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+          "$exe" --supervise "$name" "$state" --recover &
+          supervisor=$!
+          old=""
+          for i in {1..25}; do
+            if "$exe" --request "$name" '{"op":"status"}' > "$tmp/supervised.json"; then
+              old="$(sed -n 's/.*"pid":\([0-9][0-9]*\).*/\1/p' "$tmp/supervised.json")"
+              if [[ -n "$old" ]]; then break; fi
+            fi
+            sleep 1
+          done
+          test -n "$old"
+          grep -q '"intent":"stop"' "$tmp/supervised.json"
+          MSYS2_ARG_CONV_EXCL="*" taskkill.exe /PID "$old" /F
+          new=""
+          for i in {1..25}; do
+            if "$exe" --request "$name" '{"op":"status"}' > "$tmp/recovered.json"; then
+              new="$(sed -n 's/.*"pid":\([0-9][0-9]*\).*/\1/p' "$tmp/recovered.json")"
+              if [[ -n "$new" && "$new" != "$old" ]]; then break; fi
+            fi
+            sleep 1
+          done
+          test -n "$new"
+          test "$old" != "$new"
+          grep -q '"intent":"stop"' "$tmp/recovered.json"
+          grep -q '"playing":false' "$tmp/recovered.json"
+          kill -0 "$supervisor"
+          echo "Motor supervisor replaced the failed worker and preserved manual STOP"
+      - name: Testar fontes reais da automacao e regressao TTS no MAPA
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          cmake -S source-117 -B core-117-build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCATARINA_BUILD_GUI=OFF
+          cmake --build core-117-build --target catarina_mapa_112_tests catarina_centralizar_v096_tests catarina_tts_identity_tests --parallel 4
+          ctest --test-dir core-117-build -R '^(Mapa112|CentralizarV096|CodigosTtsGradeR21Z18F)
+ --output-on-failure --no-tests=error
