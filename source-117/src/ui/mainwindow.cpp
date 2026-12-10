@@ -500,6 +500,8 @@ MainWindow::MainWindow() {
         if(voiceBackground_)voiceBackground_->finishVoice(toQt(id));
     };
     airMix_->onFailure=[this](const QString& why){ mixSessionFailed(why); };
+    if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_))
+        remote->onWorkerExited=[this](const std::string& id){recoverRemoteMixExit(id);};
 
     // HORA CERTA R21Z16: os trechos FR/HORA/MIN pertencem a UMA ocorrencia
     // operacional. O deck pre-carrega todos os arquivos; sobrepoe no MIX SAIDA
@@ -8826,7 +8828,69 @@ void MainWindow::fireFixedBlock(const std::string& id,const QString& slot,bool a
     else statusLabel_->setText("FIXO DISPARADO, MAS SALVAMENTO FALHOU: verifique o disco! Sincronização suspensa.");
 }
 
+void MainWindow::recoverRemoteMixExit(const std::string& lastRemoteId){
+    // No restart after STOP, intentional pause or invalid AR route.
+    // Only a confirmed process exit reaches this handler.
+    const auto current=timeline_.current();
+    if(recoveryHold_||!timeline_.hasStarted())return;
+    if(manuallyPaused_||programmedPause_||!current||current->id!=lastRemoteId||
+       !arRouteReady()||unsavedChanges_||!fixedJournalUsable_){
+        mixSessionFailed("Motor encerrado; cursor, pausa ou saída não permite recuperação automática.");return;
+    }
+    const auto now=QDateTime::currentMSecsSinceEpoch();
+    while(!remoteFailureTimes_.isEmpty()&&
+          (now-remoteFailureTimes_.front()>60000||now<remoteFailureTimes_.front()))
+        remoteFailureTimes_.removeFirst();
+    if(remoteFailureTimes_.size()>=3){
+        recoveryHold_=true;
+        mixSessionFailed("Limite de três recuperações em 60 segundos atingido. Verifique o motor.");
+        return;
+    }
+    remoteFailureTimes_.append(now);
+    const auto id=current->id;
+    const auto next=timeline_.upcoming();
+    const auto nextId=next?next->id:std::string{};
+    const auto day=toStd(QDate::currentDate().toString(Qt::ISODate));
+    const auto generation=dailyGeneration_;
+    const auto route=arSelectedDeviceId_;
+    const auto serial=++remoteRecoverySerial_;
+    timeline_.clearQueuedIds();
+    if(voiceBackground_)voiceBackground_->stopAll();
+    pendingVoiceIntroId_.clear();pendingVoiceOutroId_.clear();
+    appendOccurrence("MOTOR_AR_QUEDA",toQt(id)+" | recuperação pelo sucessor verificado");
+    statusLabel_->setText("MOTOR AR: falha detectada — recuperando sequência.");
+    // Keep current cursor until FIXO and the verified successor are checked.
+    // STOP, edits or another PLAY may invalidate this callback.
+    QTimer::singleShot(250,this,[this,id,nextId,day,generation,route,serial]{
+        if(serial!=remoteRecoverySerial_||recoveryHold_||!timeline_.hasStarted())return;
+        const auto cur=timeline_.current();
+        if(!cur||cur->id!=id)return; // another operational command already moved the cursor
+        if(airMix_->active())return;
+        if(manuallyPaused_||programmedPause_||!arRouteReady()||arSelectedDeviceId_!=route||
+           generation!=dailyGeneration_||day!=toStd(QDate::currentDate().toString(Qt::ISODate))||
+           unsavedChanges_||!fixedJournalUsable_){
+            mixSessionFailed("Recuperação cancelada: estado operacional mudou.");return;
+        }
+        // The live scheduler still owns FIXO; honor a due rigid/flexible
+        // block before advancing through the normal sequence.
+        if(finishPendingFixed(true))return;
+        const auto upcoming=timeline_.upcoming();
+        const bool sameDay=!nextId.empty()&&std::any_of(timeline_.blocks().begin(),timeline_.blocks().end(),
+            [&](const auto& b){return b.date==day&&std::any_of(b.items.begin(),b.items.end(),
+                [&](const auto& item){return item.id==nextId;});});
+        if(!upcoming||upcoming->id!=nextId||!sameDay||
+           !catarina::recovery::verifiedFollowingItem(timeline_,id,nextId)||!timeline_.next()){
+            mixSessionFailed("Recuperação sem sucessor confirmado no dia atual.");return;
+        }
+        appendOccurrence("MOTOR_AR_RECUPERADO",toQt(id)+" -> "+toQt(nextId));
+        if(recoveryCheckpointWriter_)recoveryCheckpointWriter_();
+        playCurrentOrSkip(QDate::currentDate().toString(Qt::ISODate));
+    });
+}
+
 void MainWindow::mixSessionFailed(const QString& why){
+    ++remoteRecoverySerial_;
+    recoveryHold_=true;
     if(voiceBackground_)voiceBackground_->stopAll();
     if(airMix_->active())airMix_->stop();
     timeline_.clearQueuedIds();
@@ -9501,6 +9565,7 @@ void MainWindow::advance(bool withFade) {
 }
 
 void MainWindow::advanceNow() {
+    ++remoteRecoverySerial_;
     if(finishPendingFixed(true))return;
     resetStreaming();
     pendingVoiceIntroId_.clear();pendingVoiceOutroId_.clear();
@@ -9546,6 +9611,7 @@ void MainWindow::requestStopOnAir(){
 }
 
 void MainWindow::stopOnAir() {
+    ++remoteRecoverySerial_;
     // Commit the deliberate STOP before touching the decoder: if stopping
     // itself triggers a crash, a stale playing checkpoint must not restart AR.
     recoveryHold_=true;
@@ -9665,6 +9731,7 @@ void MainWindow::refreshInterfaceWithoutStoppingAudio(){
 }
 
 void MainWindow::togglePause() {
+    ++remoteRecoverySerial_;
     if(!CatarinaUsers::mayOperate())return;
     if(arDeviceNeedsConfirmation_){statusLabel_->setText("PLAY BLOQUEADO: confirme a saída AR.");return;}
     setFixedFadeGain(1.0);
