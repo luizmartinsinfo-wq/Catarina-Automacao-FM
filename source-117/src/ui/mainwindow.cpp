@@ -8784,6 +8784,28 @@ QJsonObject MainWindow::recoveryCheckpoint() const {
         {"arquivo_operacional",storagePath()}};
 }
 
+bool MainWindow::restartFileQueueMatches(const QJsonArray& live,const std::vector<catarina::Item>& items,
+        const std::vector<std::string>& blocks,QString& why) const{
+    if(live.isEmpty()||std::size_t(live.size())!=items.size()||items.size()!=blocks.size()){
+        why="Quantidade de ocorrências preparadas diverge da GRADE/MAPA.";return false;
+    }
+    for(qsizetype k=0;k<live.size();++k){
+        const auto entry=live[k].toObject();const auto& item=items[std::size_t(k)];
+        const int intro=backgroundIntroForItem(item.id);
+        if(entry.value("id").toString()!=toQt(item.id)||entry.value("path").toString()!=toQt(item.path)||
+           entry.value("code").toString()!=toQt(item.code)||
+           entry.value("block").toString()!=toQt(blocks[std::size_t(k)])||
+           entry.value("type").toInt(-1)!=int(item.type)||entry.value("introMs").toInt(-2)!=intro||
+           !catarina::mix::recoverablePreparedFile(item.type,k==0,intro)){
+            why="Ocorrência preparada diverge: "+toQt(item.title);return false;
+        }
+        if(item.type==ItemType::Tts&&!ttsItemReady(item,false)){
+            why="TTS preparado inválido: "+toQt(item.title);return false;
+        }
+    }
+    return true;
+}
+
 void MainWindow::offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QString& reason){
     const bool intentional=QCoreApplication::arguments().contains("--reiniciar-interface");
     if((!intentional&&!QCoreApplication::arguments().contains("--apos-falha-supervisionada")) ||
@@ -8902,15 +8924,9 @@ void MainWindow::offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QSt
                 const auto window=catarina::mix::operationalWindow(timeline_,currentId,std::size_t(live.size()),true);
                 bool valid=proven&&timeline_.current()&&timeline_.current()->id==currentId&&
                     window.items.size()==std::size_t(live.size());
+                valid=valid&&restartFileQueueMatches(live,window.items,window.blockIds,motorWhy);
                 std::vector<std::string> ids;
-                for(qsizetype k=0;valid&&k<live.size();++k){
-                    const auto entry=live[k].toObject();const auto& item=window.items[std::size_t(k)];
-                    valid=entry.value("id").toString()==toQt(item.id)&&
-                          entry.value("path").toString()==toQt(item.path)&&
-                          entry.value("block").toString()==toQt(window.blockIds[std::size_t(k)])&&
-                          entry.value("type").toInt(-1)==int(item.type)&&backgroundIntroForItem(item.id)<0;
-                    ids.push_back(item.id);
-                }
+                if(valid)for(const auto& item:window.items)ids.push_back(item.id);
                 if(!valid||!timeline_.protectQueuedIds(ids)||
                    !remote->attachSurvivingSession(snapshot,arOutput_->device(),window.items,window.blockIds,motorWhy)){
                     timeline_.stop();timeline_.clearQueuedIds();
@@ -10372,7 +10388,13 @@ void MainWindow::requestInterfaceRestart(){
         if(ms>=0&&ms<60000){refused("Bloco FIXO previsto no próximo minuto.");return;}
     }
     if(now.time().msecsSinceStartOfDay()>86400000-60000){refused("Mudança de dia próxima.");return;}
-    if(!remote->canPreserveForRestart(current->id,why)){refused(why);return;}
+    QJsonObject snapshot;
+    if(!remote->canPreserveForRestart(current->id,snapshot,why)){refused(why);return;}
+    if(!snapshot.value("stream").toBool()&&!snapshot.value("waitingFixed").toBool()){
+        const auto live=snapshot.value("live").toArray();
+        const auto window=catarina::mix::operationalWindow(timeline_,current->id,std::size_t(live.size()),true);
+        if(!restartFileQueueMatches(live,window.items,window.blockIds,why)){refused(why);return;}
+    }
     const auto cp=recoveryCheckpoint();
     if(cp.value("motor_session").toString().isEmpty()||!cp.value("continuar").toBool()){
         refused("Checkpoint de continuidade não autorizado.");return;

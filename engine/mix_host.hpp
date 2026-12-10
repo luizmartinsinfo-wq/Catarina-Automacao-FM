@@ -674,14 +674,16 @@ public:
                     items.push_back(*p);blocks.push_back(reserve_.blocks[std::size_t(p-reserve_.items.begin())]);
                 }
             }
-            // Do not attach during a BG, TTS, command or loop session.
+            // Keep the existing worker and validate its exact prepared future.
             QJsonArray live;
             for(std::size_t n=0;n<items.size();++n){
                 const auto& item=items[n];const auto id=QString::fromStdString(item.id);
-                if((item.type!=catarina::ItemType::Music&&item.type!=catarina::ItemType::Vinheta&&
-                    item.type!=catarina::ItemType::Commercial)||intros.value(id,-1)>=0)
-                    return reject("dynamic audio requires scheduler reconciliation");
+                const int intro=intros.value(id,-1);
+                if(!catarina::mix::recoverablePreparedFile(item.type,n==0,intro))
+                    return reject("Ocorrencia nao reconciliavel: "+QString::fromStdString(item.title));
+                if(n==0&&id!=liveId)return reject("Cursor de audio divergente");
                 live.append(QJsonObject{{"id",id},{"path",QString::fromStdString(item.path)},
+                    {"code",QString::fromStdString(item.code)},{"introMs",intro},
                     {"block",QString::fromStdString(blocks[n])},{"type",int(item.type)}});
             }
             if(live.size()>qsizetype(catarina::mix::operationalReserveLimit))return reject("live snapshot exceeds recovery window");

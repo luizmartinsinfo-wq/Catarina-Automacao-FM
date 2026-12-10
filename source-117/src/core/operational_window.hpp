@@ -26,6 +26,13 @@ OperationalWindow fixedAudioWindow(const Timeline& timeline,const std::string& b
 // The exact ordinary audio immediately preceding a future rigid block.
 // Empty when the predecessor cannot be used for an autonomous wait.
 std::string rigidWaitPredecessor(const Timeline& timeline,const std::string& blockId);
+// Only the currently audible file needs the strict ordinary-cue policy.
+// Future descriptors are already owned by the worker, not new PLAYs.
+inline bool recoverablePreparedFile(ItemType type,bool current,int introMs){
+    if(current)return introMs<0&&(type==ItemType::Music||type==ItemType::Vinheta||type==ItemType::Commercial);
+    return type==ItemType::Music||type==ItemType::Vinheta||type==ItemType::Commercial||
+           type==ItemType::Other||type==ItemType::Track||type==ItemType::Tts;
+}
 // Prove an observed cue prefix without crossing operational barriers.
 bool verifiedRecoveryAdvance(const Timeline& timeline,const std::vector<std::string>& observed);
 // Exact next native clock command, after a verified playable prefix.

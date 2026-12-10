@@ -16,6 +16,21 @@ static Block b(const char* id,int minute,std::initializer_list<Item> its,
     block.items=its;return block;
 }
 int main(){try{
+    CHECK(recoverablePreparedFile(ItemType::Music,true,-1));
+    CHECK(!recoverablePreparedFile(ItemType::Music,true,1000));
+    CHECK(!recoverablePreparedFile(ItemType::Other,true,-1));
+    CHECK(recoverablePreparedFile(ItemType::Other,false,1500));
+    CHECK(recoverablePreparedFile(ItemType::Tts,false,2000));
+    CHECK(recoverablePreparedFile(ItemType::Track,false,-1));
+    CHECK(!recoverablePreparedFile(ItemType::Pause,false,-1));
+    CHECK(!recoverablePreparedFile(ItemType::Txt,false,-1));
+    Timeline dynamicFuture;
+    CHECK(dynamicFuture.addBlock(b("DYNAMIC",480,{a("song"),a("news",ItemType::Other),a("voice",ItemType::Tts),a("bed",ItemType::Track),a("after")})));
+    CHECK(dynamicFuture.startFromBeginning());
+    const auto dynamicWindow=operationalWindow(dynamicFuture,"song",operationalReserveLimit,true);
+    CHECK(dynamicWindow.items.size()==4&&dynamicWindow.items.back().id=="bed");
+    CHECK(verifiedRecoveryAdvance(dynamicFuture,{"song"}));
+    CHECK(!verifiedRecoveryAdvance(dynamicFuture,{"song","news"}));
     Timeline t;
     CHECK(t.addBlock(b("G1",480,{a("a"),a("v",ItemType::Vinheta),a("b")})));
     CHECK(t.addBlock(b("E",490,{})));

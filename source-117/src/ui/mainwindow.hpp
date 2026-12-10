@@ -246,6 +246,8 @@ private:
     void backupNow();
     void refreshInterfaceWithoutStoppingAudio();
     void requestInterfaceRestart();
+    bool restartFileQueueMatches(const QJsonArray& live,const std::vector<catarina::Item>& items,
+        const std::vector<std::string>& blocks,QString& why) const;
     std::function<bool(const QJsonObject&,QString&)> interfaceRestartHandler_;
 
     void refreshAuxiliaryOutputs();

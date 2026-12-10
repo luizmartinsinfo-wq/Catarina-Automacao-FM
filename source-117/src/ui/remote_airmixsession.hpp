@@ -482,7 +482,7 @@ public:
             if(!active_&&!uncertain_){QString why;command({{"op","mix_release_idle"}},why);}
         }else terminateOwned();
     }
-    bool canPreserveForRestart(const std::string& expectedId,QString& why){
+    bool canPreserveForRestart(const std::string& expectedId,QJsonObject& snapshot,QString& why){
 #ifndef Q_OS_WIN
         why="Reinício independente disponível no Windows";return false;
 #endif
@@ -513,7 +513,7 @@ public:
                 r.value("position").toInteger(),r.value("duration").toInteger(),stream?std::nullopt:next)){
             why="A reprodução ainda não está confirmada ou restam menos de 45 segundos seguros.";return false;
         }
-        statusFields(r);workerHealth_.healthy();return true;
+        snapshot=r;statusFields(r);workerHealth_.healthy();return true;
     }
     void preserveForInterfaceRestart(){preserveOnExit_=true;poll_.stop();stopping_=true;}
     bool readyForPlayback(QString& why){
