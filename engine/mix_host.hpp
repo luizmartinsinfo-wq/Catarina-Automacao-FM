@@ -33,6 +33,23 @@ class MotorMixHost final {
         std::vector<std::string> blocks;
         QHash<QString,int> intros;
     };
+    // A small, validated future reserve is data only. The real mixer opens
+    // the next decoder on demand, so GUI stalls do not require opening eight
+    // simultaneous decoders. Do not cross caller-supplied operational barriers.
+    Batch reserve_;
+    void clearReserve(){reserve_=Batch{};}
+    bool refillFromReserve(const std::string& tail){
+        if(!mix.active()||reserve_.items.empty())return false;
+        const auto at=std::find_if(reserve_.items.begin(),reserve_.items.end(),
+            [&](const auto& item){return item.id==tail;});
+        if(at==reserve_.items.end()||at+1==reserve_.items.end())return false;
+        const auto n=std::size_t(at-reserve_.items.begin()+1);
+        QString why;
+        if(mix.append({reserve_.items[n]},{reserve_.profiles[n]},{reserve_.markers[n]},{reserve_.blocks[n]},why)){
+            event("reserve_prefetch",QString::fromStdString(reserve_.items[n].id));return true;
+        }
+        event("prefetch_warning",{},why);clearReserve();return false;
+    }
     static QString today(){return QDate::currentDate().toString(Qt::ISODate);}
     static QJsonObject reject(const QString& why){return {{"ok",false},{"error",why}};}
     static QAudioDevice findDevice(const QByteArray& id){
@@ -118,9 +135,11 @@ public:
             event("cue",q);return true;
         };
         mix.onAudioStarted=[this](const catarina::Item& item){event("audio_started",QString::fromStdString(item.id));};
-        mix.onComplete=[this]{event("complete");};
-        mix.onFailure=[this](const QString& why){lastError=why;event("failure",{},why);};
-        mix.onNeedMore=[this](const std::string& tail){event("need_more",QString::fromStdString(tail));};
+        mix.onComplete=[this]{clearReserve();event("complete");};
+        mix.onFailure=[this](const QString& why){clearReserve();lastError=why;event("failure",{},why);};
+        mix.onNeedMore=[this](const std::string& tail){
+            if(!refillFromReserve(tail))event("need_more",QString::fromStdString(tail));
+        };
         mix.onQueueExtended=[this](const std::vector<std::string>& ids){
             return std::all_of(ids.begin(),ids.end(),[this](const auto& id){return acceptedIds.contains(QString::fromStdString(id));});
         };
@@ -130,8 +149,9 @@ public:
         mix.onVoiceIntro=[this](const std::string& id){event("voice_intro",QString::fromStdString(id));};
         mix.onVoiceFinished=[this](const std::string& id){event("voice_finished",QString::fromStdString(id));};
     }
+    ~MotorMixHost(){mix.stop();}
     bool active() const{return mix.active();}
-    void stop(){mix.stop();acceptedIds.clear();intros.clear();event("stop");}
+    void stop(){clearReserve();mix.stop();acceptedIds.clear();intros.clear();event("stop");}
     QJsonObject status(qint64 after=0) const {
         QJsonArray visible;
         for(const auto& v:events)if(v.toObject().value("seq").toInteger()>after)visible.append(v);
@@ -140,6 +160,7 @@ public:
             {"current",QString::fromStdString(mix.currentCueItemId())},
             {"position",mix.currentPosition()},{"duration",mix.currentDuration()},
             {"tail",QString::fromStdString(mix.lastQueuedId())},
+            {"reserveTail",reserve_.items.empty()?QString():QString::fromStdString(reserve_.items.back().id)},
             {"tailLoop",mix.lastQueuedIsLoopTrack()},{"looping",mix.loopingTrack()},
             {"file",mix.currentPlaybackFile()},
             {"nextCueMs",mix.millisecondsToNextCue()?QJsonValue(*mix.millisecondsToNextCue()):QJsonValue(QJsonValue::Null)},
@@ -163,8 +184,15 @@ public:
                     return reject("explicit valid route and volume required");
                 acceptedIds.clear();intros=batch.intros;lastError.clear();day=today();
                 for(const auto& item:batch.items)acceptedIds.insert(QString::fromStdString(item.id));
+                clearReserve();
+                if(r.value("reserve").toBool()&&batch.items.size()>2){
+                    // Only the current and immediate next are opened now.
+                    reserve_=batch;
+                    batch.items.resize(2);batch.profiles.resize(2);
+                    batch.markers.resize(2);batch.blocks.resize(2);
+                }
                 if(!mix.start(batch.items,batch.profiles,dev,volume.toDouble(),batch.markers,batch.blocks,why)){
-                    mix.stop();acceptedIds.clear();return reject(why.isEmpty()?lastError:why);
+                    clearReserve();mix.stop();acceptedIds.clear();return reject(why.isEmpty()?lastError:why);
                 }
                 event("start");return status();
             }
@@ -178,6 +206,7 @@ public:
                 if(!acceptedIds.contains(id))added.insert(id);
             }
             if(acceptedIds.size()+added.size()>10000)return reject("batch identity budget exceeded");
+            clearReserve(); // a new explicit operational append supersedes old reserve
             acceptedIds.unite(added);
             for(auto it=batch.intros.cbegin();it!=batch.intros.cend();++it)intros.insert(it.key(),it.value());
             if(!mix.append(batch.items,batch.profiles,batch.markers,batch.blocks,why,r.value("manualAfterLoop").toBool())){
@@ -201,8 +230,10 @@ public:
             if(!integer(r,"permille",value,0,1000)||!mix.seekCurrentMusic(r.value("id").toString().toStdString(),int(value),why))
                 return reject(why.isEmpty()?QString("invalid seek"):why);
         }else if(op=="mix_check_processed"){
-            auto r=status();r.insert("processed",mix.checkProcessedFuture());return r;
+            const bool processed=mix.checkProcessedFuture();
+            auto result=status();result.insert("processed",processed);return result;
         }else if(op=="mix_refresh"){
+            clearReserve(); // invalidate before refresh can synchronously request another deck
             QString why;if(!mix.refreshFuture(why))return reject(why);
         }else return reject("unknown mix op");
         return status();
