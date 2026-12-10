@@ -483,6 +483,7 @@ MainWindow::MainWindow() {
         statusLabel_->setText("Playlist continua: nova sequencia ainda nao preparada: "+warning);
     };
     airMix_->onComplete=[this]{
+        if(!streamId_.isEmpty()){appendOccurrence("STREAMING_ENCERRADO",streamId_);resetStreaming();}
         timeline_.clearQueuedIds();
         // Quando encontra PAUSA ou FIXO, retoma pelo motor operacional. Sem voltar ao inicio.
         if(!timeline_.hasStarted())return;
@@ -502,6 +503,8 @@ MainWindow::MainWindow() {
     airMix_->onFailure=[this](const QString& why){ mixSessionFailed(why); };
     if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_)){
         remote->onWorkerExited=[this](const std::string& id){recoverRemoteMixExit(id);};
+        remote->onStreamConnected=[this]{streamConnected_=true;appendOccurrence("STREAMING_CONECTADO",streamId_);statusLabel_->setText("STREAMING NO AR — motor independente");};
+        remote->onStreamFailed=[this](const QString& reason){appendOccurrence("STREAMING_FALHA",streamId_+" | "+reason);statusLabel_->setText("FALHA STREAMING: "+reason);};
         remote->onFlexLimit=[this](const std::string& block,const QString& slot){
             const auto now=QDateTime::currentDateTime();
             const auto active=timeline_.currentBlockId();
@@ -7378,6 +7381,7 @@ bool MainWindow::configureStreaming(catarina::Item* item,const QString& initialU
     if(item){candidate->id=item->id;*item=*candidate;}return true;
 }
 void MainWindow::resetStreaming(){
+    if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);remote&&remote->streamMode()&&remote->active())remote->stop();
     if(streamFx_){streamFx_->retire();streamFx_=nullptr;}
     streamFxEnabled_=false;streamNativeFallback_=false;streamFailureReason_.clear();streamRetryLimit_=1;
     streamId_.clear();streamStart_={};streamEnd_={};streamAttemptDeadline_={};
@@ -7416,13 +7420,23 @@ void MainWindow::beginStreaming(const catarina::Item& item){
     streamAttemptDeadline_=QDateTime::currentDateTime().addSecs(15);streamConnected_=false;streamFault_=false;streamRetries_=0;
     const auto fx=catarina::livestream::load(url.toString(QUrl::FullyEncoded),QSettings());
     streamFxEnabled_=fx.enabled;streamNativeFallback_=false;streamRetryLimit_=fx.retries;
-    startStreamingAttempt(url);
+    if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_)){
+        QString why;
+        if(!remote->startStream(item.id,url,arOutput_->device(),streamStart_.toMSecsSinceEpoch(),
+            streamEnd_.toMSecsSinceEpoch(),arOutput_->isMuted()?0.:arVolume_->value()/100.*fixedFadeGain_,why)){
+            mixSessionFailed("STREAMING: motor independente não confirmou início: "+why);resetStreaming();return;
+        }
+    }else startStreamingAttempt(url);
     statusLabel_->setText("STREAMING conectando: "+toQt(item.title));refreshPlaylist();refreshNowPlaying();
 }
 void MainWindow::tickStreaming(){
     if(streamId_.isEmpty())return;
     const auto item=timeline_.current();
     if(!timeline_.hasStarted()||!item||toQt(item->id)!=streamId_){resetStreaming();arPlayer_->stop();return;}
+    if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);remote&&remote->streamMode()){
+        // The motor owns connection retries, volume and exact end time.
+        return;
+    }
     const auto now=QDateTime::currentDateTime();
     if(now>=streamEnd_){appendOccurrence("STREAMING_CONCLUIDO",toQt(item->title));advanceNow();return;}
     const auto state=arPlayer_->mediaStatus();
@@ -8788,6 +8802,7 @@ void MainWindow::applyFixedFadeVolume(){
     airMix_->setMasterVolume(faded);
     if(horaMix_)horaMix_->setMasterVolume(muted?0.0:faded);
     if(streamFx_)streamFx_->setMaster(muted?0.0:faded);
+    if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);remote&&remote->streamMode())remote->setMasterVolume(muted?0.:faded);
     if(voiceBackground_)voiceBackground_->setMaster(faded,muted);
     updateProgrammedLeituraVolume(muted?0.0:faded);
 }
