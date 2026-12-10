@@ -12,8 +12,11 @@
 #include <QLockFile>
 #include <QSaveFile>
 #include <QTimer>
+#include <QProcess>
+#include <QElapsedTimer>
 #include <QSet>
 #include <utility>
+#include <memory>
 #include <QUrl>
 #include <QAudioDevice>
 #include <QAudioOutput>
@@ -230,6 +233,85 @@ public:
     }
 };
 
+// Independent supervisor: never owns audio, never edits the playback queue.
+// A dead or unresponsive worker is replaced only after its process has exited.
+static int superviseMotor(QCoreApplication& app,const QString& name,const QString& folder,bool recoverFirst){
+    QLockFile lock(QDir(folder).filePath("motor-supervisor.lock"));
+    lock.setStaleLockTime(0);
+    if(!lock.tryLock(0))return 8;
+    QProcess child;
+    QTimer monitor;
+    QElapsedTimer sinceHealthy, sinceLaunch, burst;
+    int failures=0;
+    bool first=true, ending=false;
+    auto launch=[&]{
+        if(ending||child.state()!=QProcess::NotRunning)return;
+        QStringList args{"--serve",name,folder};
+        if(!first||recoverFirst)args<<"--recover";
+        first=false;
+        sinceHealthy.start();sinceLaunch.start();
+        child.setProgram(app.applicationFilePath());
+        child.setArguments(args);
+        child.setProcessChannelMode(QProcess::ForwardedChannels);
+        child.start();
+    };
+    auto quitWith=[&](int code){
+        ending=true;monitor.stop();app.exit(code);
+    };
+    QObject::connect(&child,&QProcess::errorOccurred,&app,[&](QProcess::ProcessError e){
+        if(e==QProcess::FailedToStart){
+            std::fprintf(stderr,"motor supervisor: child could not start\n");
+            quitWith(10);
+        }
+    });
+    QObject::connect(&child,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),&app,
+        [&](int code,QProcess::ExitStatus status){
+            if(ending)return;
+            // A different process owns the motor lock or pipe. Do not fight it.
+            if(status==QProcess::NormalExit&&(code==8||code==9)){quitWith(code);return;}
+            if(!burst.isValid()||burst.elapsed()>60000){burst.start();failures=0;}
+            if(++failures>5){
+                std::fprintf(stderr,"motor supervisor: restart budget exhausted\n");
+                quitWith(11);return;
+            }
+            std::fprintf(stderr,"motor supervisor: worker exited; restarting (%d)\n",failures);
+            QTimer::singleShot(1000,&app,launch);
+        });
+    monitor.setInterval(1000);
+    QObject::connect(&monitor,&QTimer::timeout,&app,[&]{
+        if(ending||child.state()!=QProcess::Running)return;
+        if(sinceLaunch.elapsed()>15000&&sinceHealthy.elapsed()>8000){
+            std::fprintf(stderr,"motor supervisor: worker heartbeat lost\n");
+            child.kill(); // restart only from finished(), never overlap audio processes
+            return;
+        }
+        const auto pid=child.processId();
+        auto* probe=new QLocalSocket(&monitor);
+        auto reply=std::make_shared<QByteArray>();
+        QObject::connect(probe,&QLocalSocket::connected,probe,[probe]{
+            probe->write("{\"op\":\"status\"}\n");
+        });
+        QObject::connect(probe,&QLocalSocket::readyRead,probe,[&,probe,reply,pid]{
+            *reply+=probe->readAll();
+            if(reply->size()>65536){probe->abort();probe->deleteLater();return;}
+            const auto nl=reply->indexOf('\n');
+            if(nl<0)return;
+            const auto r=QJsonDocument::fromJson(reply->left(nl)).object();
+            if(child.state()==QProcess::Running&&child.processId()==pid&&r.value("ok").toBool()&&
+               qint64(r.value("pid").toDouble())==pid)sinceHealthy.restart();
+            probe->deleteLater();
+        });
+        QTimer::singleShot(900,probe,[probe]{probe->abort();probe->deleteLater();});
+        probe->connectToServer(name);
+    });
+    QObject::connect(&app,&QCoreApplication::aboutToQuit,&app,[&]{
+        ending=true;monitor.stop();
+        if(child.state()!=QProcess::NotRunning){child.kill();child.waitForFinished(3000);}
+    });
+    QTimer::singleShot(0,&app,launch);monitor.start();
+    return app.exec();
+}
+
 int main(int argc,char** argv){
     QCoreApplication app(argc,argv);
     const auto a=app.arguments();
@@ -290,9 +372,10 @@ int main(int argc,char** argv){
         app.exec();
         return result;
     }
-    if(a.at(1)!="--serve"||a.size()<4)return 2;
+    if((a.at(1)!="--serve"&&a.at(1)!="--supervise")||a.size()<4)return 2;
     const auto folder=QDir(a.at(3)).absolutePath();
     if(!QDir().mkpath(folder))return 7;
+    if(a.at(1)=="--supervise")return superviseMotor(app,name,folder,a.contains("--recover"));
     // Fixed folder and socket name are supplied by the future launcher.
     QLockFile lock(QDir(folder).filePath("motor.lock"));lock.setStaleLockTime(0);
     if(!lock.tryLock(0))return 8;
