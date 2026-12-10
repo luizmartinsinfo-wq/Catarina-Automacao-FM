@@ -8457,7 +8457,9 @@ QJsonObject MainWindow::recoveryCheckpoint() const {
     const bool playing=timeline_.hasStarted() &&
         ((arPlayer_ && arPlayer_->playbackState()==QMediaPlayer::PlayingState) || (streamFx_&&streamFx_->playing()) ||
           (airMix_ && airMix_->active()) || (horaMix_ && horaMix_->active()));
+    const auto* remote=dynamic_cast<const RemoteAirMixSession*>(airMix_);
     return QJsonObject{{"em_ar",playing},
+        {"motor_session",remote?remote->recoverySession():QString()},
         {"continuar",timeline_.hasStarted() && !recoveryHold_ &&
                      !manuallyPaused_ && !programmedPause_},
         {"item_atual",current?toQt(current->id):QString()},
@@ -8490,6 +8492,57 @@ void MainWindow::offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QSt
         rejected("saida AR indisponivel ou nao confirmada");return;
     }
     QString motorWhy;
+    // Reconnect only to the exact session recorded by the crashed GUI,
+    // matching date, output and all prepared occurrence descriptors.
+    if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_)){
+        const auto token=checkpoint.value("motor_session").toString();
+        if(!token.isEmpty()&&generation==dailyGeneration_&&
+           checkpoint.value("placa_ar_id").toString()==QString::fromLatin1(arSelectedDeviceId_.toBase64())){
+            const auto snapshot=remote->inspectSurvivingSession(token,previous,arSelectedDeviceId_,motorWhy);
+            if(snapshot.value("ok").toBool()){
+                const auto live=snapshot.value("live").toArray();
+                const auto currentId=toStd(previous);
+                const bool sameDay=std::any_of(timeline_.blocks().begin(),timeline_.blocks().end(),
+                    [&](const auto& b){return b.date==today&&std::any_of(b.items.begin(),b.items.end(),
+                        [&](const auto& item){return item.id==currentId;});});
+                if(!sameDay||live.isEmpty()||live.size()>16||!timeline_.startFromBeginning()){
+                    rejected("sessão remota ativa, mas a ocorrência local não corresponde");return;
+                }
+                int count=0;
+                while(timeline_.current()&&timeline_.current()->id!=currentId&&count++<100000)
+                    if(!timeline_.next())break;
+                const auto window=catarina::mix::operationalWindow(timeline_,currentId,std::size_t(live.size()),true);
+                bool valid=timeline_.current()&&timeline_.current()->id==currentId&&
+                    window.items.size()==std::size_t(live.size());
+                std::vector<std::string> ids;
+                for(qsizetype k=0;valid&&k<live.size();++k){
+                    const auto entry=live[k].toObject();const auto& item=window.items[std::size_t(k)];
+                    valid=entry.value("id").toString()==toQt(item.id)&&
+                          entry.value("path").toString()==toQt(item.path)&&
+                          entry.value("block").toString()==toQt(window.blockIds[std::size_t(k)])&&
+                          entry.value("type").toInt(-1)==int(item.type)&&backgroundIntroForItem(item.id)<0;
+                    ids.push_back(item.id);
+                }
+                if(!valid||!timeline_.protectQueuedIds(ids)||
+                   !remote->attachSurvivingSession(snapshot,arOutput_->device(),window.items,window.blockIds,motorWhy)){
+                    timeline_.stop();timeline_.clearQueuedIds();
+                    rejected("sessão remota ativa, mas fila não reconciliada: "+motorWhy);
+                    refreshPlaylist();refreshNowPlaying();return;
+                }
+                recoveryReady_=false;recoveryHold_=false;mixRevision_=timeline_.revision();
+                if(scanningDurations_)finishDurationScan("reconexao ao motor AR");
+                appendOccurrence("MOTOR_AR_RECONECTADO",previous+" | sessão preservada");
+                if(recoveryCheckpointWriter_)recoveryCheckpointWriter_();
+                refreshPlaylist();refreshNowPlaying();updateRds();
+                tickFixedSchedule();
+                if(remote->active()&&snapshot.value("reserveTail").toString().isEmpty()&&
+                   remote->lastQueuedId()==snapshot.value("tail").toString().toStdString())
+                    refillMixOnPlay(remote->lastQueuedId());
+                statusLabel_->setText("MOTOR AR: interface reconectada à sessão existente.");
+                return;
+            }
+        }
+    }
     if(!readyOperationalMotor(motorWhy)){rejected(motorWhy);return;}
     const bool nextToday=!next.isEmpty() && std::any_of(timeline_.blocks().begin(),
         timeline_.blocks().end(),[&](const auto& b){
