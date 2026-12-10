@@ -1,0 +1,288 @@
+#pragma once
+// Operational AR adapter, replacing AirMixSession in MainWindow when explicitly
+// selected. The old GUI is still the scheduler; no autonomous FIXO/stream claim.
+#include "airmixsession.hpp"
+#include "motor_client.hpp"
+#include "operational_window.hpp"
+#include <QProcess>
+#include <QStandardPaths>
+#include <QCoreApplication>
+#include <QFileInfo>
+#include <QDir>
+#include <QTimer>
+#include <QCryptographicHash>
+#include <QElapsedTimer>
+#include <QPointer>
+#include <algorithm>
+
+class RemoteAirMixSession final : public AirMixSession {
+    QProcess worker_;
+    MotorClient* client_;
+    QTimer poll_;
+    QString socket_,folder_,exe_;
+    bool active_=false,paused_=false,uncertain_=false,stopping_=false;
+    bool workerOwned_=false;
+    qint64 seq_=0,pid_=0,position_=0,duration_=0;
+    quint64 epoch_=0;
+    QString file_,tail_,current_;
+    bool tailLoop_=false,looping_=false;
+    std::optional<qint64> next_;
+    std::vector<catarina::Item> items_;
+    std::vector<std::string> blocks_;
+    std::optional<double> volume_;
+    QAudioDevice route_;
+    QString error_;
+    // Critical commands are confirmed before the old local audio path may
+    // advance. No nested event loop or automatic retry of uncertain mutations.
+    QJsonObject command(QJsonObject r,QString& why){
+        ++epoch_;
+        QProcess rpc;
+        rpc.setProgram(exe_);
+        rpc.setArguments({"--request",socket_,QString::fromUtf8(QJsonDocument(r).toJson(QJsonDocument::Compact))});
+        rpc.start();
+        if(!rpc.waitForStarted(500)||!rpc.waitForFinished(1800)){
+            rpc.kill();rpc.waitForFinished(300);
+            why="Motor não confirmou comando; estado remoto incerto";return {};
+        }
+        const auto d=QJsonDocument::fromJson(rpc.readAllStandardOutput());
+        if(!d.isObject()||!d.object().value("ok").isBool()){
+            why="Motor não retornou resposta válida";return {};
+        }
+        auto result=d.object();
+        if(!result.value("ok").toBool())why=result.value("error").toString("Comando recusado");
+        return result;
+    }
+    bool ensure(QString& why){
+        if(worker_.state()==QProcess::Running&&workerOwned_)return true;
+        if(!QFileInfo(exe_).isFile()||!QDir().mkpath(folder_)){
+            why="CatarinaMotor.exe ou pasta de controle indisponível";return false;
+        }
+        worker_.setProgram(exe_);worker_.setArguments({"--serve",socket_,folder_});
+        worker_.start();
+        if(!worker_.waitForStarted(700)){why=worker_.errorString();return false;}
+        // Process has its own exclusive lock; a preexisting process is never
+        // adopted or silently displaced. Check PID against the child we own.
+        QElapsedTimer t;t.start();
+        while(t.elapsed()<1800&&worker_.state()==QProcess::Running){
+            QString issue;
+            const auto r=command({{"op","mix_status"}},issue);
+            if(r.value("ok").toBool()&&r.value("pid").toInteger()==worker_.processId()&&!r.value("active").toBool()){
+                workerOwned_=true;pid_=worker_.processId();seq_=r.value("seq").toInteger();
+                poll_.start();return true;
+            }
+            if(worker_.state()!=QProcess::Running)break;
+        }
+        worker_.kill();worker_.waitForFinished(2000);
+        why="Motor indisponível ou outra instância mantém o bloqueio de áudio";return false;
+    }
+    void terminateOwned(){
+        if(worker_.state()!=QProcess::NotRunning){
+            worker_.kill();worker_.waitForFinished(3000);
+        }
+        workerOwned_=false;pid_=0;poll_.stop();active_=false;paused_=false;uncertain_=false;
+    }
+    bool confirmed(const QJsonObject& r,QString& why){
+        if(!r.value("ok").toBool())return false;
+        if(r.value("pid").toInteger()!=pid_){
+            why="PID remoto mudou";return false;
+        }
+        return true;
+    }
+    void failRemote(QString why){
+        if(stopping_)return;
+        stop();
+        if(onFailure)onFailure(why);
+    }
+    void statusFields(const QJsonObject& r){
+        active_=r.value("active").toBool();paused_=r.value("paused").toBool();
+        position_=r.value("position").toInteger();duration_=r.value("duration").toInteger();
+        file_=r.value("file").toString();tail_=r.value("tail").toString();current_=r.value("current").toString();
+        tailLoop_=r.value("tailLoop").toBool();looping_=r.value("looping").toBool();
+        next_=r.value("nextCueMs").isDouble()?std::optional<qint64>(r.value("nextCueMs").toInteger()):std::nullopt;
+    }
+    void consume(const QJsonObject& r){
+        QString why;
+        if(!confirmed(r,why)){if(active_)failRemote(why);return;}
+        if(r.value("eventsLost").toBool()){failRemote("Histórico de eventos do motor perdido");return;}
+        const auto generation=epoch_;
+        statusFields(r);
+        for(const auto& v:r.value("events").toArray()){
+            const auto e=v.toObject();const auto n=e.value("seq").toInteger();
+            if(n<=seq_)continue;
+            if(n!=seq_+1){failRemote("Eventos de áudio fora de ordem");return;}
+            seq_=n;
+            const auto type=e.value("type").toString(),id=e.value("id").toString().toStdString();
+            if(type=="cue"){
+                if(onCue&&!onCue(id)){failRemote("Ocorrência remota diverge da GRADE/MAPA");return;}
+            }else if(type=="audio_started"){
+                const auto i=std::find_if(items_.begin(),items_.end(),[&](const auto& item){return item.id==id;});
+                if(i!=items_.end()&&onAudioStarted)onAudioStarted(*i);
+            }else if(type=="need_more"){
+                if(onNeedMore)onNeedMore(id);
+            }else if(type=="voice_intro"){
+                if(onVoiceIntro)onVoiceIntro(id);
+            }else if(type=="voice_finished"){
+                if(onVoiceFinished)onVoiceFinished(id);
+            }else if(type=="prefetch_warning"){
+                if(onPrefetchWarning)onPrefetchWarning(e.value("detail").toString());
+            }else if(type=="complete"){
+                active_=false;paused_=false;
+                if(onComplete)onComplete();
+                return;
+            }else if(type=="failure"){
+                failRemote(e.value("detail").toString());return;
+            }
+            // A callback may issue a new command (e.g. append). Do not apply
+            // older telemetry over a newer session; consume remaining events
+            // on the next poll instead.
+            if(generation!=epoch_)return;
+        }
+    }
+    void poll(){
+        if(!workerOwned_||stopping_||client_->busy())return;
+        if(!active_)return;
+        const auto generation=epoch_;
+        if(volume_){
+            const double v=*volume_;volume_.reset();
+            client_->send({{"op","mix_volume"},{"volume",v}},[this,generation](const auto&,const auto& e){
+                if(generation==epoch_&&!e.isEmpty())uncertain_=true;
+            });
+            return;
+        }
+        client_->send({{"op","mix_status"},{"after",seq_}},[this,generation](const QJsonObject& r,const QString& e){
+            if(generation!=epoch_||stopping_)return;
+            if(!e.isEmpty()){uncertain_=true;return;}
+            uncertain_=false;consume(r);
+        });
+    }
+    QJsonObject batch(const QString& op,const std::vector<catarina::Item>& items,
+        const std::vector<catarina::mix::Profile>& rules,
+        const std::vector<std::optional<catarina::AudioMarkers>>& marks,
+        const std::vector<std::string>& blocks){
+        auto r=motorMixBatch(op,items,rules,marks,blocks);
+        if(r.isEmpty())return {};
+        auto a=r.value("items").toArray();
+        for(qsizetype i=0;i<a.size();++i){
+            auto o=a[i].toObject();
+            o.insert("introMs",onVoiceIntroMs?onVoiceIntroMs(items[std::size_t(i)].id):-1);a[i]=o;
+        }
+        r.insert("items",a);return r;
+    }
+    bool control(QJsonObject r,QString& why){
+        if(!workerOwned_||!active_){why="Motor sem sessão ativa";return false;}
+        const auto result=command(r,why);
+        if(!confirmed(result,why)){
+            if(result.isEmpty())uncertain_=true;
+            return false;
+        }
+        // Leave the event cursor untouched; the next poll delivers events.
+        statusFields(result);return true;
+    }
+    void trimToTail(){
+        const auto i=std::find_if(items_.begin(),items_.end(),[&](const auto& item){return item.id==tail_.toStdString();});
+        if(i==items_.end())return;
+        const auto n=std::size_t(i-items_.begin()+1);items_.resize(n);blocks_.resize(n);
+    }
+public:
+    explicit RemoteAirMixSession(QObject* parent=nullptr):AirMixSession(parent){
+        folder_=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/MotorAR";
+        socket_="CatarinaMotorAR-"+QString::fromLatin1(QCryptographicHash::hash(folder_.toUtf8(),QCryptographicHash::Sha256).toHex().left(24));
+        exe_=QCoreApplication::applicationDirPath()+"/CatarinaMotor.exe";
+        client_=new MotorClient(socket_,this);
+        poll_.setInterval(75);
+        connect(&poll_,&QTimer::timeout,this,[this]{poll();});
+        connect(&worker_,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,[this](int,QProcess::ExitStatus){
+            const bool was=active_;
+            workerOwned_=false;active_=false;paused_=false;poll_.stop();
+            if(was&&!stopping_&&onFailure)onFailure("Processo do motor AR terminou");
+        });
+    }
+    ~RemoteAirMixSession() override{stop();stopping_=true;terminateOwned();}
+    bool readyForPlayback(QString& why){return ensure(why);}
+    bool start(const std::vector<catarina::Item>& items,
+        const std::vector<catarina::mix::Profile>& rules,const QAudioDevice& route,double volume,
+        const std::vector<std::optional<catarina::AudioMarkers>>& marks,
+        const std::vector<std::string>& blocks,QString& why) override{
+        why.clear();
+        if(active_||uncertain_||route.isNull()){why="Motor ocupado, incerto ou sem saída AR";return false;}
+        if(!ensure(why))return false;
+        auto r=batch("mix_start",items,rules,marks,blocks);
+        if(r.isEmpty()){why="Lote operacional inválido";return false;}
+        r.insert("route",QString::fromLatin1(route.id().toBase64()));r.insert("volume",volume);
+        route_=route;items_=items;blocks_=blocks;
+        const auto result=command(r,why);
+        if(!confirmed(result,why)){
+            // A timed-out start may already be audible. Kill the owned child,
+            // never fall back to a second local decoder.
+            terminateOwned();return false;
+        }
+        active_=true;paused_=false;uncertain_=false;statusFields(result);
+        // Host may have started the first cue during the RPC. Deliver events
+        // via poll, after startMixOnPlay has finished its cursor protection.
+        poll_.start();return true;
+    }
+    bool append(const std::vector<catarina::Item>& items,const std::vector<catarina::mix::Profile>& rules,
+        const std::vector<std::optional<catarina::AudioMarkers>>& marks,const std::vector<std::string>& blocks,
+        QString& why,bool manual=false) override{
+        if(uncertain_){why="Estado remoto incerto";return false;}
+        auto r=batch("mix_append",items,rules,marks,blocks);
+        if(r.isEmpty()){why="Lote inválido";return false;}
+        r.insert("tail",tail_);r.insert("manualAfterLoop",manual);
+        std::vector<std::string> ids;for(const auto& i:items_)ids.push_back(i.id);
+        for(const auto& i:items)ids.push_back(i.id);
+        if(onQueueExtended&&!onQueueExtended(ids)){why="Ordem futura alterada";return false;}
+        if(!control(r,why))return false;
+        items_.insert(items_.end(),items.begin(),items.end());blocks_.insert(blocks_.end(),blocks.begin(),blocks.end());return true;
+    }
+    bool manualNext(int fade,QString& why) override{return control({{"op","mix_next"},{"fadeMs",fade}},why);}
+    bool manualFadeToBarrier(int fade,QString& why) override{return control({{"op","mix_fade"},{"fadeMs",fade}},why);}
+    bool refreshFuture(QString& why) override{
+        if(!control({{"op","mix_refresh"}},why))return false;
+        trimToTail();return true;
+    }
+    bool checkProcessedFuture() override{
+        if(!active_)return true;
+        if(!workerOwned_||uncertain_)return false;
+        QString why;
+        const auto r=command({{"op","mix_check_processed"}},why);
+        if(!confirmed(r,why))return false;
+        statusFields(r);trimToTail();return r.value("processed").toBool();
+    }
+    bool preparedFutureMatches(const catarina::Timeline& timeline)const override{
+        const auto i=std::find_if(items_.begin(),items_.end(),[&](const auto& v){return v.id==current_.toStdString();});
+        if(i==items_.end())return false;
+        const auto offset=std::size_t(i-items_.begin());
+        return catarina::mix::preparedFutureMatches(timeline,{i,items_.end()},{blocks_.begin()+offset,blocks_.end()});
+    }
+    void stop() override{
+        if(stopping_)return;
+        stopping_=true;++epoch_;volume_.reset();
+        if(workerOwned_&&worker_.state()==QProcess::Running){
+            QString why;const auto r=command({{"op","mix_stop"}},why);
+            if(!confirmed(r,why)||r.value("active").toBool())terminateOwned();
+            else seq_=r.value("seq").toInteger();
+        }
+        active_=false;paused_=false;uncertain_=false;items_.clear();blocks_.clear();
+        current_.clear();tail_.clear();file_.clear();position_=0;duration_=0;next_.reset();stopping_=false;
+    }
+    void pause() override{QString why;if(!control({{"op","mix_pause"}},why))failRemote(why);}
+    void resume() override{QString why;if(!control({{"op","mix_resume"}},why))failRemote(why);}
+    void setMasterVolume(double v) override{if(active_)volume_=std::clamp(v,0.,1.);}
+    void setOutputDevice(const QAudioDevice& d) override{
+        if(active_&&(d.isNull()||d.id()!=route_.id()))failRemote("Saída AR alterada durante execução remota");
+    }
+    bool active()const override{return active_||uncertain_;}
+    bool paused()const override{return paused_;}
+    bool lastQueuedIsLoopTrack()const override{return tailLoop_;}
+    bool loopingTrack()const override{return looping_;}
+    std::string lastQueuedId()const override{return tail_.toStdString();}
+    std::string currentCueItemId()const override{return current_.toStdString();}
+    QString currentPlaybackFile()const override{return file_;}
+    qint64 currentPosition()const override{return position_;}
+    qint64 currentDuration()const override{return duration_;}
+    qint64 currentRemaining()const override{return std::max<qint64>(0,duration_-position_);}
+    std::optional<qint64> millisecondsToNextCue()const override{return next_;}
+    bool seekCurrentMusic(const std::string& id,int permille,QString& why) override{
+        return control({{"op","mix_seek"},{"id",QString::fromStdString(id)},{"permille",permille}},why);
+    }
+};
