@@ -507,6 +507,7 @@ MainWindow::MainWindow() {
     if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_)){
         remote->backgroundProfile=[this](const std::string& id){return radioProgramForItem(id);};
         remote->onWorkerExited=[this](const std::string& id){recoverRemoteMixExit(id);};
+        remote->onFixedStreamWaiting=[this]{statusLabel_->setText("MOTOR AR: aguardando horario FIXO");};
         remote->onStreamConnected=[this]{streamConnected_=true;appendOccurrence("STREAMING_CONECTADO",streamId_);statusLabel_->setText("STREAMING NO AR — motor independente");};
         remote->onStreamFailed=[this](const QString& reason){appendOccurrence("STREAMING_FALHA",streamId_+" | "+reason);statusLabel_->setText("FALHA STREAMING: "+reason);};
         remote->onFlexLimit=[this](const std::string& block,const QString& slot){
@@ -8836,10 +8837,11 @@ void MainWindow::applyFixedFadeVolume(){
     const double faded=master*fixedFadeGain_;
     const bool muted=arOutput_->isMuted();
     arOutput_->setVolume(catarina::filevolume::output(master,directVolumePercent_,fixedFadeGain_));
-    airMix_->setMasterVolume(muted?0.:faded);
-    if(horaMix_)horaMix_->setMasterVolume(muted?0.0:faded);
+    auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);
+    const double mixVolume=remote&&remote->ownsFixedFade()?master:faded;
+    airMix_->setMasterVolume(muted?0.:mixVolume);
+    if(horaMix_)horaMix_->setMasterVolume(muted?0.0:mixVolume);
     if(streamFx_)streamFx_->setMaster(muted?0.0:faded);
-    if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);remote&&remote->streamMode())remote->setMasterVolume(muted?0.:faded);
     if(voiceBackground_)voiceBackground_->setMaster(faded,muted);
     updateProgrammedLeituraVolume(muted?0.0:faded);
 }
@@ -8887,7 +8889,8 @@ void MainWindow::tickFixedSchedule() {
                     const QUrl url(toQt(item.path),QUrl::StrictMode);
                     if(item.durationSeconds>0&&item.durationSeconds<=86400&&url.isValid()&&
                        !url.host().isEmpty()&&url.userInfo().isEmpty()&&(url.scheme()=="http"||url.scheme()=="https"))
-                        prepared=QJsonObject{{"id",toQt(item.id)},{"url",url.toString(QUrl::FullyEncoded)},
+                        prepared=QJsonObject{{"id",toQt(item.id)},{"after",toQt(catarina::mix::rigidWaitPredecessor(timeline_,found->id))},
+                            {"url",url.toString(QUrl::FullyEncoded)},
                             {"end",at.addSecs(item.durationSeconds).toMSecsSinceEpoch()},
                             {"journal",QFileInfo(fixedJournalPath()).absoluteFilePath()}};
                 }
@@ -10047,6 +10050,9 @@ void MainWindow::togglePause() {
     if (!timeline_.hasStarted()) return;
     if(!streamId_.isEmpty()){
         statusLabel_->setText("STREAMING ao vivo: use PRÓXIMO ou STOP para encerrar.");return;
+    }
+    if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);remote&&remote->waitingForFixed()){
+        statusLabel_->setText("AGUARDANDO FIXO: use STOP para cancelar a entrada.");return;
     }
     if(horaMix_ && horaMix_->active()){
         if(horaMix_->paused()){

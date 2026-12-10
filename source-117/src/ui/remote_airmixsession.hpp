@@ -113,7 +113,7 @@ class RemoteAirMixSession final : public AirMixSession {
     bool workerOwned_=false,adopted_=false;
     QString sessionId_;
     QJsonObject rigidGuard_,flexGuard_;
-    bool streamMode_=false,streamConnected_=false;
+    bool streamMode_=false,streamConnected_=false,waitingFixed_=false;
     QString streamMeters_;
     bool volumeTurn_=true;
     qint64 seq_=0,pid_=0,position_=0,duration_=0;
@@ -231,7 +231,7 @@ class RemoteAirMixSession final : public AirMixSession {
         if(receiver&&receiver->onFailure)receiver->onFailure(why);
     }
     void statusFields(const QJsonObject& r){
-        paused_=r.value("paused").toBool();
+        paused_=r.value("paused").toBool();waitingFixed_=r.value("waitingFixed").toBool();
         statusAge_.restart();
         streamConnected_=r.value("streamConnected").toBool();streamMeters_=r.value("streamMeters").toString();
         sessionId_=r.value("session").toString();
@@ -277,6 +277,8 @@ class RemoteAirMixSession final : public AirMixSession {
                 if(onFlexLimit)onFlexLimit(id,e.value("detail").toString());
                 else if(onFailure)onFailure("Limite flexível sem controlador operacional");
                 return;
+            }else if(type=="fixed_stream_wait"){
+                if(onFixedStreamWaiting)onFixedStreamWaiting();
             }else if(type=="fixed_stream_started"){
                 active_=true;paused_=false;streamMode_=true;auxiliary_.clear();
                 rigidGuard_={};flexGuard_={};items_.clear();blocks_.clear();
@@ -468,9 +470,12 @@ public:
     void stopAuxiliary(AirMixSession* p){if(auxiliary_==p)stop();}
     bool engineActive()const{return active_||uncertain_;}
 
+    std::function<void()> onFixedStreamWaiting;
     std::function<void()> onStreamConnected;
     std::function<void(const QString&)> onStreamFailed;
     bool streamMode()const{return streamMode_;}
+    bool waitingForFixed()const{return waitingFixed_;}
+    bool ownsFixedFade()const{return !rigidGuard_.value("slot").toString().isEmpty()||!flexGuard_.value("slot").toString().isEmpty();}
     bool streamConnected()const{return streamConnected_;}
     QString streamMeters()const{return streamMeters_;}
     bool startStream(const std::string& id,const QUrl& url,const QAudioDevice& route,qint64 start,qint64 end,double volume,QString& why){
@@ -579,12 +584,12 @@ public:
     bool manualNext(int fade,QString& why) override{return control({{"op","mix_next"},{"fadeMs",fade}},why);}
     bool manualFadeToBarrier(int fade,QString& why) override{return control({{"op","mix_fade"},{"fadeMs",fade}},why);}
     bool refreshFuture(QString& why) override{
-        if(streamMode_)return true; // a live stream owns no prepared file decks
+        if(streamMode_||waitingFixed_)return true; // no prepared file decks
         if(!control({{"op","mix_refresh"}},why))return false;
         trimToTail();return true;
     }
     bool checkProcessedFuture() override{
-        if(!active_||streamMode_)return true;
+        if(!active_||streamMode_||waitingFixed_)return true;
         if(!workerOwned_||uncertain_)return false;
         QString why;
         const auto r=command({{"op","mix_check_processed"}},why);
@@ -611,7 +616,7 @@ public:
             else {seq_=r.value("seq").toInteger();uncertain_=false;active_=false;}
         }
         if(uncertain_&&(adopted_||worker_.state()!=QProcess::NotRunning)){stopping_=false;return;}
-        auxiliary_.clear();active_=false;paused_=false;uncertain_=false;streamMode_=false;streamConnected_=false;streamMeters_.clear();items_.clear();blocks_.clear();
+        auxiliary_.clear();active_=false;paused_=false;uncertain_=false;streamMode_=false;streamConnected_=false;waitingFixed_=false;streamMeters_.clear();items_.clear();blocks_.clear();
         current_.clear();tail_.clear();file_.clear();lastAudibleId_.clear();statusAge_.invalidate();position_=0;duration_=0;next_.reset();stopping_=false;
     }
     void pause() override{QString why;if(!control({{"op","mix_pause"}},why))failRemote(why);}

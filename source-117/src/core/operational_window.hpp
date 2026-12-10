@@ -16,6 +16,9 @@ OperationalWindow operationalWindow(const Timeline& timeline,
                                     const std::string& anchorId,
                                     std::size_t maximum,
                                     bool includeAnchor);
+// The exact ordinary audio immediately preceding a future rigid block.
+// Empty when the predecessor cannot be used for an autonomous wait.
+std::string rigidWaitPredecessor(const Timeline& timeline,const std::string& blockId);
 // Prove an observed cue prefix without crossing operational barriers.
 bool verifiedRecoveryAdvance(const Timeline& timeline,const std::vector<std::string>& observed);
 // True only if the entire prepared prefix after NO AR is still exact.

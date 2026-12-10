@@ -67,6 +67,18 @@ int main(){try{
     CHECK(f.addBlock(b("B",500,{a("after")})));
     CHECK(f.startFromBeginning());
     CHECK(!verifiedRecoveryAdvance(f,{"m","fixed"}));
+    CHECK(rigidWaitPredecessor(f,"F")=="m");
+    CHECK(rigidWaitPredecessor(f,"A").empty());
+    CHECK(rigidWaitPredecessor(f,"B").empty());
+    CHECK(f.insertItem("A",a("extra"),{},InsertSide::After));
+    CHECK(rigidWaitPredecessor(f,"F")=="extra");
+    CHECK(f.deleteItem("extra"));
+    CHECK(rigidWaitPredecessor(f,"F")=="m");
+    Timeline paused;
+    CHECK(paused.addBlock(b("PA",480,{a("music"),a("pause",ItemType::Pause)})));
+    CHECK(paused.addBlock(b("PF",490,{a("fixed")},BlockType::Musical,true)));
+    CHECK(paused.startFromBeginning());
+    CHECK(rigidWaitPredecessor(paused,"PF").empty());
     auto beforeFixed=operationalWindow(f,"m",10,true);
     CHECK(beforeFixed.items.size()==1 && beforeFixed.stopReason=="Proximo bloco FIXO");
     CHECK(f.next());
@@ -78,6 +90,7 @@ int main(){try{
     CHECK(midnight.addBlock(late));CHECK(midnight.addBlock(early));
     CHECK(midnight.startFromBeginning());
     CHECK(!verifiedRecoveryAdvance(midnight,{"late","early"}));
+    CHECK(rigidWaitPredecessor(midnight,"EARLY").empty());
     const auto reserve=operationalWindow(midnight,"late",8,true);
     CHECK(reserve.items.size()==1 && reserve.items.front().id=="late");
     CHECK(reserve.stopReason=="Mudanca de dia civil");

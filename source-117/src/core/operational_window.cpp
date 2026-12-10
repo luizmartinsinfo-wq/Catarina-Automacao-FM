@@ -60,6 +60,26 @@ OperationalWindow operationalWindow(const Timeline& t,const std::string& anchor,
     out.stopReason="Fim da programacao disponivel";
     return out;
 }
+std::string rigidWaitPredecessor(const Timeline& timeline,const std::string& blockId){
+    const auto current=timeline.currentBlockId();
+    if(!current)return {};
+    const auto& blocks=timeline.blocks();
+    const auto target=std::find_if(blocks.begin(),blocks.end(),[&](const auto& b){return b.id==blockId;});
+    const auto active=std::find_if(blocks.begin(),blocks.end(),[&](const auto& b){return b.id==*current;});
+    if(target==blocks.end()||active==blocks.end()||target<=active||target->date!=active->date||
+       !target->hardStart||target->flexibleStart||target->items.empty())return {};
+    auto it=target;
+    while(it!=active){
+        --it;
+        if(it->date!=target->date)return {};
+        if(it->items.empty())continue;
+        const auto& item=it->items.back();
+        if(item.path.empty()||streaming::isItem(item)||
+           (item.type!=ItemType::Music&&item.type!=ItemType::Vinheta&&item.type!=ItemType::Commercial))return {};
+        return item.id;
+    }
+    return {};
+}
 bool verifiedRecoveryAdvance(const Timeline& timeline,const std::vector<std::string>& observed){
     const auto current=timeline.current();
     if(!current||observed.empty()||observed.size()>8||current->id!=observed.front())return false;
