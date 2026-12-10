@@ -2,6 +2,8 @@
 #include "audio_catalog.hpp"
 #include "registered_folders.hpp"
 #include "legacy_txt_plan.hpp"
+#include "plan_staging.hpp"
+#include "tts_identity.hpp"
 #include <filesystem>
 #include <fstream>
 #include <chrono>
@@ -33,6 +35,23 @@ int main(){
   write(grade/"GRADE.txt","08:00 VHT MUSIC\n");
   auto model=catarina::txt::readWindow(grade,{},"2099-01-01",1,true);
   ck(model.errors.empty()&&model.blocks.size()==1&&model.blocks[0].codes=="VHT MUSIC","model bypasses dated file");
+  // TTS comercial: preserve the sequence, even before WAV generation.
+  write(map/"01-01-2099.txt","08:00 C001;TTS_AC_01;9DAD;TTS_AC_01\n");
+  auto ttsPlan=catarina::txt::readWindow({},map,"2099-01-01",1);
+  ck(ttsPlan.errors.empty()&&ttsPlan.blocks.size()==1,"parse TTS MAPA");
+  SelectionJournal tj;
+  const auto audio=(root/"tts").string();
+  const auto prepared=catarina::staging::prepare(ttsPlan,cat,tj,&reg,false,audio);
+  ck(prepared.ready()&&prepared.blockCount==1&&prepared.itemCount==4&&prepared.missingCount==0,"stage TTS MAPA without generated WAV");
+  const auto& b=prepared.timeline.blocks().front();
+  ck(b.type==catarina::BlockType::Commercial&&b.items.size()==4,"keep commercial block");
+  ck(b.items[0].type==catarina::ItemType::Commercial&&b.items[0].code=="C001","first commercial preserved");
+  ck(b.items[2].type==catarina::ItemType::Commercial&&b.items[2].code=="9DAD","second commercial preserved");
+  for(const auto i:{1,3}){
+    ck(b.items[i].type==catarina::ItemType::Tts&&b.items[i].code=="TTS_AC_01","TTS in commercial sequence");
+    ck(b.items[i].path==catarina::ttsbridge::outputFile(audio,b.items[i].id),"per-occurrence WAV");
+  }
+  ck(b.items[1].id!=b.items[3].id&&b.items[1].path!=b.items[3].path,"repeated TTS must never share WAV");
   fs::remove_all(root);return 0;
  }catch(const std::exception& e){std::cerr<<e.what()<<'\n';fs::remove_all(root);return 1;}
 }
