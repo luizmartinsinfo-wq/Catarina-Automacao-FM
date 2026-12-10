@@ -175,7 +175,52 @@ s=replace_once(s, '    QTimer::singleShot(9000,&window,[&window,stateFolder]{',
     '    QTimer::singleShot(1000,&window,[&window,stateFolder]{')
 changes[p]=s
 
+# TXT MAPA: reuse the same stable per-occurrence TTS path as GRADE.
+# Commercial codes keep precedence, including unavailable/out-of-validity
+# pieces, so a collision cannot silently replace a commercial with speech.
+p = "src/core/plan_staging.cpp"
+s = load(p)
+s = replace_once(s, '''            if(block.source=="GRADE" && !ttsAudioFolder.empty() &&
+               catarina::ttsbridge::validCode(token.token)){''',
+'''            bool commercialTtsCollision=false;
+            if(block.source=="MAPA" && catarina::ttsbridge::validCode(token.token)){
+                for(const auto* record:catalog.byCode(token.token))
+                    if(record->category=="COMERCIAL"){commercialTtsCollision=true;break;}
+                if(registry){
+                    if(const auto* folder=registry->byCode(token.token))
+                        commercialTtsCollision= commercialTtsCollision || folder->category=="COMERCIAL";
+                }
+            }
+            if((block.source=="GRADE" || (block.source=="MAPA" && !commercialTtsCollision)) &&
+               !ttsAudioFolder.empty() && catarina::ttsbridge::validCode(token.token)){''')
+changes[p]=s
+
+p = "tests/tts_staging_test.cpp"
+s = load(p)
+s = replace_once(s, '''    txt.blocks[0].source="MAPA";
+    auto notMapped=catarina::staging::prepare(txt,catalog,journal,nullptr,false,"/tmp/tts_bridge");
+    assert(notMapped.ready() && notMapped.timeline.blocks()[0].items[0].type!=catarina::ItemType::Tts);
+    std::cout<<"OK: token de TXT gera ocorrencia TTS valida sem audio falso, MAPA isolado''',
+'''    auto mapa=b;
+    mapa.source="MAPA";mapa.id="MAPA|2026-11-24|300";
+    mapa.codes="C001 TTS_AC_01 TTS_AC_01 C002";
+    txt.blocks.push_back(mapa);
+    const auto both=catarina::staging::prepare(txt,catalog,journal,nullptr,false,"/tmp/tts_bridge");
+    assert(both.ready() && both.itemCount==5);
+    const auto& mapBlock=both.timeline.blocks()[0];
+    assert(mapBlock.type==catarina::BlockType::Commercial);
+    assert(mapBlock.items[0].code=="C001" && mapBlock.items[3].code=="C002");
+    assert(mapBlock.items[1].type==catarina::ItemType::Tts);
+    assert(mapBlock.items[2].type==catarina::ItemType::Tts);
+    assert(mapBlock.items[1].id!=mapBlock.items[2].id);
+    assert(mapBlock.items[1].path!=mapBlock.items[2].path);
+    assert(mapBlock.items[1].path!=i.path);
+    const auto again=catarina::staging::prepare(txt,catalog,journal,nullptr,false,"/tmp/tts_bridge");
+    assert(again.ready() && again.timeline.blocks()[0].items[1].path==mapBlock.items[1].path);
+    std::cout<<"OK: token TTS na GRADE e MAPA, ordem comercial e identidade por ocorrencia''')
+changes[p]=s
+
 # Write only after all expected anchors are validated.
 for rel, content in changes.items():
     (root/rel).write_text(content,encoding="utf-8")
-print("1.0.17 incremento aplicado: retomada supervisionada pelo sucessor verificado + insercao TTS no MAPA. Sem motor independente/sem importacao TTS MAPA homologada.")
+print("1.0.17 incremento aplicado: retomada supervisionada pelo sucessor verificado + insercao TTS no MAPA. Inclui staging TXT MAPA; motor independente e homologacao ainda pendentes.")
