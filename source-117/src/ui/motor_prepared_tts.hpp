@@ -42,6 +42,22 @@ inline QJsonObject proof(const QString& path,const QString& id,const QString& co
     return {{"path",path},{"id",id},{"code",code},{"day",day},{"signature",signature},
             {"sha",sha},{"size",f.size()},{"modified",f.lastModified().toMSecsSinceEpoch()}};
 }
+// An already issued, ordinary first-generation job. Never invent context,
+// regenerate a stale hour/refrain, or overwrite an existing audio revision.
+inline bool jobMatches(const QString& path,const QString& id,const QString& code,const QString& day,const QString& signature){
+    if(id.isEmpty()||!QDir::isAbsolutePath(path)||!path.endsWith(".wav",Qt::CaseInsensitive)||
+       path.endsWith(".manual.wav",Qt::CaseInsensitive)||!code.startsWith("TTS_",Qt::CaseInsensitive)||signature.size()!=64)return false;
+    const QFileInfo info(path+".job.json");
+    if(info.isSymLink())return false;
+    const auto j=readObject(path+".job.json");
+    return j.value("occurrenceId").toString()==id&&j.value("code").toString()==code&&
+        QDir::cleanPath(j.value("outputPath").toString())==QDir::cleanPath(path)&&
+        j.value("signature").toString()==signature&&j.value("isHour").isBool()&&!j.value("isHour").toBool()&&
+        j.value("dataReferencia").toString()==day&&
+        (j.value("validadeAudio").toString()=="diario"||j.value("validadeAudio").toString()=="permanente")&&
+        !j.value("context").toObject().contains("REFRAO_BINDING")&&
+        !j.value("commandId").toString().isEmpty()&&QDir::isAbsolutePath(j.value("catalogPath").toString());
+}
 inline bool matches(const QJsonObject& p,const QString& day,bool hashAudio){
     return !p.isEmpty()&&p.value("day").toString()==day&&
         proof(p.value("path").toString(),p.value("id").toString(),p.value("code").toString(),day,hashAudio)==p;

@@ -510,10 +510,11 @@ MainWindow::MainWindow() {
         remote->onWorkerExited=[this](const std::string& id){recoverRemoteMixExit(id);};
         remote->onClockStarted=[this](const std::string& id,const QString& minute){
             const auto next=timeline_.upcoming();
-            if(!next||next->id!=id||!isHoraCertaItem(*next)||!timeline_.next())return false;
+            if(!next||next->id!=id||
+               (minute=="TTS"?next->type!=ItemType::Tts:!isHoraCertaItem(*next))||!timeline_.next())return false;
             timeline_.clearQueuedIds();mixRevision_=timeline_.revision();
             QTimer::singleShot(0,this,[this,id,minute]{
-                appendOccurrence("HORA_CERTA_MOTOR",toQt(id)+" | "+minute);
+                appendOccurrence(minute=="TTS"?"TTS_MOTOR":"HORA_CERTA_MOTOR",toQt(id)+" | "+minute);
                 sealThroughCurrentBlock();savePlan();if(recoveryCheckpointWriter_)recoveryCheckpointWriter_();
                 refreshPlaylist();refreshNowPlaying();updateRds();
             });
@@ -522,7 +523,7 @@ MainWindow::MainWindow() {
         remote->onStreamResumed=[this](const QString& previous,std::vector<Item>& items,const std::vector<std::string>& blocks,bool clock){
             const auto current=timeline_.current();
             if(!current||toQt(current->id)!=previous||
-               (clock?!isHoraCertaItem(*current):streamId_!=previous)||
+               (clock?(!isHoraCertaItem(*current)&&current->type!=ItemType::Tts):streamId_!=previous)||
                items.empty()||items.size()!=blocks.size())return false;
             const auto expected=clock?catarina::mix::afterClockWindow(timeline_,items.size()):catarina::mix::afterStreamWindow(timeline_,items.size());
             if(expected.items.size()!=items.size()||expected.blockIds!=blocks)return false;
@@ -7513,7 +7514,7 @@ QJsonObject MainWindow::streamContinuation(const catarina::Timeline& source,cons
 }
 QJsonObject MainWindow::clockContinuation(const catarina::Timeline& source){
     const auto clock=source.current();
-    if(!clock||!isHoraCertaItem(*clock)||unsavedChanges_||!fixedJournalUsable_||!mixOnPlay_||!mixOnPlay_->isChecked())return {};
+    if(!clock||(!isHoraCertaItem(*clock)&&clock->type!=ItemType::Tts)||unsavedChanges_||!fixedJournalUsable_||!mixOnPlay_||!mixOnPlay_->isChecked())return {};
     const auto epoch=QDateTime::currentMSecsSinceEpoch();
     if(streamContinuationContent_!=source.contentToken()||epoch<streamContinuationAt_||epoch-streamContinuationAt_>=30000){
         streamContinuationCache_.clear();streamContinuationContent_=source.contentToken();streamContinuationAt_=epoch;
@@ -7556,6 +7557,21 @@ QJsonObject MainWindow::clockPreparation(const std::string& tailId){
     const auto block=std::find_if(timeline_.blocks().begin(),timeline_.blocks().end(),[&](const auto& b){return b.id==*probe->currentBlockId();});
     if(block==timeline_.blocks().end()||block->date!=toStd(QDate::currentDate().toString(Qt::ISODate)))return {};
     const auto next=clockContinuation(*probe);
+    if(item.type==ItemType::Tts&&!isHoraCertaItem(item)){
+        if(isRefrainTts(item)||backgroundIntroForItem(item.id)>=0)return {};
+        const auto path=toQt(item.path),id=toQt(item.id),code=toQt(item.code);
+        const auto job=catarina::motor_tts::readObject(path+".job.json");
+        const auto sig=job.value("signature").toString();
+        const auto day=QDate::currentDate().toString(Qt::ISODate);
+        if(!catarina::motor_tts::jobMatches(path,id,code,day,sig))return {};
+        std::vector<Item> audio{item};
+        std::vector<catarina::mix::Profile> rules;
+        std::vector<std::optional<catarina::AudioMarkers>> markers;QString why;
+        if(!loadMixData(audio,rules,markers,why)||audio.front().type!=ItemType::Tts)return {};
+        return QJsonObject{{"id",id},{"after",toQt(tailId)},{"command",code},{"block",toQt(block->id)},
+            {"date",day},{"ttsPath",path},{"ttsSignature",sig},
+            {"ttsAudio",motorMixBatch("mix_start",audio,rules,markers,{block->id})},{"next",next}};
+    }
     const QString key=QString("CLOCK_PLAN|")+toQt(tailId)+"|"+toQt(item.id);
     if(streamContinuationCache_.contains(key)){
         auto result=streamContinuationCache_.value(key);result.insert("next",next);return result;
@@ -8421,6 +8437,10 @@ void MainWindow::scanTtsJobs(bool manual,const QString& onlyOccurrenceId){
             // abertura, previsao etc. A hora se fixa no primeiro job da
             // ocorrencia para nao invalidar o WAV a cada virada de minuto.
             const QString jobFile=out+".job.json";
+            // A detached generator may already own this immutable request.
+            QLockFile generationLock(QDir::cleanPath(QFileInfo(out).absoluteFilePath())+".generate.lock");
+            generationLock.setStaleLockTime(0);
+            if(!QDir().mkpath(QFileInfo(out).absolutePath())||!generationLock.tryLock(0))continue;
             QJsonObject previousJob;
             QFile earlierJob(jobFile);
             if(earlierJob.open(QIODevice::ReadOnly)){
@@ -8604,6 +8624,7 @@ void MainWindow::scanTtsJobs(bool manual,const QString& onlyOccurrenceId){
             Item insertedItem=item;
             insertedItem.path=toStd(out);
             const bool revision=out!=originalOut;
+            generationLock.unlock();
             ttsWorker_->start(exe,jobFile,id,[this,id,code=e.code,hour=e.isHour,insertedItem,originalOut,revision](bool processOk,const QString& detail){
                 // Hora Certa pode estar pronta para o minuto FUTURO previsto.
                 // Nao classificar como falha so porque o relogio ainda nao chegou.

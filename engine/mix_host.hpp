@@ -7,6 +7,7 @@
 #include "fixojournal.hpp"
 #include "motor_prepared_tts.hpp"
 #include "motor_clock_bank.hpp"
+#include "tts_worker.hpp"
 #include <QFutureWatcher>
 #include <QtConcurrent/QtConcurrentRun>
 #include "stream_host.hpp"
@@ -52,6 +53,24 @@ class MotorMixHost final {
     bool waitingRigidStream_=false;
     QString lastCueId_;
     QJsonObject clockPlan_;
+    TtsWorker ttsWorker_;
+    QHash<QString,qint64> ttsAttempt_;
+    void prepareTts(const QJsonObject& plan){
+        const auto id=plan.value("id").toString(),path=plan.value("ttsPath").toString(),
+            code=plan.value("command").toString(),signature=plan.value("ttsSignature").toString();
+        if(QFileInfo::exists(path)||QFileInfo::exists(path+".json")||ttsWorker_.running(id)||
+           ttsWorker_.runningCount()>=2||
+           !catarina::motor_tts::jobMatches(path,id,code,today(),signature))return;
+        const auto now=QDateTime::currentMSecsSinceEpoch();
+        if(ttsAttempt_.value(id)>now)return;
+        if(ttsAttempt_.size()>256)ttsAttempt_.clear();
+        ttsAttempt_.insert(id,now+60000);
+        const auto exe=QDir(QCoreApplication::applicationDirPath()).filePath("CatarinaAutomacaoFM.exe");
+        ttsWorker_.start(exe,path+".job.json",id,[this,id](bool ok,QString){
+            event(ok?"tts_generated":"tts_generation_failed",id);
+            if(!ok)ttsAttempt_.insert(id,QDateTime::currentMSecsSinceEpoch()+60000);
+        });
+    }
     QString clockId_,clockBankKey_,previousClockVoice_,previousClockPhrase_;
     std::shared_ptr<catarina::motor_clock::Bank> clockBank_;
     void clearClock(){clockPlan_={};clockId_.clear();}
@@ -396,6 +415,32 @@ class MotorMixHost final {
         clockId_=plan.value("id").toString();lastCueId_=clockId_;
         streamNext_=plan.value("next").toObject();
         const auto now=QTime::currentTime();
+        if(plan.contains("ttsPath")){
+            const auto id=clockId_,path=plan.value("ttsPath").toString(),code=plan.value("command").toString();
+            event("clock_started",id,"TTS");
+            const auto p=catarina::motor_tts::proof(path,id,code,today(),true);
+            if(p.isEmpty()||p.value("signature")!=plan.value("ttsSignature")||
+               !catarina::motor_tts::jobMatches(path,id,code,today(),plan.value("ttsSignature").toString())){
+                event("clock_skipped",id,"TTS pendente ou alterado");finishClock();return;
+            }
+            auto audio=plan.value("ttsAudio").toObject();
+            auto items=audio.value("items").toArray();
+            if(items.size()!=1){event("clock_skipped",id,"TTS sem perfil");finishClock();return;}
+            auto item=items[0].toObject();item.insert("ttsProof",p);items[0]=item;audio.insert("items",items);
+            Batch clips;QString why;
+            const auto dev=findDevice(QByteArray::fromBase64(sessionRoute_.toLatin1()));
+            if(dev.isNull()||!parse(audio,clips,why)||clips.items.size()!=1||clips.items.front().id!=id.toStdString()||
+               clips.items.front().path!=path.toStdString()||clips.items.front().type!=catarina::ItemType::Tts){
+                event("clock_skipped",id,"TTS indisponivel");finishClock();return;
+            }
+            acceptedIds.clear();acceptedIds.insert(id);preparedTts_=clips.ttsProofs;
+            intros.clear();backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();clearReserve();
+            audioRoute_=dev;recoveredId.clear();recoveredOffset=0;lastError.clear();
+            if(!mix.start(clips.items,clips.profiles,dev,commandedVolume_,clips.markers,clips.blocks,why)&&clockId_==id){
+                event("clock_skipped",id,why);finishClock();
+            }
+            return;
+        }
         const auto bank=clockBank_;
         catarina::hora_certa::Sequence sequence;
         if(bank)sequence=catarina::hora_certa::resolveIndexed(bank->registry,bank->indexes,
@@ -452,11 +497,11 @@ public:
         mix.onCue=[this](const std::string& id){
             const auto q=QString::fromStdString(id);
             if(!acceptedIds.contains(q))return false;
-            if(!clockId_.isEmpty())return true; // HCSEG is not a new logical occurrence.
             if(preparedTts_.contains(q)&&!catarina::motor_tts::matches(preparedTts_.value(q),today(),false)){
                 event("prefetch_warning",q,"TTS preparado alterado ou vencido; reproducao recusada");
                 return false;
             }
+            if(!clockId_.isEmpty())return true; // logical occurrence already emitted
             if(!lastVoice_.isEmpty()&&lastVoice_!=q)background.finishVoice(lastVoice_);
             beginIntro(q);background.startVoice(q);lastVoice_=q;
             lastCueId_=q;event("cue",q);return true;
@@ -648,13 +693,21 @@ public:
             if(id.isEmpty()||id.size()>480||after.isEmpty()||after==id||!acceptedIds.contains(after)||
                plan.value("date").toString()!=today()||plan.value("block").toString().isEmpty()||
                plan.value("command").toString().isEmpty())return reject("invalid clock boundary");
-            for(const auto& key:{"registry","catalog","markers"})
+            if(plan.contains("ttsPath")){
+                if(!catarina::motor_tts::jobMatches(plan.value("ttsPath").toString(),id,plan.value("command").toString(),
+                    today(),plan.value("ttsSignature").toString()))return reject("invalid TTS job");
+                const auto items=plan.value("ttsAudio").toObject().value("items").toArray();
+                if(items.size()!=1||items[0].toObject().value("id").toString()!=id||
+                   items[0].toObject().value("path")!=plan.value("ttsPath"))return reject("invalid TTS descriptor");
+            }else for(const auto& key:{"registry","catalog","markers"})
                 if(!QDir::isAbsolutePath(plan.value(key).toString()))return reject("invalid clock catalog path");
             const auto next=plan.value("next").toObject();
             if(!next.isEmpty()){
                 Batch b;QString why;if(!validateStreamNext(next,id,b,why))return reject(why);
             }
-            clockPlan_=plan;prepareClockBank(plan);return status();
+            clockPlan_=plan;
+            if(plan.contains("ttsPath"))prepareTts(plan);else prepareClockBank(plan);
+            return status();
         }
         if(op=="mix_clock_next"){
             if(!queueStopped||clockId_.isEmpty()||r.value("id").toString()!=clockId_)return reject("clock occurrence changed");

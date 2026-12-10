@@ -5,6 +5,9 @@
 
 namespace catarina::mix {
 namespace {
+bool commandBoundary(const Item& i){
+    return forecast::isHoraCertaCommand(i)||(i.type==ItemType::Tts&&i.code.starts_with("TTS_"));
+}
 bool playable(const Item& i) {
     return !streaming::isItem(i) && !i.path.empty() && (i.type==ItemType::Music || i.type==ItemType::Vinheta ||
                                i.type==ItemType::Commercial || i.type==ItemType::Tts ||
@@ -65,7 +68,7 @@ static OperationalWindow afterBoundaryWindow(const Timeline& timeline,std::size_
     OperationalWindow out;
     const auto stream=timeline.current();
     const auto blockId=timeline.currentBlockId();
-    if(!stream||!(clock?forecast::isHoraCertaCommand(*stream):streaming::isItem(*stream))||!blockId||maximum==0||maximum>8)return out;
+    if(!stream||!(clock?commandBoundary(*stream):streaming::isItem(*stream))||!blockId||maximum==0||maximum>8)return out;
     const auto& blocks=timeline.blocks();
     const auto block=std::find_if(blocks.begin(),blocks.end(),[&](const auto& b){return b.id==*blockId;});
     if(block==blocks.end())return out;
@@ -97,7 +100,7 @@ std::optional<Timeline> clockBoundaryAfter(const Timeline& timeline,const std::s
     auto probe=timeline;probe.clearQueuedIds();
     for(auto i=prefix.items.begin();i!=tail;++i)if(!probe.next())return {};
     const auto before=probe.currentBlockId();
-    if(!before||!probe.next()||!probe.current()||!forecast::isHoraCertaCommand(*probe.current()))return {};
+    if(!before||!probe.next()||!probe.current()||!commandBoundary(*probe.current()))return {};
     const auto after=probe.currentBlockId();
     if(!after)return {};
     const auto& blocks=probe.blocks();

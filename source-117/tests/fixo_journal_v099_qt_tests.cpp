@@ -30,6 +30,11 @@ int main(int argc,char** argv) {
     QJsonObject meta{{"occurrenceId","tts1"},{"commandId","cmd"},{"signature",signature},{"audioSha256",sha},{"dataReferencia",date}};
     check(write(wav,audio)&&write(wav+".job.json",QJsonDocument(job).toJson())&&
         write(wav+".json",QJsonDocument(meta).toJson()),"TTS fixture");
+    job.insert("catalogPath",temp.path()+"/catalog.json");
+    check(write(wav+".job.json",QJsonDocument(job).toJson()),"pedido com cadastro");
+    check(catarina::motor_tts::jobMatches(wav,"tts1","TTS_AVISO",date,signature),"pedido ordinario exato");
+    check(!catarina::motor_tts::jobMatches(wav,"tts1","TTS_AVISO","2026-11-19",signature),"pedido de outro dia bloqueado");
+    check(!catarina::motor_tts::jobMatches(wav,"tts2","TTS_AVISO",date,signature),"pedido de outro ID bloqueado");
     const auto p=catarina::motor_tts::proof(wav,"tts1","TTS_AVISO",date,true);
     check(!p.isEmpty()&&catarina::motor_tts::matches(p,date,true),"TTS pronto e autentico");
     check(!catarina::motor_tts::matches(p,"2026-11-19",true),"TTS de outro dia bloqueado");

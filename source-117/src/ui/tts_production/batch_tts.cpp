@@ -173,6 +173,13 @@ int runCatarinaTtsJob(const QString& jobPath,bool validateOnly){
         output.isEmpty()||!output.endsWith(".wav",Qt::CaseInsensitive)||QFileInfo(output).isSymLink()){
         err<<"Pedido TTS invalido: codigo, assinatura ou destino"<<Qt::endl;return 3;
     }
+    // GUI and detached AR worker may request the same occurrence. Exactly
+    // one producer may write its WAV/manifest pair.
+    QLockFile generationLock(QDir::cleanPath(QFileInfo(output).absoluteFilePath())+".generate.lock");
+    generationLock.setStaleLockTime(0);
+    if(!validateOnly&&!generationLock.tryLock(0)){
+        err<<"Geracao desta ocorrencia ja em andamento"<<Qt::endl;return 20;
+    }
     const QString catalogFile=job.value("catalogPath").toString().trimmed();
     if(catalogFile.isEmpty()){
         err<<"Pedido TTS nao informa o cadastro usado pela botoneira"<<Qt::endl;return 4;
@@ -411,6 +418,12 @@ int runCatarinaTtsJob(const QString& jobPath,bool validateOnly){
             std::vector<std::uint8_t>(clipBytes.begin(),clipBytes.end()));
         if(!result){err<<"@REFRAO: formato PCM incompativel"<<Qt::endl;return 19;}
         wav=QByteArray(reinterpret_cast<const char*>(result->data()),qsizetype(result->size()));
+    }
+    // The caller may have published a different request while synthesis was
+    // in flight. Never commit the old audio against the new request.
+    QString latestError;
+    if(readObject(jobPath,latestError)!=job||!latestError.isEmpty()){
+        err<<"Pedido TTS mudou durante a sintese; audio antigo nao publicado"<<Qt::endl;return 17;
     }
     if(!writeAtomic(output,wav,error)){err<<error<<Qt::endl;return 15;}
     QJsonObject meta{{"commandId",commandId},{"signature",signature},

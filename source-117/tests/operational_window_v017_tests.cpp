@@ -147,6 +147,13 @@ int main(){try{
     CHECK(clockFixed.addBlock(b("FIX",490,{clock,a("post")},BlockType::Commercial,true)));
     CHECK(clockFixed.startFromBeginning());
     CHECK(!clockBoundaryAfter(clockFixed,"pre"));
+    Timeline ttsBoundary;
+    Item tts{"tts","TTS_AVISO","Aviso","/tmp/voice.wav",ItemType::Tts,0};
+    CHECK(ttsBoundary.addBlock(b("TTS",480,{a("pretts"),tts,a("posttts")})));
+    CHECK(ttsBoundary.startFromBeginning());
+    const auto ttsProbe=clockBoundaryAfter(ttsBoundary,"pretts");
+    CHECK(ttsProbe&&ttsProbe->current()->id=="tts");
+    CHECK(afterClockWindow(*ttsProbe).items.size()==1&&afterClockWindow(*ttsProbe).items.front().id=="posttts");
     // Ensaiar 65 itens repartidos em 5 blocos: nenhuma perda durante refills.
     Timeline stress;
     for(int k=0;k<5;++k){
