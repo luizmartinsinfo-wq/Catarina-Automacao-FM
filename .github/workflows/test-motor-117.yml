@@ -179,3 +179,25 @@ jobs:
           QT_QPA_PLATFORM=offscreen "$ui" --motor-ipc-check "$name" "$audio"
           "$exe" --request "$name" '{"op":"mix_status"}' | grep -q '"active":false'
           echo 'Real GUI executable exchanged serialized operational mix batch with independent process; no audio or scheduler integration claimed.'
+
+      - name: Verificar sobrevivencia do motor apos encerramento da interface
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          exe=./engine-build/CatarinaMotor.exe
+          ui=./operational-117-build/CatarinaAutomacaoFM.exe
+          name="CatarinaDetachCI-$GITHUB_RUN_ID"
+          tmp="$(mktemp -d)"
+          state="$(cygpath -w "$tmp")"
+          motor="$(cygpath -w "$(realpath "$exe")")"
+          trap 'MSYS2_ARG_CONV_EXCL="*" taskkill.exe /IM CatarinaMotor.exe /F /T >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
+          QT_QPA_PLATFORM=offscreen "$ui" --motor-detach-check "$motor" "$name" "$state"
+          # The GUI executable has exited; its actual production process
+          # wrapper must not have killed the detached worker.
+          for i in {1..20}; do
+            if "$exe" --request "$name" '{"op":"status"}' > "$tmp/status.json"; then break; fi
+            sleep 1
+          done
+          grep -q '"intent":"stop"' "$tmp/status.json"
+          "$exe" --request "$name" '{"op":"mix_status"}' | grep -q '"active":false'
+          echo 'Detached worker survived GUI exit; live audio continuity still requires Windows audio-device testing.'
