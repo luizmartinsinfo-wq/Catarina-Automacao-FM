@@ -1,0 +1,190 @@
+#pragma once
+// Operational mix transport, initially opt-in over local IPC.
+// Reuses the existing AirMixSession rather than a second mix algorithm.
+// A batch does not own GRADE/MAPA scheduling, FIXO, TTS generation or BG.
+#include "airmixsession.hpp"
+#include <QAudioDevice>
+#include <QCoreApplication>
+#include <QDate>
+#include <QDir>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QMediaDevices>
+#include <QSet>
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+class MotorMixHost final {
+    AirMixSession mix;
+    QJsonArray events;
+    qint64 sequence=0;
+    QString lastError, day;
+    QSet<QString> acceptedIds;
+    struct Batch {
+        std::vector<catarina::Item> items;
+        std::vector<catarina::mix::Profile> profiles;
+        std::vector<std::optional<catarina::AudioMarkers>> markers;
+        std::vector<std::string> blocks;
+    };
+    static QString today(){return QDate::currentDate().toString(Qt::ISODate);}
+    static QJsonObject reject(const QString& why){return {{"ok",false},{"error",why}};}
+    static QAudioDevice findDevice(const QByteArray& id){
+        for(const auto& d:QMediaDevices::audioOutputs())if(!id.isEmpty()&&d.id()==id)return d;
+        return {};
+    }
+    void event(const QString& type,const QString& id={},const QString& detail={}){
+        events.append(QJsonObject{{"seq",++sequence},{"type",type},{"id",id},{"detail",detail}});
+        while(events.size()>128)events.removeFirst();
+    }
+    static bool integer(const QJsonObject& o,const char* key,qint64& n,qint64 lo,qint64 hi){
+        const auto v=o.value(QLatin1String(key));
+        if(!v.isDouble())return false;
+        const auto x=v.toDouble();
+        if(!std::isfinite(x)||x<double(lo)||x>double(hi)||std::floor(x)!=x)return false;
+        n=static_cast<qint64>(x);return true;
+    }
+    static bool parse(const QJsonObject& request,Batch& out,QString& why){
+        if(request.value("date").toString()!=today()){why="batch must be dated today";return false;}
+        const auto a=request.value("items").toArray();
+        if(a.isEmpty()||a.size()>8){why="batch requires 1 to 8 items";return false;}
+        QSet<QString> ids;
+        for(const auto& v:a){
+            if(!v.isObject()){why="invalid batch item";return false;}
+            const auto o=v.toObject();
+            const auto id=o.value("id").toString(), path=o.value("path").toString(), block=o.value("block").toString();
+            qint64 type=-1;
+            if(id.isEmpty()||id.size()>512||ids.contains(id)||block.isEmpty()||block.size()>512||
+               path.size()>32768||!QDir::isAbsolutePath(path)||
+               !integer(o,"type",type,0,7)||type==4||type==5){
+                why="invalid or unsupported occurrence";return false;
+            }
+            const QFileInfo info(path);
+            if(!info.isFile()||!info.isReadable()){why="audio unavailable: "+path;return false;}
+            if(!o.value("profile").isObject()){why="explicit mix profile required";return false;}
+            const auto p=o.value("profile").toObject();
+            qint64 style,overlap,duck,fadeIn,fadeOut;
+            if(!integer(p,"style",style,0,3)||!integer(p,"overlapMs",overlap,0,3600000)||
+               !integer(p,"duckDb",duck,0,36)||!integer(p,"fadeInMs",fadeIn,0,3600000)||
+               !integer(p,"fadeOutMs",fadeOut,0,3600000)||!p.value("protectSpeech").isBool()){
+                why="invalid mix profile";return false;
+            }
+            catarina::mix::Profile profile{static_cast<catarina::mix::Style>(style),overlap,
+                static_cast<int>(duck),fadeIn,fadeOut,p.value("protectSpeech").toBool()};
+            std::string error;
+            if(!catarina::mix::validProfile(profile,error)){why=QString::fromStdString(error);return false;}
+            std::optional<catarina::AudioMarkers> marker;
+            if(o.contains("markers")&&!o.value("markers").isNull()){
+                if(!o.value("markers").isObject()){why="invalid markers";return false;}
+                const auto m=o.value("markers").toObject();
+                catarina::AudioMarkers x;
+                x.recordId=m.value("recordId").toString().toStdString();
+                qint64 start;
+                if(!integer(m,"usefulStartMs",start,0,86400000)){why="invalid useful start";return false;}
+                x.usefulStartMs=start;
+                const auto readOptional=[&](const char* key,std::optional<std::int64_t>& target){
+                    if(!m.contains(QLatin1String(key))||m.value(QLatin1String(key)).isNull())return true;
+                    qint64 t;if(!integer(m,key,t,0,86400000))return false;target=t;return true;
+                };
+                if(!readOptional("usefulEndMs",x.usefulEndMs)||!readOptional("mixPointMs",x.mixPointMs)||
+                   !readOptional("mixInDurationMs",x.mixInDurationMs)||!readOptional("introEndMs",x.introEndMs)||
+                   !catarina::validateMarkers(x,std::nullopt,error)){
+                    why=error.empty()?QString("invalid markers"):QString::fromStdString(error);return false;
+                }
+                marker=x;
+            }
+            ids.insert(id);
+            out.items.push_back({id.toStdString(),o.value("code").toString().toStdString(),
+                o.value("title").toString().toStdString(),path.toStdString(),
+                static_cast<catarina::ItemType>(type),0});
+            out.profiles.push_back(profile);out.markers.push_back(marker);out.blocks.push_back(block.toStdString());
+        }
+        return true;
+    }
+public:
+    MotorMixHost(){
+        mix.onCue=[this](const std::string& id){
+            const auto q=QString::fromStdString(id);
+            if(!acceptedIds.contains(q))return false;
+            event("cue",q);return true;
+        };
+        mix.onAudioStarted=[this](const catarina::Item& item){event("audio_started",QString::fromStdString(item.id));};
+        mix.onComplete=[this]{event("complete");};
+        mix.onFailure=[this](const QString& why){lastError=why;event("failure",{},why);};
+        mix.onNeedMore=[this](const std::string& tail){event("need_more",QString::fromStdString(tail));};
+        mix.onQueueExtended=[this](const std::vector<std::string>& ids){
+            return std::all_of(ids.begin(),ids.end(),[this](const auto& id){return acceptedIds.contains(QString::fromStdString(id));});
+        };
+        mix.isSequenceStillSafe=[this]{return day==today();};
+        mix.onPrefetchWarning=[this](const QString& why){event("prefetch_warning",{},why);};
+    }
+    bool active() const{return mix.active();}
+    void stop(){mix.stop();acceptedIds.clear();event("stop");}
+    QJsonObject status(qint64 after=0) const {
+        QJsonArray visible;
+        for(const auto& v:events)if(v.toObject().value("seq").toInteger()>after)visible.append(v);
+        const auto first=events.isEmpty()?sequence+1:events.first().toObject().value("seq").toInteger();
+        return {{"ok",true},{"active",mix.active()},{"paused",mix.paused()},
+            {"current",QString::fromStdString(mix.currentCueItemId())},
+            {"position",mix.currentPosition()},{"duration",mix.currentDuration()},
+            {"tail",QString::fromStdString(mix.lastQueuedId())},
+            {"error",lastError},{"seq",sequence},{"eventsLost",after<first-1},{"events",visible},
+            {"pid",QCoreApplication::applicationPid()}};
+    }
+    QJsonObject request(const QJsonObject& r,bool queueStopped){
+        const auto op=r.value("op").toString();
+        if(op=="mix_status")return status(r.value("after").toInteger());
+        if(op=="mix_stop"){stop();return status();}
+        if(op=="mix_validate"||op=="mix_start"||op=="mix_append"){
+            Batch batch;QString why;
+            if(!parse(r,batch,why))return reject(why);
+            if(op=="mix_validate")return {{"ok",true},{"count",static_cast<int>(batch.items.size())}};
+            if(!queueStopped)return reject("single-player queue owns audio");
+            if(op=="mix_start"){
+                if(mix.active())return reject("mix already active");
+                const auto dev=findDevice(QByteArray::fromBase64(r.value("route").toString().toLatin1()));
+                const auto volume=r.value("volume");
+                if(dev.isNull()||!volume.isDouble()||volume.toDouble()<0||volume.toDouble()>1)
+                    return reject("explicit valid route and volume required");
+                acceptedIds.clear();lastError.clear();day=today();
+                for(const auto& item:batch.items)acceptedIds.insert(QString::fromStdString(item.id));
+                if(!mix.start(batch.items,batch.profiles,dev,volume.toDouble(),batch.markers,batch.blocks,why)){
+                    mix.stop();acceptedIds.clear();return reject(why.isEmpty()?lastError:why);
+                }
+                event("start");return status();
+            }
+            if(!mix.active()||day!=today()||r.value("tail").toString()!=QString::fromStdString(mix.lastQueuedId()))
+                return reject("stale or inactive mix tail");
+            for(const auto& item:batch.items)if(acceptedIds.contains(QString::fromStdString(item.id)))
+                return reject("duplicate occurrence");
+            if(acceptedIds.size()+batch.items.size()>10000)return reject("batch identity budget exceeded");
+            for(const auto& item:batch.items)acceptedIds.insert(QString::fromStdString(item.id));
+            if(!mix.append(batch.items,batch.profiles,batch.markers,batch.blocks,why,r.value("manualAfterLoop").toBool())){
+                for(const auto& item:batch.items)acceptedIds.remove(QString::fromStdString(item.id));
+                return reject(why);
+            }
+            return status();
+        }
+        if(!mix.active())return reject("no active mix");
+        if(op=="mix_pause")mix.pause();
+        else if(op=="mix_resume")mix.resume();
+        else if(op=="mix_volume"){
+            const auto v=r.value("volume");if(!v.isDouble()||v.toDouble()<0||v.toDouble()>1)return reject("invalid volume");
+            mix.setMasterVolume(v.toDouble());
+        }else if(op=="mix_next"||op=="mix_fade"){
+            qint64 fade;QString why;
+            if(!integer(r,"fadeMs",fade,0,10000))return reject("invalid fade");
+            if(!(op=="mix_next"?mix.manualNext(int(fade),why):mix.manualFadeToBarrier(int(fade),why)))return reject(why);
+        }else if(op=="mix_seek"){
+            qint64 value;QString why;
+            if(!integer(r,"permille",value,0,1000)||!mix.seekCurrentMusic(r.value("id").toString().toStdString(),int(value),why))
+                return reject(why.isEmpty()?QString("invalid seek"):why);
+        }else if(op=="mix_refresh"){
+            QString why;if(!mix.refreshFuture(why))return reject(why);
+        }else return reject("unknown mix op");
+        return status();
+    }
+};
