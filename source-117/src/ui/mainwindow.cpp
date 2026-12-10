@@ -388,7 +388,8 @@ MainWindow::MainWindow() {
     airMix_ = QCoreApplication::arguments().contains("--motor-ar")
         ? static_cast<AirMixSession*>(new RemoteAirMixSession(this))
         : new AirMixSession(this);
-    horaMix_ = new AirMixSession(this);
+    if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_))horaMix_=new RemoteHourMixSession(remote,this);
+    else horaMix_=new AirMixSession(this);
     voiceBackground_=new ProgramBackground(this);
     previewBackground_=new ProgramBackground(this);
     prePlayer_ = new QMediaPlayer(this);
@@ -407,7 +408,7 @@ MainWindow::MainWindow() {
         if(!timeline_.hasStarted())return false;
         const auto current=timeline_.current();
         if(current && current->id==id){
-            beginBackgroundVoice(id);
+            if(!dynamic_cast<RemoteAirMixSession*>(airMix_))beginBackgroundVoice(id);
             QTimer::singleShot(0,this,[this]{updateRds();});
             return true; // primeiro audio do lote
         }
@@ -416,8 +417,10 @@ MainWindow::MainWindow() {
         if(!timeline_.next())return false;
         // O proximo cue pode ser locucao ou musica. Encerrar o BG anterior
         // sem afetar o audio que esta entrando.
-        if(voiceBackground_ && current)voiceBackground_->finishVoice(toQt(current->id));
-        beginBackgroundVoice(id);
+        if(!dynamic_cast<RemoteAirMixSession*>(airMix_)){
+            if(voiceBackground_ && current)voiceBackground_->finishVoice(toQt(current->id));
+            beginBackgroundVoice(id);
+        }
         mixRevision_=timeline_.revision();
         // AVANCO EM MEMORIA apenas: nenhum disco ou redesenho antes do play().
         // A timeline e a protecao dos IDs continuam validas. O historico
@@ -496,12 +499,13 @@ MainWindow::MainWindow() {
         playCurrentOrSkip();
     };
     airMix_->onVoiceIntroMs=[this](const std::string& id){return backgroundIntroForItem(id);};
-    airMix_->onVoiceIntro=[this](const std::string& id){beginBackgroundIntro(id);};
+    airMix_->onVoiceIntro=[this](const std::string& id){if(!dynamic_cast<RemoteAirMixSession*>(airMix_))beginBackgroundIntro(id);};
     airMix_->onVoiceFinished=[this](const std::string& id){
-        if(voiceBackground_)voiceBackground_->finishVoice(toQt(id));
+        if(voiceBackground_&&!dynamic_cast<RemoteAirMixSession*>(airMix_))voiceBackground_->finishVoice(toQt(id));
     };
     airMix_->onFailure=[this](const QString& why){ mixSessionFailed(why); };
     if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_)){
+        remote->backgroundProfile=[this](const std::string& id){return radioProgramForItem(id);};
         remote->onWorkerExited=[this](const std::string& id){recoverRemoteMixExit(id);};
         remote->onStreamConnected=[this]{streamConnected_=true;appendOccurrence("STREAMING_CONECTADO",streamId_);statusLabel_->setText("STREAMING NO AR — motor independente");};
         remote->onStreamFailed=[this](const QString& reason){appendOccurrence("STREAMING_FALHA",streamId_+" | "+reason);statusLabel_->setText("FALHA STREAMING: "+reason);};
@@ -8821,7 +8825,7 @@ void MainWindow::tickFixedSchedule() {
     catarina::performance::Scope monitorScope(performanceMonitor_,catarina::performance::Operation::Fixed);
     auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);
     const auto clearRemoteGuard=[&]{
-        if(remote&&remote->active()){QString why;remote->syncRigidGuard({}, {},0,1.,why);
+        if(remote&&remote->engineActive()){QString why;remote->syncRigidGuard({}, {},0,1.,why);
             remote->syncFlexGuard({}, {},0,0,1.,why);}
     };
     if(arDeviceNeedsConfirmation_ || !fixedJournalUsable_){clearRemoteGuard();setFixedFadeGain(1.0);return;}
@@ -8837,7 +8841,7 @@ void MainWindow::tickFixedSchedule() {
     // de tolerancia, nunca antes da hora nominal. Nao altera o disparo.
     std::optional<std::int64_t> deadline;
     if(rigid)deadline=rigid->millisecondsUntil;
-    if(remote&&remote->active()){
+    if(remote&&remote->engineActive()){
         if(rigid&&rigid->millisecondsUntil>0){
             const auto found=std::find_if(timeline_.blocks().begin(),timeline_.blocks().end(),
                 [&](const auto& b){return b.id==rigid->blockId;});
@@ -9583,6 +9587,9 @@ void MainWindow::playCurrentOrSkip(const QString& initialDate) {
             if(!horaMix_->start(clips,rules,arOutput_->device(),
                     arOutput_->isMuted()?0.0:arVolume_->value()/100.0,
                     markers,blockIds,startError)){
+                if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);remote&&remote->engineActive()){
+                    mixSessionFailed("Hora Certa: estado do motor AR incerto. "+startError);return;
+                }
                 horaCertaActive_=false;horaCertaTrechos_.clear();
                 horaCertaOcorrencia_.clear();horaCertaDeviceId_.clear();horaCertaNextItemId_.clear();horaCertaAdvancedToNext_=false;
                 appendOccurrence("HORA_CERTA_PENDENTE",
