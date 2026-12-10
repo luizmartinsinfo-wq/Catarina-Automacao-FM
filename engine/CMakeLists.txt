@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.21)
+project(CatarinaMotor LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(Qt6 REQUIRED COMPONENTS Core Network Multimedia)
+add_executable(CatarinaMotor main.cpp)
+target_link_libraries(CatarinaMotor PRIVATE Qt6::Core Qt6::Network Qt6::Multimedia)
