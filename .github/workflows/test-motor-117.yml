@@ -32,7 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           cmake -S engine -B engine-build -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build engine-build
+          cmake --build engine-build --target CatarinaMotor --parallel 4
       - name: Testar IPC, processo exclusivo e STOP persistente (sem dispositivo de audio)
         shell: msys2 {0}
         run: |
@@ -49,6 +49,19 @@ jobs:
             sleep 1
           done
           grep -q '"intent":"stop"' "$tmp/status.json"
+          # Validate the real mixer IPC contract without requiring a sound card.
+          "$exe" --request "$name" '{"op":"mix_status"}' | grep -q '"active":false'
+          printf 'test file for contract validation only' > "$tmp/mix-fixture.wav"
+          audio="$(cygpath -m "$tmp/mix-fixture.wav")"
+          date="$(date +%F)"
+          item="$(printf '{"id":"ci-1","code":"TEST","title":"TEST","path":"%s","block":"GRADE-CI","type":0,"profile":{"style":3,"overlapMs":2000,"duckDb":0,"fadeInMs":0,"fadeOutMs":0,"protectSpeech":false},"markers":{"recordId":"test","usefulStartMs":0}}' "$audio")"
+          batch="$(printf '{"op":"mix_validate","date":"%s","items":[%s]}' "$date" "$item")"
+          "$exe" --request "$name" "$batch" | grep -q '"count":1'
+          duplicate="$(printf '{"op":"mix_validate","date":"%s","items":[%s,%s]}' "$date" "$item" "$item")"
+          if "$exe" --request "$name" "$duplicate"; then echo 'Duplicate mix occurrence accepted'; exit 1; fi
+          if "$exe" --request "$name" '{"op":"mix_validate","date":"invalid","items":[]}'; then echo 'Invalid batch accepted'; exit 1; fi
+          if "$exe" --request "$name" '{"op":"mix_resume"}'; then echo 'Inactive mix resumed'; exit 1; fi
+          "$exe" --request "$name" '{"op":"mix_stop"}' | grep -q '"active":false'
           first="$("$exe" --request "$name" '{"op":"status"}')"
           second="$("$exe" --request "$name" '{"op":"status"}')"
           test "$first" = "$second"
