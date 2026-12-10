@@ -14,6 +14,7 @@
 #include <QSet>
 #include <QHash>
 #include <QUuid>
+#include <QTimer>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -203,6 +204,16 @@ public:
             }
             if(live.size()>16)return reject("live snapshot exceeds recovery window");
             auto result=status(sequence);result.insert("live",live);return result;
+        }
+        if(r.contains("expectedSession")&&r.value("expectedSession").toString()!=sessionId_)
+            return reject("stale session token");
+        if(op=="mix_release_idle"){
+            if(!queueStopped||mix.active()||sessionId_.isEmpty()||
+               r.value("expectedSession").toString()!=sessionId_)
+                return reject("motor is not idle or session token mismatch");
+            // Allow the successful acknowledgement to flush before exit.
+            QTimer::singleShot(100,QCoreApplication::instance(),[]{QCoreApplication::quit();});
+            return status();
         }
         if(op=="mix_stop"){stop();return status();}
         if(op=="mix_validate"||op=="mix_start"||op=="mix_append"){
