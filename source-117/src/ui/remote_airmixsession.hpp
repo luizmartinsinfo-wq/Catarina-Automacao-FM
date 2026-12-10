@@ -429,6 +429,7 @@ public:
     bool manualNext(int fade,QString& why) override{return control({{"op","mix_next"},{"fadeMs",fade}},why);}
     bool manualFadeToBarrier(int fade,QString& why) override{return control({{"op","mix_fade"},{"fadeMs",fade}},why);}
     bool refreshFuture(QString& why) override{
+        if(streamMode_)return true; // a live stream owns no prepared file decks
         if(!control({{"op","mix_refresh"}},why))return false;
         trimToTail();return true;
     }
