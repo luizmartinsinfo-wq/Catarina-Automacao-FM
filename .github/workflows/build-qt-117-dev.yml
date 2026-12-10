@@ -133,6 +133,7 @@ jobs:
           if ($env:OFFLINE_VALIDATION -eq 'true') {
             @'
           PACOTE DE TESTE FORA DO AR - NAO E UMA ENTREGA OPERACIONAL COMPLETA.
+          Revisao: diagnostico visivel do reinicio da interface e verificacao direta da sessao do motor no clique.
           Use o atalho Catarina Automacao FM - Motor independente (TESTE) em um PC separado.
           O atalho normal mantem o modo anterior. A reserva autonoma ainda e limitada;
           a geracao de novos pedidos TTS e a continuidade integral sem interface nao estao completas.
