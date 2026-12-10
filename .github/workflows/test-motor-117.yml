@@ -4,6 +4,8 @@ on:
     branches: [qt-1.0.17-motor-independente-tts-mapa]
     paths:
       - '.github/workflows/test-motor-117.yml'
+      - 'engine/**'
+      - 'source-117/**'
   workflow_dispatch:
 concurrency:
   group: catarina-117-windows-local

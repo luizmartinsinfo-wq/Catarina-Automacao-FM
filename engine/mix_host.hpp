@@ -37,7 +37,7 @@ class MotorMixHost final {
         if(backgrounds_.contains(id))background.startIntro(id,backgrounds_.value(id),voiceFiles_.value(id),audioRoute_);
     }
     QJsonArray events;
-    qint64 sequence=0;
+    qint64 sequence=0, sessionStartSequence_=0;
     QString lastError, day, recoveredId, sessionId_, sessionRoute_;
     qint64 recoveredOffset=0;
     QTimer fixedClock_;
@@ -264,9 +264,30 @@ public:
             if(!mix.active()||mix.paused()||sessionId_.isEmpty()||day!=today()||
                r.value("session").toString()!=sessionId_||
                r.value("route").toString()!=sessionRoute_||
-               r.value("current").toString()!=QString::fromStdString(mix.currentCueItemId())||
                mix.currentDuration()<=0)
                 return reject("live session does not match recovery checkpoint");
+            const auto checkpointId=r.value("current").toString();
+            const auto liveId=QString::fromStdString(mix.currentCueItemId());
+            if(checkpointId.isEmpty()||liveId.isEmpty())return reject("missing recovery occurrence");
+            QJsonArray advance;
+            if(checkpointId==liveId)advance.append(liveId);
+            else{
+                // Prove forward movement using actual cues from this session.
+                bool found=false;
+                for(const auto& value:events){
+                    const auto e=value.toObject();
+                    if(e.value("seq").toInteger()<=sessionStartSequence_)continue;
+                    const auto type=e.value("type").toString(),id=e.value("id").toString();
+                    if(type=="cue"&&id==checkpointId){advance=QJsonArray{};advance.append(id);found=true;continue;}
+                    if(!found)continue;
+                    if(type=="stop"||type=="complete"||type=="failure"||type=="fixed_due"||type=="fixed_flex_limit"||type=="stream_start"){
+                        found=false;advance=QJsonArray{};continue;
+                    }
+                    if(type=="cue")advance.append(id);
+                }
+                if(!found||advance.size()<2||advance.size()>8||advance.last().toString()!=liveId)
+                    return reject("live advancement not proven");
+            }
             auto items=mix.liveItems();auto blocks=mix.liveBlocks();
             if(items.empty()||items.size()!=blocks.size())return reject("invalid live snapshot");
             if(!reserve_.items.empty()){
@@ -288,7 +309,7 @@ public:
                     {"block",QString::fromStdString(blocks[n])},{"type",int(item.type)}});
             }
             if(live.size()>16)return reject("live snapshot exceeds recovery window");
-            auto result=status(sequence);result.insert("live",live);return result;
+            auto result=status(sequence);result.insert("live",live);result.insert("advance",advance);return result;
         }
         if(r.contains("expectedSession")&&r.value("expectedSession").toString()!=sessionId_)
             return reject("stale session token");
@@ -343,6 +364,7 @@ public:
                 }
                 acceptedIds.clear();intros=batch.intros;backgrounds_=batch.backgrounds;voiceFiles_=batch.voiceFiles;audioRoute_=dev;lastVoice_.clear();lastError.clear();day=today();
                 commandedVolume_=volume.toDouble();clearRigidGuard();clearFlexGuard();
+                sessionStartSequence_=sequence;
                 sessionId_=QUuid::createUuid().toString(QUuid::WithoutBraces);
                 sessionRoute_=QString::fromLatin1(dev.id().toBase64());
                 recoveredId=offset>0?QString::fromStdString(batch.items.front().id):QString();

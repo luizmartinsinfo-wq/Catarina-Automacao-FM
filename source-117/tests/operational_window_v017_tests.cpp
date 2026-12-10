@@ -24,6 +24,12 @@ int main(){try{
     CHECK(t.addBlock(b("P",520,{a("pause",ItemType::Pause),a("f")})));
     CHECK(t.addBlock(b("G3",530,{a("g")})));
     CHECK(t.startFromBeginning());
+    CHECK(verifiedRecoveryAdvance(t,{"a"}));
+    CHECK(verifiedRecoveryAdvance(t,{"a","v","b","c1"}));
+    CHECK(!verifiedRecoveryAdvance(t,{"a","b"}));
+    CHECK(!verifiedRecoveryAdvance(t,{"v","a"}));
+    CHECK(!verifiedRecoveryAdvance(t,{"a","v","b","c1","c2","d","e","pause"}));
+    CHECK(!verifiedRecoveryAdvance(t,{}));
     auto w=operationalWindow(t,"a",16,true);
     CHECK(w.items.size()==7 && w.blockIds.size()==7);
     CHECK(w.items[0].id=="a" && w.items[2].id=="b");
@@ -60,6 +66,7 @@ int main(){try{
     CHECK(f.addBlock(b("F",490,{a("fixed",ItemType::Commercial)},BlockType::Commercial,true)));
     CHECK(f.addBlock(b("B",500,{a("after")})));
     CHECK(f.startFromBeginning());
+    CHECK(!verifiedRecoveryAdvance(f,{"m","fixed"}));
     auto beforeFixed=operationalWindow(f,"m",10,true);
     CHECK(beforeFixed.items.size()==1 && beforeFixed.stopReason=="Proximo bloco FIXO");
     CHECK(f.next());
@@ -70,6 +77,7 @@ int main(){try{
     auto early=b("EARLY",0,{a("early")});early.date="2026-11-19";
     CHECK(midnight.addBlock(late));CHECK(midnight.addBlock(early));
     CHECK(midnight.startFromBeginning());
+    CHECK(!verifiedRecoveryAdvance(midnight,{"late","early"}));
     const auto reserve=operationalWindow(midnight,"late",8,true);
     CHECK(reserve.items.size()==1 && reserve.items.front().id=="late");
     CHECK(reserve.stopReason=="Mudanca de dia civil");

@@ -16,6 +16,8 @@ OperationalWindow operationalWindow(const Timeline& timeline,
                                     const std::string& anchorId,
                                     std::size_t maximum,
                                     bool includeAnchor);
+// Prove an observed cue prefix without crossing operational barriers.
+bool verifiedRecoveryAdvance(const Timeline& timeline,const std::vector<std::string>& observed);
 // True only if the entire prepared prefix after NO AR is still exact.
 // A zero-length future must be refreshed to discover a new insertion.
 bool preparedFutureMatches(const Timeline& timeline, const std::vector<Item>& prepared,

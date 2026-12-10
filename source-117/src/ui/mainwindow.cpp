@@ -8574,18 +8574,32 @@ void MainWindow::offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QSt
             const auto snapshot=remote->inspectSurvivingSession(token,previous,arSelectedDeviceId_,motorWhy);
             if(snapshot.value("ok").toBool()){
                 const auto live=snapshot.value("live").toArray();
-                const auto currentId=toStd(previous);
+                const auto checkpointId=toStd(previous);
+                const auto currentId=toStd(snapshot.value("current").toString());
                 const bool sameDay=std::any_of(timeline_.blocks().begin(),timeline_.blocks().end(),
                     [&](const auto& b){return b.date==today&&std::any_of(b.items.begin(),b.items.end(),
-                        [&](const auto& item){return item.id==currentId;});});
+                        [&](const auto& item){return item.id==checkpointId;});});
                 if(!sameDay||live.isEmpty()||live.size()>16||!timeline_.startFromBeginning()){
                     rejected("sessão remota ativa, mas a ocorrência local não corresponde");return;
                 }
                 int count=0;
-                while(timeline_.current()&&timeline_.current()->id!=currentId&&count++<100000)
+                while(timeline_.current()&&timeline_.current()->id!=checkpointId&&count++<100000)
                     if(!timeline_.next())break;
+                std::vector<std::string> observed;
+                const auto advanced=snapshot.value("advance").toArray();
+                if(advanced.size()<=8)for(const auto& cue:advanced)observed.push_back(toStd(cue.toString()));
+                bool proven=!observed.empty()&&observed.back()==currentId&&
+                    catarina::mix::verifiedRecoveryAdvance(timeline_,observed);
+                for(const auto& id:observed)if(backgroundIntroForItem(id)>=0)proven=false;
+                if(!proven){
+                    timeline_.stop();timeline_.clearQueuedIds();
+                    rejected("avanço da sessão remota não comprovado");
+                    refreshPlaylist();refreshNowPlaying();return;
+                }
+                for(std::size_t n=1;n<observed.size();++n)
+                    if(!timeline_.next()){proven=false;break;}
                 const auto window=catarina::mix::operationalWindow(timeline_,currentId,std::size_t(live.size()),true);
-                bool valid=timeline_.current()&&timeline_.current()->id==currentId&&
+                bool valid=proven&&timeline_.current()&&timeline_.current()->id==currentId&&
                     window.items.size()==std::size_t(live.size());
                 std::vector<std::string> ids;
                 for(qsizetype k=0;valid&&k<live.size();++k){
@@ -8604,7 +8618,7 @@ void MainWindow::offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QSt
                 }
                 recoveryReady_=false;recoveryHold_=false;mixRevision_=timeline_.revision();
                 if(scanningDurations_)finishDurationScan("reconexao ao motor AR");
-                appendOccurrence("MOTOR_AR_RECONECTADO",previous+" | sessão preservada");
+                appendOccurrence("MOTOR_AR_RECONECTADO",previous+" -> "+toQt(currentId)+" | sessão preservada");
                 if(recoveryCheckpointWriter_)recoveryCheckpointWriter_();
                 refreshPlaylist();refreshNowPlaying();updateRds();
                 tickFixedSchedule();

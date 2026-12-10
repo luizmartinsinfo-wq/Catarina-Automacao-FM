@@ -60,6 +60,17 @@ OperationalWindow operationalWindow(const Timeline& t,const std::string& anchor,
     out.stopReason="Fim da programacao disponivel";
     return out;
 }
+bool verifiedRecoveryAdvance(const Timeline& timeline,const std::vector<std::string>& observed){
+    const auto current=timeline.current();
+    if(!current||observed.empty()||observed.size()>8||current->id!=observed.front())return false;
+    const auto expected=operationalWindow(timeline,current->id,observed.size(),true);
+    if(expected.items.size()!=observed.size())return false;
+    for(std::size_t i=0;i<observed.size();++i){
+        const auto& item=expected.items[i];
+        if(item.id!=observed[i]||(item.type!=ItemType::Music&&item.type!=ItemType::Vinheta&&item.type!=ItemType::Commercial))return false;
+    }
+    return true;
+}
 bool preparedFutureMatches(const Timeline& timeline, const std::vector<Item>& prepared,
                            const std::vector<std::string>& blockIds){
     if(prepared.size()<2 || prepared.size()>16 || blockIds.size()!=prepared.size())return false;
