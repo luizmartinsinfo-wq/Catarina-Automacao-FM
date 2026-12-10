@@ -3,6 +3,8 @@
 // Reuses the existing AirMixSession rather than a second mix algorithm.
 // A batch does not own GRADE/MAPA scheduling, FIXO, TTS generation or BG.
 #include "airmixsession.hpp"
+#include "fixed_fade.hpp"
+#include <QDateTime>
 #include <QAudioDevice>
 #include <QCoreApplication>
 #include <QDate>
@@ -27,6 +29,25 @@ class MotorMixHost final {
     qint64 sequence=0;
     QString lastError, day, recoveredId, sessionId_, sessionRoute_;
     qint64 recoveredOffset=0;
+    QTimer fixedClock_;
+    QString rigidSlot_,rigidBlock_;
+    qint64 rigidDeadline_=0;
+    double commandedVolume_=1.0,rigidBaseVolume_=1.0;
+    void clearRigidGuard(){
+        rigidSlot_.clear();rigidBlock_.clear();rigidDeadline_=0;
+        mix.setMasterVolume(commandedVolume_);
+    }
+    void tickRigidGuard(){
+        if(!mix.active()||mix.paused()||rigidDeadline_<=0)return;
+        if(day!=today()){clearRigidGuard();return;}
+        const auto remaining=rigidDeadline_-QDateTime::currentMSecsSinceEpoch();
+        const auto cap=rigidBaseVolume_*catarina::fixedfade::gain(remaining);
+        mix.setMasterVolume(std::min(commandedVolume_,cap));
+        if(remaining>0)return;
+        const auto slot=rigidSlot_,block=rigidBlock_;
+        clearReserve();mix.stop();clearRigidGuard();
+        event("fixed_due",block,slot);
+    }
     QSet<QString> acceptedIds;
     QHash<QString,int> intros;
     struct Batch {
@@ -132,14 +153,17 @@ class MotorMixHost final {
     }
 public:
     MotorMixHost(){
+        fixedClock_.setInterval(40);fixedClock_.setTimerType(Qt::PreciseTimer);
+        QObject::connect(&fixedClock_,&QTimer::timeout,&fixedClock_,[this]{tickRigidGuard();});
+        fixedClock_.start();
         mix.onCue=[this](const std::string& id){
             const auto q=QString::fromStdString(id);
             if(!acceptedIds.contains(q))return false;
             event("cue",q);return true;
         };
         mix.onAudioStarted=[this](const catarina::Item& item){event("audio_started",QString::fromStdString(item.id));};
-        mix.onComplete=[this]{clearReserve();event("complete");};
-        mix.onFailure=[this](const QString& why){clearReserve();lastError=why;event("failure",{},why);};
+        mix.onComplete=[this]{clearReserve();clearRigidGuard();event("complete");};
+        mix.onFailure=[this](const QString& why){clearReserve();clearRigidGuard();lastError=why;event("failure",{},why);};
         mix.onNeedMore=[this](const std::string& tail){
             if(!refillFromReserve(tail))event("need_more",QString::fromStdString(tail));
         };
@@ -152,9 +176,9 @@ public:
         mix.onVoiceIntro=[this](const std::string& id){event("voice_intro",QString::fromStdString(id));};
         mix.onVoiceFinished=[this](const std::string& id){event("voice_finished",QString::fromStdString(id));};
     }
-    ~MotorMixHost(){mix.stop();}
+    ~MotorMixHost(){fixedClock_.stop();mix.stop();}
     bool active() const{return mix.active();}
-    void stop(){clearReserve();mix.stop();acceptedIds.clear();intros.clear();recoveredId.clear();recoveredOffset=0;event("stop");}
+    void stop(){clearReserve();mix.stop();clearRigidGuard();acceptedIds.clear();intros.clear();recoveredId.clear();recoveredOffset=0;event("stop");}
     QJsonObject status(qint64 after=0) const {
         QJsonArray visible;
         for(const auto& v:events)if(v.toObject().value("seq").toInteger()>after)visible.append(v);
@@ -163,6 +187,7 @@ public:
         const auto offset=current==recoveredId&&mix.currentDuration()>0?recoveredOffset:0;
         return {{"ok",true},{"active",mix.active()},{"paused",mix.paused()},
             {"current",current},{"session",sessionId_},{"route",sessionRoute_},{"date",day},
+            {"rigidSlot",rigidSlot_},{"rigidDeadline",rigidDeadline_},
             {"position",mix.currentPosition()+offset},{"duration",mix.currentDuration()+offset},
             {"tail",QString::fromStdString(mix.lastQueuedId())},
             {"reserveTail",reserve_.items.empty()?QString():QString::fromStdString(reserve_.items.back().id)},
@@ -241,6 +266,7 @@ public:
                         return reject("invalid musical recovery point");
                 }
                 acceptedIds.clear();intros=batch.intros;lastError.clear();day=today();
+                commandedVolume_=volume.toDouble();clearRigidGuard();
                 sessionId_=QUuid::createUuid().toString(QUuid::WithoutBraces);
                 sessionRoute_=QString::fromLatin1(dev.id().toBase64());
                 recoveredId=offset>0?QString::fromStdString(batch.items.front().id):QString();
@@ -277,12 +303,33 @@ public:
             }
             return status();
         }
+        if(op=="mix_rigid_guard"){
+            if(!mix.active())return reject("no active mix");
+            if(r.value("clear").toBool()){clearRigidGuard();return status();}
+            qint64 deadline=0;
+            const auto slot=r.value("slot").toString(),block=r.value("block").toString();
+            const auto base=r.value("baseVolume");
+            const auto now=QDateTime::currentDateTime();
+            const auto slotParts=slot.split('|');
+            bool minuteOk=false;
+            const int minute=slotParts.size()==2?slotParts[1].toInt(&minuteOk):-1;
+            if(slotParts.size()!=2||slotParts[0]!=today()||!minuteOk||minute<0||minute>=1440||
+               block.isEmpty()||block.size()>512||!base.isDouble()||base.toDouble()<0||base.toDouble()>1||
+               !integer(r,"deadline",deadline,1,9007199254740991LL))
+                return reject("invalid rigid guard");
+            const QDateTime expected(now.date(),QTime(minute/60,minute%60));
+            if(deadline!=expected.toMSecsSinceEpoch()||deadline<now.toMSecsSinceEpoch()-5000)
+                return reject("stale or inconsistent rigid deadline");
+            rigidSlot_=slot;rigidBlock_=block;rigidDeadline_=deadline;rigidBaseVolume_=base.toDouble();
+            return status();
+        }
         if(!mix.active())return reject("no active mix");
         if(op=="mix_pause")mix.pause();
         else if(op=="mix_resume")mix.resume();
         else if(op=="mix_volume"){
             const auto v=r.value("volume");if(!v.isDouble()||v.toDouble()<0||v.toDouble()>1)return reject("invalid volume");
-            mix.setMasterVolume(v.toDouble());
+            commandedVolume_=v.toDouble();
+            if(rigidDeadline_>0&&!mix.paused())tickRigidGuard();else mix.setMasterVolume(commandedVolume_);
         }else if(op=="mix_next"||op=="mix_fade"){
             qint64 fade;QString why;
             if(!integer(r,"fadeMs",fade,0,10000))return reject("invalid fade");
