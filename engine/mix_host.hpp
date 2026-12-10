@@ -275,7 +275,7 @@ class MotorMixHost final {
         // The event contains descriptors rather than audio/profile data.
         return true;
     }
-    void dispatchFixedAudio(const QJsonObject& prepared,const QString& slot,const QString& block,qint64 now,
+    void dispatchFixedAudio(const QJsonObject& prepared,QString slot,QString block,qint64 now,
                             bool flexible=false,bool audioFinished=false){
         const auto plan=prepared;
         Batch batch;QString why;
