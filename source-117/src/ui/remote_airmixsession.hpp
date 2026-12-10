@@ -13,6 +13,7 @@
 #include <QCryptographicHash>
 #include <QElapsedTimer>
 #include <QPointer>
+#include <QLockFile>
 #include <algorithm>
 
 class RemoteAirMixSession final : public AirMixSession {
@@ -21,7 +22,8 @@ class RemoteAirMixSession final : public AirMixSession {
     QTimer poll_;
     QString socket_,folder_,exe_;
     bool active_=false,paused_=false,uncertain_=false,stopping_=false;
-    bool workerOwned_=false;
+    bool workerOwned_=false,adopted_=false;
+    QString sessionId_;
     bool volumeTurn_=true;
     qint64 seq_=0,pid_=0,position_=0,duration_=0;
     quint64 epoch_=0;
@@ -82,6 +84,14 @@ class RemoteAirMixSession final : public AirMixSession {
     }
     bool ensure(QString& why){
         if(uncertain_){why="Estado do motor incerto; confirme STOP antes de continuar";return false;}
+        if(adopted_&&workerOwned_){
+            if(active_)return true;
+            const auto status=command({{"op","mix_status"}},why);
+            if(confirmed(status,why)&&!status.value("active").toBool())return true;
+            QLockFile lock(folder_+"/motor.lock");lock.setStaleLockTime(0);
+            if(!lock.tryLock(0)){why="Motor anterior ainda controla a saída AR";return false;}
+            lock.unlock();adopted_=false;workerOwned_=false;pid_=0;
+        }
         if(worker_.state()==QProcess::Running&&workerOwned_)return true;
         if(worker_.state()!=QProcess::NotRunning){why="Processo anterior ainda está ativo";return false;}
         if(!QFileInfo(exe_).isFile()||!QDir().mkpath(folder_)){
@@ -108,6 +118,7 @@ class RemoteAirMixSession final : public AirMixSession {
         why="Motor indisponível ou outra instância mantém o bloqueio de áudio";return false;
     }
     void terminateOwned(){
+        if(adopted_){uncertain_=true;active_=true;return;}
         if(worker_.state()!=QProcess::NotRunning){
             worker_.kill();worker_.waitForFinished(3000);
         }
@@ -130,6 +141,7 @@ class RemoteAirMixSession final : public AirMixSession {
     void statusFields(const QJsonObject& r){
         paused_=r.value("paused").toBool();
         statusAge_.restart();
+        sessionId_=r.value("session").toString();
         position_=r.value("position").toInteger();duration_=r.value("duration").toInteger();
         file_=r.value("file").toString();tail_=r.value("tail").toString();current_=r.value("current").toString();
         tailLoop_=r.value("tailLoop").toBool();looping_=r.value("looping").toBool();
@@ -202,7 +214,19 @@ class RemoteAirMixSession final : public AirMixSession {
         volumeTurn_=true;
         client_->send({{"op","mix_status"},{"after",seq_}},[this,generation](const QJsonObject& r,const QString& e){
             if(generation!=epoch_||stopping_)return;
-            if(!e.isEmpty()){uncertain_=true;return;}
+            if(!e.isEmpty()){uncertain_=true;
+                if(adopted_&&workerHealth_.isValid()&&workerHealth_.elapsed()>8000){
+                    QLockFile lock(folder_+"/motor.lock");lock.setStaleLockTime(0);
+                    if(lock.tryLock(0)){
+                        lock.unlock();
+                        const auto id=current_.toStdString();
+                        adopted_=false;workerOwned_=false;active_=false;uncertain_=false;pid_=0;
+                        poll_.stop();++epoch_;
+                        if(onWorkerExited)onWorkerExited(id);
+                    }
+                }
+                return;
+            }
             if(r.value("ok").toBool()&&r.value("pid").toInteger()==pid_)workerHealth_.restart();
             uncertain_=false;consume(r);
         });
@@ -267,6 +291,27 @@ public:
     }
     ~RemoteAirMixSession() override{onWorkerExited={};onFailure={};stop();stopping_=true;terminateOwned();}
     bool readyForPlayback(QString& why){return ensure(why);}
+    QString recoverySession() const{return active_&&!uncertain_?sessionId_:QString();}
+    QJsonObject inspectSurvivingSession(const QString& token,const QString& expectedCurrent,
+                                        const QByteArray& route,QString& why){
+        if(active_||workerOwned_||token.isEmpty()||route.isEmpty())return {};
+        return command({{"op","mix_attach"},{"session",token},{"current",expectedCurrent},
+                        {"route",QString::fromLatin1(route.toBase64())}},why);
+    }
+    bool attachSurvivingSession(const QJsonObject& snapshot,const QAudioDevice& route,
+          const std::vector<catarina::Item>& items,const std::vector<std::string>& blocks,QString& why){
+        if(active_||workerOwned_||route.isNull()||items.empty()||items.size()!=blocks.size()||
+           !snapshot.value("ok").toBool()||!snapshot.value("active").toBool()||
+           snapshot.value("paused").toBool()||snapshot.value("pid").toInteger()<=0||
+           snapshot.value("session").toString().isEmpty()){
+            why="Sessão de AR não reconciliada";return false;
+        }
+        adopted_=true;workerOwned_=true;active_=true;uncertain_=false;
+        pid_=snapshot.value("pid").toInteger();seq_=snapshot.value("seq").toInteger();
+        route_=route;items_=items;blocks_=blocks;statusFields(snapshot);
+        lastAudibleId_=current_;workerHealth_.start();poll_.start();
+        return true;
+    }
     bool hasFreshAudiblePoint(const std::string& id)const{
         return statusAge_.isValid()&&statusAge_.elapsed()<=3000&&
             current_==QString::fromStdString(id)&&lastAudibleId_==current_;
@@ -343,12 +388,12 @@ public:
     void stop() override{
         if(stopping_)return;
         stopping_=true;++epoch_;volume_.reset();
-        if(workerOwned_&&worker_.state()==QProcess::Running){
+        if(workerOwned_&&(adopted_||worker_.state()==QProcess::Running)){
             QString why;const auto r=command({{"op","mix_stop"}},why);
             if(!confirmed(r,why)||r.value("active").toBool())terminateOwned();
             else seq_=r.value("seq").toInteger();
         }
-        if(uncertain_&&worker_.state()!=QProcess::NotRunning){stopping_=false;return;}
+        if(uncertain_&&(adopted_||worker_.state()!=QProcess::NotRunning)){stopping_=false;return;}
         active_=false;paused_=false;uncertain_=false;items_.clear();blocks_.clear();
         current_.clear();tail_.clear();file_.clear();lastAudibleId_.clear();statusAge_.invalidate();position_=0;duration_=0;next_.reset();stopping_=false;
     }
