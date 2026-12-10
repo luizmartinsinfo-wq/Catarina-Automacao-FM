@@ -57,6 +57,7 @@
 #include "mixpreview.hpp"
 #include "playlistmixlabdialog.hpp"
 #include "airmixsession.hpp"
+#include "motor_lab_dialog.hpp"
 #include "playlist_mix_lab.hpp"
 #include "playlist_forecast.hpp"
 #include "grade_mix_preview.hpp"
@@ -3107,6 +3108,55 @@ void MainWindow::buildSettingsWindow(){
     });
     addTool(labTools,"playlist","PRÉVIA DA GRADE","Conferir passagens da grade",[this]{previewMixFromGrade();});
     addTool(labTools,"vinyl","PLAYLIST MIXADA — PRÉVIA","Testar uma sequência de áudios",[this]{previewPlaylistMixLab();});
+    addTool(labTools,"headphones","MOTOR INDEPENDENTE — HOMOLOGAÇÃO",
+        "Testar a sequência selecionada pela saída PRÉ, com o AR parado",[this]{
+        if(!requireAdmin())return;
+        const auto pre=preOutput_->device(),ar=arOutput_->device();
+        if(!gradeIsStopped()||programmedLeituraActive()||horaCertaActive_||
+           !streamId_.isEmpty()||arDeviceNeedsConfirmation_||pre.isNull()||ar.isNull()||pre.id()==ar.id()){
+            QMessageBox::warning(this,"Homologação do motor",
+                "Pare o AR e confirme duas saídas de áudio distintas (AR e PRÉ). O teste nunca utiliza a saída AR.");return;
+        }
+        const auto selected=selectedItemId();
+        std::string reason;
+        auto items=catarina::mix::labItemsFromSelected(timeline_,selected,8,reason);
+        if(items.empty()){QMessageBox::information(this,"Homologação do motor",toQt(reason));return;}
+        std::string blockId;
+        const auto today=toStd(QDate::currentDate().toString(Qt::ISODate));
+        for(const auto& block:timeline_.blocks()){
+            if(block.date==today&&std::any_of(block.items.begin(),block.items.end(),
+                [&](const auto& i){return i.id==selected;})){blockId=block.id;break;}
+        }
+        if(blockId.empty()){
+            QMessageBox::information(this,"Homologação do motor","Selecione um trecho da programação de hoje.");return;
+        }
+        // Keep all voice material with dynamic commands out of this first
+        // hardware test; validate music/commercial/jingle mix without BG.
+        for(const auto& item:items){
+            const QFileInfo info(toQt(item.path));
+            if(!info.isFile()||!info.isReadable()||
+               (item.type!=ItemType::Music&&item.type!=ItemType::Vinheta&&item.type!=ItemType::Commercial)||
+               backgroundIntroForItem(item.id)>=0){
+                QMessageBox::warning(this,"Homologação do motor",
+                    "Selecione músicas, vinhetas ou comerciais sem trilha de locução. Arquivo ou tipo não suportado: "+toQt(item.title));return;
+            }
+        }
+        std::vector<catarina::mix::Profile> rules;
+        std::vector<std::optional<catarina::AudioMarkers>> marks;QString error;
+        if(!loadMixData(items,rules,marks,error)){
+            QMessageBox::warning(this,"Homologação do motor",error);return;
+        }
+        if(std::any_of(items.begin(),items.end(),[](const auto& i){return i.type==ItemType::Track;})){
+            QMessageBox::warning(this,"Homologação do motor","O teste não admite trilha em loop.");return;
+        }
+        if(QMessageBox::question(this,"Homologação do motor",
+            "Confirme que a saída PRÉ está fisicamente desconectada do transmissor. O teste não substitui o PLAY principal.",
+            QMessageBox::Yes|QMessageBox::No,QMessageBox::No)!=QMessageBox::Yes)return;
+        stopLibraryPreview();
+        MotorLabDialog dialog(this,motorMixBatch("mix_start",items,rules,marks,
+            std::vector<std::string>(items.size(),blockId)),pre);
+        dialog.exec();
+    });
     diagnose->addStretch();
 
     addNavigation("Sistema e Backup","folder");
