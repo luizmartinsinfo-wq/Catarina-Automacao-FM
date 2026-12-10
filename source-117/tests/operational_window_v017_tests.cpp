@@ -65,6 +65,15 @@ int main(){try{
     CHECK(f.next());
     auto afterFixed=operationalWindow(f,"fixed",10,true);
     CHECK(afterFixed.items.size()==2 && afterFixed.items[1].id=="after");
+    Timeline midnight;
+    auto late=b("LATE",1430,{a("late")});
+    auto early=b("EARLY",0,{a("early")});early.date="2026-11-19";
+    CHECK(midnight.addBlock(late));CHECK(midnight.addBlock(early));
+    CHECK(midnight.startFromBeginning());
+    const auto reserve=operationalWindow(midnight,"late",8,true);
+    CHECK(reserve.items.size()==1 && reserve.items.front().id=="late");
+    CHECK(reserve.stopReason=="Mudanca de dia civil");
+    CHECK(operationalWindow(midnight,"late",8,false).items.empty());
     // Ensaiar 65 itens repartidos em 5 blocos: nenhuma perda durante refills.
     Timeline stress;
     for(int k=0;k<5;++k){
