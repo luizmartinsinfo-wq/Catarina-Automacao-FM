@@ -9088,6 +9088,11 @@ bool MainWindow::isHoraCertaItem(const catarina::Item& item) const {
 
 void MainWindow::playCurrentOrSkip(const QString& initialDate) {
     if(arDeviceNeedsConfirmation_){statusLabel_->setText("PLAY BLOQUEADO: confirme a saída AR.");return;}
+    QString motorWhy;
+    if(!readyOperationalMotor(motorWhy)){
+        statusLabel_->setText("PLAY BLOQUEADO: "+motorWhy);
+        return; // do not start stream, direct audio or Hora Certa after uncertain remote stop
+    }
     directVolumePercent_=100;
     resetStreaming();
     pendingDirectAudioStart_.reset();
@@ -9405,6 +9410,10 @@ void MainWindow::playCurrentOrSkip(const QString& initialDate) {
                 return;
             }
             if(!timeline_.hasStarted())return; // falha critica: nunca seguir com salto
+            if(dynamic_cast<RemoteAirMixSession*>(airMix_)){
+                mixSessionFailed("Motor independente não aceitou o lote. Sem fallback local automático.");
+                return;
+            }
             statusLabel_->setText("Comando ou arquivo fora da fila de mixagem: reprodução segura preservada.");
         }
         const auto processed=catarina::processing::select(path,catarina::stampaudio::playbackFile(path));
