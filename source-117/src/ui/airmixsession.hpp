@@ -18,50 +18,50 @@ class QMediaPlayer;
 // R21D: player operacional. TRILHA em loop no AR, respeitando janela util.
 // Trabalha sobre snapshot de IDs da playlist; nao edita nem persiste a timeline.
 // Todas as transicoes dentro de um lote sao audio real, nao apenas simulacao.
-class AirMixSession final : public QObject {
+class AirMixSession : public QObject {
 public:
     explicit AirMixSession(QObject* parent=nullptr);
     ~AirMixSession() override;
-    bool start(const std::vector<catarina::Item>& items,
+    virtual bool start(const std::vector<catarina::Item>& items,
                const std::vector<catarina::mix::Profile>& profiles,
                const QAudioDevice& outputDevice, double masterVolume,
                const std::vector<std::optional<catarina::AudioMarkers>>& markers,
                const std::vector<std::string>& blockIds, QString& error);
     // Acrescenta novos decks preparados SEM parar o audio em execucao.
-    bool append(const std::vector<catarina::Item>& items,
+    virtual bool append(const std::vector<catarina::Item>& items,
                 const std::vector<catarina::mix::Profile>& profiles,
                 const std::vector<std::optional<catarina::AudioMarkers>>& markers,
                 const std::vector<std::string>& blockIds, QString& error,
                 bool manualAfterLoop=false);
     // PRÓXIMO manual: dois decks simultaneos; apenas o que sai faz fade.
     // Retorna true tambem quando o proximo esta em pre-carga.
-    bool manualNext(int fadeMs,QString& error);
+    virtual bool manualNext(int fadeMs,QString& error);
     // PAUSA/FIXO/TXT ou fim: faz fade e entrega ao fluxo de barreiras.
-    bool manualFadeToBarrier(int fadeMs,QString& error);
-    std::string lastQueuedId() const;
-    bool lastQueuedIsLoopTrack() const;
-    bool loopingTrack() const;
-    std::string currentCueItemId() const;
-    QString currentPlaybackFile() const;
+    virtual bool manualFadeToBarrier(int fadeMs,QString& error);
+    virtual std::string lastQueuedId() const;
+    virtual bool lastQueuedIsLoopTrack() const;
+    virtual bool loopingTrack() const;
+    virtual std::string currentCueItemId() const;
+    virtual QString currentPlaybackFile() const;
     // Retira os decks ainda nao iniciados e solicita nova pre-carga da
     // playlist REAL. Nunca interrompe os decks que ja comecaram a tocar.
-    bool refreshFuture(QString& error);
+    virtual bool refreshFuture(QString& error);
     // Only reconcile a finished processing job when safely away from a transition.
-    bool checkProcessedFuture();
-    bool preparedFutureMatches(const catarina::Timeline& timeline) const;
-    void stop();
-    void pause();
-    void resume();
-    void setMasterVolume(double v);
-    void setOutputDevice(const QAudioDevice& dev);
-    bool active() const {return preparing_||playing_;}
-    bool paused() const {return paused_;}
-    bool seekCurrentMusic(const std::string& id,int permille,QString& error);
-    qint64 currentPosition() const;
-    qint64 currentDuration() const;
-    qint64 currentRemaining() const;
+    virtual bool checkProcessedFuture();
+    virtual bool preparedFutureMatches(const catarina::Timeline& timeline) const;
+    virtual void stop();
+    virtual void pause();
+    virtual void resume();
+    virtual void setMasterVolume(double v);
+    virtual void setOutputDevice(const QAudioDevice& dev);
+    virtual bool active() const {return preparing_||playing_;}
+    virtual bool paused() const {return paused_;}
+    virtual bool seekCurrentMusic(const std::string& id,int permille,QString& error);
+    virtual qint64 currentPosition() const;
+    virtual qint64 currentDuration() const;
+    virtual qint64 currentRemaining() const;
     // Telemetria somente leitura: contagem real ate o proximo deck do plano.
-    std::optional<qint64> millisecondsToNextCue() const;
+    virtual std::optional<qint64> millisecondsToNextCue() const;
     // Apenas telemetria — invocado antes do primeiro setSource/play de cada deck.
     std::function<void(QMediaPlayer*,QAudioOutput*)> onPlayerCreated;
     std::function<bool(const std::string&)> onCue; // verifica ID e avanca cursor uma UNICA vez
