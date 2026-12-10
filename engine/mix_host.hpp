@@ -375,7 +375,16 @@ public:
             for(auto it=batch.intros.cbegin();it!=batch.intros.cend();++it)intros.insert(it.key(),it.value());
             for(auto it=batch.backgrounds.cbegin();it!=batch.backgrounds.cend();++it)backgrounds_.insert(it.key(),it.value());
             for(auto it=batch.voiceFiles.cbegin();it!=batch.voiceFiles.cend();++it)voiceFiles_.insert(it.key(),it.value());
-            if(!mix.append(batch.items,batch.profiles,batch.markers,batch.blocks,why,r.value("manualAfterLoop").toBool())){
+            const bool manual=r.value("manualAfterLoop").toBool();
+            if(!manual&&batch.items.size()>1){
+                // Replenish the lazy reserve on every automatic extension,
+                // not only the first PLAY. Open only one new decoder now.
+                reserve_=batch;
+                batch.items.resize(1);batch.profiles.resize(1);
+                batch.markers.resize(1);batch.blocks.resize(1);
+            }
+            if(!mix.append(batch.items,batch.profiles,batch.markers,batch.blocks,why,manual)){
+                clearReserve();
                 for(const auto& id:added)acceptedIds.remove(id);
                 return reject(why);
             }
