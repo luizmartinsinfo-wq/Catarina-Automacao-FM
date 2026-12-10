@@ -277,13 +277,22 @@ class RemoteAirMixSession final : public AirMixSession {
                 if(onFlexLimit)onFlexLimit(id,e.value("detail").toString());
                 else if(onFailure)onFailure("Limite flexível sem controlador operacional");
                 return;
+            }else if(type=="fixed_stream_started"){
+                active_=true;paused_=false;streamMode_=true;auxiliary_.clear();
+                rigidGuard_={};flexGuard_={};items_.clear();blocks_.clear();
+                if(onFixedStreamStarted)onFixedStreamStarted(id,e.value("detail").toString(),current_);
+                else failRemote("FIXO streaming sem controlador operacional");
+                return;
+            }else if(type=="fixed_stream_rejected"){
+                rigidGuard_={};
+                if(onPrefetchWarning)onPrefetchWarning("FIXO streaming: "+e.value("detail").toString());
             }else if(type=="fixed_due"){
                 active_=false;paused_=false;auxiliary_.clear();rigidGuard_={};flexGuard_={};
                 if(onRigidDue)onRigidDue(id,e.value("detail").toString());
                 else if(onFailure)onFailure("FIXO chegou sem controlador operacional");
                 return;
             }else if(type=="complete"){
-                active_=false;paused_=false;auxiliary_.clear();
+                active_=false;paused_=false;auxiliary_.clear();rigidGuard_={};flexGuard_={};
                 if(receiver->onComplete)receiver->onComplete();
                 return;
             }else if(type=="stop"){
@@ -384,6 +393,11 @@ public:
     // An IPC timeout by itself never authorizes another audio process.
     std::function<void(const std::string&)> onWorkerExited;
     std::function<void(const std::string&,const QString&)> onRigidDue;
+    std::function<void(const std::string&,const QString&,const QString&)> onFixedStreamStarted;
+    bool ownsPreparedRigidStream(const QString& slot)const{
+        return !slot.isEmpty()&&rigidGuard_.value("slot").toString()==slot&&
+            rigidGuard_.value("preparedStream").isObject();
+    }
     explicit RemoteAirMixSession(QObject* parent=nullptr):AirMixSession(parent){
         folder_=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/MotorAR";
         socket_="CatarinaMotorAR-"+QString::fromLatin1(QCryptographicHash::hash(folder_.toUtf8(),QCryptographicHash::Sha256).toHex().left(24));
@@ -479,12 +493,14 @@ public:
         if(!control(r,why))return false;
         flexGuard_=r;return true;
     }
-    bool syncRigidGuard(const QString& slot,const QString& block,qint64 deadline,double base,QString& why){
+    bool syncRigidGuard(const QString& slot,const QString& block,qint64 deadline,double base,QString& why,
+                        const QJsonObject& preparedStream={}){
         if(!active_||uncertain_)return false;
         QJsonObject r{{"op","mix_rigid_guard"}};
         if(slot.isEmpty())r.insert("clear",true);
         else {r.insert("slot",slot);r.insert("block",block);
-            r.insert("deadline",deadline);r.insert("baseVolume",std::clamp(base,0.,1.));}
+            r.insert("deadline",deadline);r.insert("baseVolume",std::clamp(base,0.,1.));
+            if(!auxiliary_&&!preparedStream.isEmpty())r.insert("preparedStream",preparedStream);}
         if(r==rigidGuard_)return true;
         if(!control(r,why))return false;
         rigidGuard_=r;return true;

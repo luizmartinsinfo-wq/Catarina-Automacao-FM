@@ -9,6 +9,10 @@
 class FixoJournal final {
 public:
     static bool load(const QString& file, std::set<std::string>& registeredSlots, QString& error);
+    // Verify the exact reservation made by another process before adopting
+    // an already dispatched FIXO. Never create a second reservation.
+    static bool matchesReservation(const QString& file,const QString& slot,
+                                   const QString& blockId,const QString& reason,QString& error);
     // Falha e colisao com outra instancia nunca provocam uma segunda reserva.
     static bool reserve(const QString& file, const QString& slot,
                         const QString& blockId, const QString& reason,

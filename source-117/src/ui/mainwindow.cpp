@@ -540,6 +540,12 @@ MainWindow::MainWindow() {
             if(!timeline_.currentBlockId()||*timeline_.currentBlockId()!=block)
                 mixSessionFailed("Limite flexível atingido; falha ao confirmar bloco.");
         };
+        remote->onFixedStreamStarted=[this](const std::string& block,const QString& slot,const QString& streamId){
+            fireFixedBlock(block,slot,false,streamId);
+            if(!timeline_.currentBlockId()||*timeline_.currentBlockId()!=block||
+               !timeline_.current()||toQt(timeline_.current()->id)!=streamId)
+                mixSessionFailed("FIXO streaming do motor: falha de reconciliacao.");
+        };
         remote->onRigidDue=[this](const std::string& block,const QString& slot){
             const auto now=QDateTime::currentDateTime();
             const auto target=catarina::nextFixedTarget(timeline_,toStd(now.date().toString(Qt::ISODate)),
@@ -8800,7 +8806,9 @@ bool MainWindow::finishPendingFixed(bool audioFinished){
     if(audioFinished && !manuallyPaused_ && !loading_ && !unsavedChanges_ && fixedJournalUsable_ && !arDeviceNeedsConfirmation_ && !transitioning_){
         const auto now=QDateTime::currentDateTime();
         const auto due=catarina::nextFixedTarget(timeline_,toStd(now.date().toString("yyyy-MM-dd")),now.time().msecsSinceStartOfDay(),toStd(lastTriggeredFixedSlot_),recordedFixedSlots_,true);
-        if(due && due->millisecondsUntil<=0){fireFixedBlock(due->blockId,toQt(due->slotKey),true);return timeline_.currentBlockId() && *timeline_.currentBlockId()==due->blockId;}
+        if(due && due->millisecondsUntil<=0){
+            if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);remote&&remote->ownsPreparedRigidStream(toQt(due->slotKey)))return true;
+            fireFixedBlock(due->blockId,toQt(due->slotKey),true);return timeline_.currentBlockId() && *timeline_.currentBlockId()==due->blockId;}
         if(flexPendingBlock_.isEmpty()){
             const auto candidate=catarina::nextFixedTarget(timeline_,toStd(now.date().toString("yyyy-MM-dd")),now.time().msecsSinceStartOfDay(),toStd(lastTriggeredFixedSlot_),recordedFixedSlots_);
             if(candidate && candidate->flexible && candidate->millisecondsUntil<=0){flexPendingBlock_=toQt(candidate->blockId);flexPendingSlot_=toQt(candidate->slotKey);}
@@ -8870,9 +8878,21 @@ void MainWindow::tickFixedSchedule() {
                 [&](const auto& b){return b.id==rigid->blockId;});
             if(found!=timeline_.blocks().end()&&found->date==toStd(now.date().toString(Qt::ISODate))){
                 const QDateTime at(now.date(),QTime(found->minuteOfDay/60,found->minuteOfDay%60));
-                QString why;
+                QString why;QJsonObject prepared;
+                // Only a rigid block whose first occurrence is a known
+                // time-bounded stream can be handed over autonomously here.
+                if(airMix_->active()&&!horaCertaActive_&&!programmedPause_&&
+                   !found->items.empty()&&catarina::streaming::isItem(found->items.front())){
+                    const auto& item=found->items.front();
+                    const QUrl url(toQt(item.path),QUrl::StrictMode);
+                    if(item.durationSeconds>0&&item.durationSeconds<=86400&&url.isValid()&&
+                       !url.host().isEmpty()&&url.userInfo().isEmpty()&&(url.scheme()=="http"||url.scheme()=="https"))
+                        prepared=QJsonObject{{"id",toQt(item.id)},{"url",url.toString(QUrl::FullyEncoded)},
+                            {"end",at.addSecs(item.durationSeconds).toMSecsSinceEpoch()},
+                            {"journal",QFileInfo(fixedJournalPath()).absoluteFilePath()}};
+                }
                 remote->syncRigidGuard(toQt(rigid->slotKey),toQt(rigid->blockId),at.toMSecsSinceEpoch(),
-                    arOutput_->isMuted()?0.:arVolume_->value()/100.,why);
+                    arOutput_->isMuted()?0.:arVolume_->value()/100.,why,prepared);
             }else clearRemoteGuard();
         }else if(!rigid){QString why;remote->syncRigidGuard({}, {},0,1.,why);}
         // Arm a bounded flexible deadline even before its nominal time.
@@ -8944,7 +8964,10 @@ void MainWindow::tickFixedSchedule() {
 
 }
 
-void MainWindow::fireFixedBlock(const std::string& id,const QString& slot,bool audioFinished) {
+void MainWindow::fireFixedBlock(const std::string& id,const QString& slot,bool audioFinished,const QString& motorStreamId) {
+    const bool adoptedStream=!motorStreamId.isEmpty();
+    auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);
+    if(!adoptedStream&&remote&&remote->ownsPreparedRigidStream(slot))return;
     if(manuallyPaused_ || transitioning_ || !timeline_.hasStarted() || arDeviceNeedsConfirmation_ || unsavedChanges_ ||
        (programmedPause_&&!QSettings().value("fixed/programmedPause",true).toBool()))return;
     // Validar o salto ANTES do registro e ANTES de interromper o audio.
@@ -8952,7 +8975,16 @@ void MainWindow::fireFixedBlock(const std::string& id,const QString& slot,bool a
     // Em queda exatamente neste instante, o operador encontra a reserva no historico.
     auto probe=timeline_;
     if(!probe.jumpToFixedBlock(id)){setFixedFadeGain(1.0);return;}
-    if(!reserveFixedSlot(slot,toQt(id),"SALTO_FIXO")) {
+    if(adoptedStream){
+        QString why;
+        const auto item=probe.current();
+        if(!remote||!remote->streamMode()||!item||toQt(item->id)!=motorStreamId||
+           !catarina::streaming::isItem(*item)||
+           !FixoJournal::matchesReservation(fixedJournalPath(),slot,toQt(id),"MOTOR_FIXO_STREAM",why)){
+            appendOccurrence("FIXO_MOTOR_RECONCILIACAO",why);return;
+        }
+        recordedFixedSlots_.insert(toStd(slot));
+    }else if(!reserveFixedSlot(slot,toQt(id),"SALTO_FIXO")) {
         setFixedFadeGain(1.0);
         return;
     }
@@ -8980,14 +9012,15 @@ void MainWindow::fireFixedBlock(const std::string& id,const QString& slot,bool a
     if(voiceBackground_)voiceBackground_->stopAll();
     pendingVoiceIntroId_.clear();pendingVoiceOutroId_.clear();pendingDirectAudioStart_.reset();
     flexPendingBlock_.clear();flexPendingSlot_.clear();programmedPause_=false;
-    resetStreaming();
+    if(!adoptedStream)resetStreaming();
+    else if(streamFx_){streamFx_->retire();streamFx_=nullptr;}
     // O FIXO tem precedencia: encerra a mini playlist imediatamente para
     // impedir que a trilha da LEITURA continue por cima do bloco seguinte.
     if(programmedLeituraActive()){
         appendOccurrence("LEITURA_INTERROMPIDA_FIXO",slot);
         cancelProgrammedLeitura();
     }
-    if(airMix_->active())airMix_->stop();
+    if(!adoptedStream&&airMix_->active())airMix_->stop();
     if(horaMix_ && horaMix_->active())horaMix_->stop();
     horaCertaActive_=false;horaCertaTrechos_.clear();horaCertaOcorrencia_.clear();
     horaCertaDeviceId_.clear();horaCertaNextItemId_.clear();horaCertaAdvancedToNext_=false;
@@ -8999,7 +9032,19 @@ void MainWindow::fireFixedBlock(const std::string& id,const QString& slot,bool a
     fixedWaiting_=false;
     sealThroughCurrentBlock();
     const bool saved=savePlan();
-    playCurrentOrSkip();
+    if(adoptedStream){
+        const auto block=std::find_if(timeline_.blocks().begin(),timeline_.blocks().end(),[&](const auto& b){return b.id==id;});
+        const auto item=timeline_.current();
+        if(block==timeline_.blocks().end()||!item)return;
+        streamId_=motorStreamId;
+        streamStart_=QDateTime(QDate::fromString(toQt(block->date),Qt::ISODate),QTime(block->minuteOfDay/60,block->minuteOfDay%60));
+        streamEnd_=streamStart_.addSecs(item->durationSeconds);
+        streamFault_=false;streamConnected_=remote->streamConnected();streamRetries_=0;
+        streamFxEnabled_=false;streamNativeFallback_=false;streamFailureReason_.clear();
+        appendOccurrence("FIXO_STREAM_MOTOR",slot+" | "+streamId_);
+        if(recoveryCheckpointWriter_)recoveryCheckpointWriter_();
+        refreshPlaylist();refreshNowPlaying();updateRds();
+    }else playCurrentOrSkip();
     appendOccurrence("FIXO_REPRODUCAO_SOLICITADA",slot+" — conferir arquivo e saida AR");
     if(saved) statusLabel_->setText("FIXO disparado: "+slot+" — sequência anterior encerrada");
     else statusLabel_->setText("FIXO DISPARADO, MAS SALVAMENTO FALHOU: verifique o disco! Sincronização suspensa.");

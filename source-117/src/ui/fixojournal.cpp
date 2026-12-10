@@ -65,6 +65,20 @@ bool FixoJournal::load(const QString& file,std::set<std::string>& registeredSlot
     return read(file,records,registeredSlots,error);
 }
 
+bool FixoJournal::matchesReservation(const QString& file,const QString& slot,
+        const QString& blockId,const QString& reason,QString& error){
+    QJsonArray records;std::set<std::string> slots;
+    if(!read(file,records,slots,error))return false;
+    for(const auto& value:records){
+        const auto r=value.toObject();
+        if(r.value("slot").toString()!=slot)continue;
+        if(r.value("blockId").toString()==blockId&&r.value("reason").toString()==reason&&
+           r.value("state").toString()=="RESERVADO_ANTES_DO_DISPARO")return true;
+        break;
+    }
+    error="Reserva do motor FIXO nao corresponde ao bloco.";return false;
+}
+
 bool FixoJournal::reserve(const QString& file,const QString& slot,
                           const QString& blockId,const QString& reason,
                           std::set<std::string>& registeredSlots,QString& error) {

@@ -10,6 +10,7 @@ add_subdirectory(../source-117 operational-core EXCLUDE_FROM_ALL)
 add_executable(CatarinaMotor main.cpp mix_host.hpp
     ../source-117/src/ui/airmixsession.cpp
     ../source-117/src/ui/airmixsession.hpp
+    ../source-117/src/ui/fixojournal.cpp
     ../source-117/src/ui/programbackground.cpp
     ../source-117/src/ui/programbackground.hpp)
 target_include_directories(CatarinaMotor PRIVATE ../source-117/src/ui ../source-117/src/core)

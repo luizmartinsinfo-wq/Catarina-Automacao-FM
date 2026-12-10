@@ -4,6 +4,7 @@
 // A batch does not own GRADE/MAPA scheduling, FIXO, TTS generation or BG.
 #include "airmixsession.hpp"
 #include "fixed_fade.hpp"
+#include "fixojournal.hpp"
 #include "stream_host.hpp"
 #include "programbackground.hpp"
 #include <QDateTime>
@@ -43,13 +44,14 @@ class MotorMixHost final {
     QTimer fixedClock_;
     QString rigidSlot_,rigidBlock_;
     qint64 rigidDeadline_=0;
+    QJsonObject rigidStream_;
     qint64 flexNominal_=0,flexDeadline_=0;
     QString flexSlot_,flexBlock_;
     double flexBaseVolume_=1.0;
     double commandedVolume_=1.0,rigidBaseVolume_=1.0;
     void setOutputVolume(double volume){if(stream.active())stream.setMaster(volume);else mix.setMasterVolume(volume);background.setMaster(volume);}
     void clearRigidGuard(){
-        rigidSlot_.clear();rigidBlock_.clear();rigidDeadline_=0;
+        rigidSlot_.clear();rigidBlock_.clear();rigidDeadline_=0;rigidStream_={};
         setOutputVolume(commandedVolume_);
     }
     void clearFlexGuard(){
@@ -73,6 +75,37 @@ class MotorMixHost final {
         // completion remains an existing scheduler callback.
         const auto slot=rigidDue?rigidSlot_:flexSlot_;
         const auto block=rigidDue?rigidBlock_:flexBlock_;
+        if(rigidDue&&!rigidStream_.isEmpty()){
+            // A complete, explicitly armed stream target. The motor owns
+            // the clock and reserves the shared slot BEFORE cutting output.
+            const auto plan=rigidStream_;
+            const auto begin=rigidDeadline_,end=plan.value("end").toInteger();
+            const auto id=plan.value("id").toString();
+            const QUrl url(plan.value("url").toString(),QUrl::StrictMode);
+            const auto dev=findDevice(QByteArray::fromBase64(sessionRoute_.toLatin1()));
+            const double volume=rigidBaseVolume_;
+            QString why;std::set<std::string> slots;
+            if(dev.isNull()||end<=now||!FixoJournal::reserve(plan.value("journal").toString(),
+                    slot,block,"MOTOR_FIXO_STREAM",slots,why)){
+                // Keep the old audio audible if the reservation or route
+                // cannot be verified; do not perform an unjournaled cut.
+                commandedVolume_=volume;clearRigidGuard();clearFlexGuard();
+                event("fixed_stream_rejected",block,why.isEmpty()?QString("invalid route or expired stream"):why);
+                return;
+            }
+            clearReserve();mix.stop();stream.stop();background.stopAll();
+            backgrounds_.clear();voiceFiles_.clear();lastVoice_.clear();intros.clear();acceptedIds.clear();
+            recoveredId.clear();recoveredOffset=0;commandedVolume_=volume;
+            clearRigidGuard();clearFlexGuard();
+            if(!stream.start(id,url,dev,begin,end,volume)){
+                lastError="FIXO reservado; streaming nao iniciou";
+                event("failure",id,lastError);return;
+            }
+            // Preserve the same exclusive session; controller adopts
+            // this event rather than opening the same stream again.
+            event("fixed_stream_started",block,slot);
+            return;
+        }
         clearReserve();mix.stop();stream.stop();background.stopAll();clearRigidGuard();clearFlexGuard();
         event(rigidDue?"fixed_due":"fixed_flex_limit",block,slot);
     }
@@ -450,6 +483,23 @@ public:
             const QDateTime expected(now.date(),QTime(minute/60,minute%60));
             if(deadline!=expected.toMSecsSinceEpoch()||deadline<now.toMSecsSinceEpoch()-5000)
                 return reject("stale or inconsistent rigid deadline");
+            QJsonObject prepared;
+            if(r.contains("preparedStream")){
+                if(!r.value("preparedStream").isObject())return reject("invalid prepared stream");
+                prepared=r.value("preparedStream").toObject();
+                const auto id=prepared.value("id").toString();
+                const QUrl url(prepared.value("url").toString(),QUrl::StrictMode);
+                const QFileInfo journal(prepared.value("journal").toString());
+                qint64 end=0;
+                if(id.isEmpty()||id.size()>512||!url.isValid()||url.host().isEmpty()||!url.userInfo().isEmpty()||
+                   (url.scheme()!="http"&&url.scheme()!="https")||
+                   !journal.isAbsolute()||journal.fileName()!="fixos_executados_v1.json"||
+                   !QFileInfo(journal.absolutePath()).isDir()||
+                   !integer(prepared,"end",end,1,9007199254740991LL)||
+                   end<=deadline||end-deadline>86400000)
+                    return reject("invalid prepared fixed stream target");
+            }
+            rigidStream_=prepared;
             rigidSlot_=slot;rigidBlock_=block;rigidDeadline_=deadline;rigidBaseVolume_=base.toDouble();
             return status();
         }

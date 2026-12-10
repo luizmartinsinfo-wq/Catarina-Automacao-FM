@@ -259,7 +259,8 @@ private:
     QString fixedJournalPath() const;
     void appendOccurrence(const QString& category, const QString& detail);
     void showOccurrences();
-    void fireFixedBlock(const std::string& id, const QString& slot, bool audioFinished=false);
+    void fireFixedBlock(const std::string& id, const QString& slot, bool audioFinished=false,
+                        const QString& motorStreamId={});
     std::optional<std::int64_t> fixedMilliseconds(const catarina::Block& block) const;
     void updateDuration(qint64 milliseconds);
     void markManualBlock(const std::string& id);
