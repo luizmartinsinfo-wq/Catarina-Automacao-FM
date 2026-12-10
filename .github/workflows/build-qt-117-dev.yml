@@ -1,6 +1,9 @@
 name: Catarina Qt 1.0.17 - Compilacao e instalador candidato
 
 on:
+  push:
+    branches: [qt-1.0.17-motor-independente-tts-mapa]
+    paths: ['.github/workflows/build-qt-117-dev.yml']
   workflow_dispatch:
     inputs:
       ready_for_homologation:
@@ -18,7 +21,11 @@ permissions:
 
 jobs:
   build-installer:
-    if: inputs.ready_for_homologation == true
+    # Explicit one-time offline packaging is not an approval of the complete
+    # operational scope. The normal candidate gate remains unchanged.
+    if: (github.event_name == 'push' && contains(github.event.head_commit.message, '[offline-installer]')) || (github.event_name == 'workflow_dispatch' && inputs.ready_for_homologation == true)
+    env:
+      OFFLINE_VALIDATION: ${{ github.event_name == 'push' }}
     runs-on: windows-2022
     timeout-minutes: 90
     steps:
@@ -123,6 +130,15 @@ jobs:
           Builds Gyan: https://www.gyan.dev/ffmpeg/builds/
           Pacote privado para uso interno; verificar licencas e disponibilizar fonte correspondente antes de redistribuir.
           '@ | Set-Content 'qt116-dist/LEIA-ME-INSTALACAO.txt' -Encoding utf8
+          if ($env:OFFLINE_VALIDATION -eq 'true') {
+            @'
+          PACOTE DE TESTE FORA DO AR - NAO E UMA ENTREGA OPERACIONAL COMPLETA.
+          Use o atalho Catarina Automacao FM - Motor independente (TESTE) em um PC separado.
+          O atalho normal mantem o modo anterior. A reserva autonoma ainda e limitada;
+          a geracao de novos pedidos TTS e a continuidade integral sem interface nao estao completas.
+          Testar audio real, FIXOS, streaming, TTS, encerramento e reconexao antes de qualquer uso no AR.
+          '@ | Add-Content 'qt116-dist/LEIA-ME-INSTALACAO.txt' -Encoding utf8
+          }
           Copy-Item (Join-Path $src 'assets/LOGO_OFICIAL_CATARINA_1_0.png') 'qt116-dist/Logo_Catarina.png'
 
       - name: Compilar instalador Inno Setup
@@ -136,6 +152,10 @@ jobs:
           }
           $iss = 'packaging/catarina-qt-117.iss'
           $content = (Get-Content -LiteralPath 'packaging/catarina-qt-116.iss' -Raw -Encoding utf8).Replace('"1.0.16"','"1.0.17"').Replace('CatarinaFM_1_0_16.exe','CatarinaFM_1_0_17.exe').Replace('Catarina_Automacao_FM_1_0_16_Setup_x64','Catarina_Automacao_FM_1_0_17_Setup_x64').Replace('..\qt116-source\CATARINA_AUTOMACAO_FM_1_0_16\assets\catarina_app.ico','..\source-117\assets\catarina_app.ico').Replace("OR Name = ''CatarinaAudio.exe''","OR Name = ''CatarinaAudio.exe'' OR Name = ''CatarinaMotor.exe''")
+          if ($env:OFFLINE_VALIDATION -eq 'true') {
+            $shortcut = 'Name: "{group}\Catarina Automacao FM - Motor independente (TESTE)"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--motor-ar"; WorkingDir: "{app}"'
+            $content = $content.Replace('[Icons]', "[Icons]`r`n$shortcut")
+          }
           Set-Content -LiteralPath $iss -Value $content -Encoding utf8BOM
           & $iscc $iss
           if ($LASTEXITCODE -ne 0) { throw 'Falha compilando o instalador.' }
@@ -161,9 +181,11 @@ jobs:
           gh release view $tag --repo $env:GH_REPO --json tagName 2>$null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag @files --repo $env:GH_REPO --clobber
+          } elseif ($env:OFFLINE_VALIDATION -eq 'true') {
+            gh release create $tag @files --repo $env:GH_REPO --target $env:GITHUB_SHA --draft --prerelease --latest=false --title 'Catarina Automacao FM 1.0.17 - TESTE FORA DO AR' --notes 'Instalador de teste em rascunho, nao e candidato operacional completo. Inclui o motor independente e FFmpeg; use somente em ambiente separado. Nao publicar como estavel.'
           } else {
             gh release create $tag @files --repo $env:GH_REPO --target $env:GITHUB_SHA --prerelease --latest=false --title 'Catarina Automacao FM 1.0.17 - CANDIDATO NAO HOMOLOGADO' --notes 'Candidato para homologacao fora do AR. Inclui CatarinaMotor.exe compilado da fonte operacional do mesmo commit. Nao promove versao estavel.'
           }
           if ($LASTEXITCODE -ne 0) { throw 'Falha na entrega da pre-release candidata.' }
-          gh release view $tag --repo $env:GH_REPO --json url,assets,isPrerelease
+          gh release view $tag --repo $env:GH_REPO --json url,assets,isPrerelease,isDraft
           if ($LASTEXITCODE -ne 0) { throw 'Falha verificando a pre-release.' }
