@@ -236,19 +236,59 @@ int main(int argc,char** argv){
     if(a.size()<3)return 2;
     const auto name=a.at(2);
     if(a.at(1)=="--request"&&a.size()==4){
-        QLocalSocket s;s.connectToServer(name);
-        if(!s.waitForConnected(3000))return 3;
-        s.write(a.at(3).toUtf8()+"\n");
-        while(s.bytesToWrite()>0)if(!s.waitForBytesWritten(3000))return 4;
+        // Windows named-pipe I/O is asynchronous. Drive the event loop instead
+        // of requiring waitForBytesWritten to succeed even when the peer has
+        // already received the request and closed after sending its reply.
+        QLocalSocket socket;
+        QTimer deadline;
+        deadline.setSingleShot(true);
         QByteArray reply;
-        while(!reply.contains('\n')){
-            reply+=s.readAll();
-            if(reply.contains('\n'))break;
-            if(!s.waitForReadyRead(5000)){reply+=s.readAll();break;}
-        }
-        if(reply.isEmpty())return 5;
-        std::fputs(reply.constData(),stdout);
-        return QJsonDocument::fromJson(reply).object().value("ok").toBool()?0:6;
+        const QByteArray payload=a.at(3).toUtf8()+"\n";
+        int result=5;
+        bool completed=false;
+        auto consume=[&]{
+            if(completed)return;
+            reply+=socket.readAll();
+            if(reply.size()>4*1024*1024){
+                result=5;app.quit();return;
+            }
+            const auto newline=reply.indexOf('\n');
+            if(newline<0)return;
+            completed=true;
+            reply.truncate(newline+1);
+            QJsonParseError parse;
+            const auto doc=QJsonDocument::fromJson(reply,&parse);
+            if(parse.error!=QJsonParseError::NoError||!doc.isObject()){
+                result=5;app.quit();return;
+            }
+            std::fputs(reply.constData(),stdout);
+            result=doc.object().value("ok").toBool()?0:6;
+            app.quit();
+        };
+        QObject::connect(&socket,&QLocalSocket::connected,&app,[&]{
+            if(socket.write(payload)!=payload.size()){
+                result=4;app.quit();
+            }
+        });
+        QObject::connect(&socket,&QLocalSocket::readyRead,&app,consume);
+        QObject::connect(&socket,&QLocalSocket::disconnected,&app,[&]{
+            consume();
+            if(result==5)std::fprintf(stderr,"IPC disconnected without a complete reply\n");
+            app.quit();
+        });
+        QObject::connect(&socket,&QLocalSocket::errorOccurred,&app,[&](QLocalSocket::LocalSocketError error){
+            if(completed)return;
+            if(error==QLocalSocket::PeerClosedError){consume();return;}
+            std::fprintf(stderr,"IPC error: %s\n",socket.errorString().toUtf8().constData());
+            result=3;app.quit();
+        });
+        QObject::connect(&deadline,&QTimer::timeout,&app,[&]{
+            std::fprintf(stderr,"IPC request timed out\n");
+            app.quit();
+        });
+        QTimer::singleShot(0,&app,[&]{deadline.start(8000);socket.connectToServer(name);});
+        app.exec();
+        return result;
     }
     if(a.at(1)!="--serve"||a.size()<4)return 2;
     const auto folder=QDir(a.at(3)).absolutePath();
