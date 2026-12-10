@@ -37,16 +37,41 @@ class RemoteAirMixSession final : public AirMixSession {
     // advance. No nested event loop or automatic retry of uncertain mutations.
     QJsonObject command(QJsonObject r,QString& why){
         ++epoch_;
-        QProcess rpc;
-        rpc.setProgram(exe_);
-        rpc.setArguments({"--request",socket_,QString::fromUtf8(QJsonDocument(r).toJson(QJsonDocument::Compact))});
-        rpc.start();
-        if(!rpc.waitForStarted(500)||!rpc.waitForFinished(1800)){
-            rpc.kill();rpc.waitForFinished(300);
-            why="Motor não confirmou comando; estado remoto incerto";return {};
+        // Use a direct named-pipe exchange rather than launching another
+        // Qt/FFmpeg executable for every command. Bound waits, no nested
+        // GUI event loop, and never retry an ambiguous mutation.
+        QLocalSocket rpc;
+        QElapsedTimer deadline;deadline.start();
+        rpc.connectToServer(socket_);
+        if(rpc.state()!=QLocalSocket::ConnectedState&&!rpc.waitForConnected(400)){
+            why="Motor indisponível: "+rpc.errorString();return {};
         }
-        const auto d=QJsonDocument::fromJson(rpc.readAllStandardOutput());
-        if(!d.isObject()||!d.object().value("ok").isBool()){
+        const QByteArray payload=QJsonDocument(r).toJson(QJsonDocument::Compact)+"\n";
+        if(payload.size()>4*1024*1024-1||rpc.write(payload)!=payload.size()){
+            why="Envio IPC incompleto; estado remoto incerto";return {};
+        }
+        rpc.flush();
+        while(rpc.bytesToWrite()>0){
+            const auto remaining=1500-deadline.elapsed();
+            if(remaining<=0||!rpc.waitForBytesWritten(int(remaining))){
+                why="Motor não confirmou envio; estado remoto incerto";return {};
+            }
+        }
+        QByteArray reply;
+        while(true){
+            reply+=rpc.readAll();
+            if(reply.size()>4*1024*1024){why="Resposta IPC excede limite";return {};}
+            if(reply.contains('\n'))break;
+            const auto remaining=1500-deadline.elapsed();
+            if(remaining<=0||rpc.state()==QLocalSocket::UnconnectedState||!rpc.waitForReadyRead(int(remaining))){
+                reply+=rpc.readAll();
+                if(reply.contains('\n'))break;
+                why="Motor não confirmou comando; estado remoto incerto";return {};
+            }
+        }
+        QJsonParseError parse;
+        const auto d=QJsonDocument::fromJson(reply.left(reply.indexOf('\n')),&parse);
+        if(parse.error!=QJsonParseError::NoError||!d.isObject()||!d.object().value("ok").isBool()){
             why="Motor não retornou resposta válida";return {};
         }
         auto result=d.object();
@@ -255,7 +280,10 @@ public:
         auto r=batch("mix_append",items,rules,marks,blocks);
         if(r.isEmpty()){why="Lote inválido";return false;}
         r.insert("tail",tail_);r.insert("manualAfterLoop",manual);
-        std::vector<std::string> ids;for(const auto& i:items_)ids.push_back(i.id);
+        std::vector<std::string> ids;
+        const auto current=std::find_if(items_.begin(),items_.end(),[&](const auto& i){return i.id==current_.toStdString();});
+        if(current==items_.end()){why="Cursor remoto não confirmado";return false;}
+        for(auto i=current;i!=items_.end();++i)ids.push_back(i->id);
         for(const auto& i:items)ids.push_back(i.id);
         if(onQueueExtended&&!onQueueExtended(ids)){why="Ordem futura alterada";return false;}
         if(!control(r,why))return false;
