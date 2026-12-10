@@ -1,6 +1,12 @@
+#ifndef WINVER
 #define WINVER 0x0601
+#endif
+#ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0601
+#endif
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #define UNICODE
 #define _UNICODE
 #include <windows.h>
@@ -65,7 +71,7 @@ struct Encoder{
   if(n<0||fwrite(b.data(),1,n,file)!=(size_t)n||fflush(file))throw std::runtime_error("MP3 write failed");
  }
 };
-int sample(const BYTE* p,int bits,bool fl){if(fl&&bits==32){float f;memcpy(&f,p,4);return std::isfinite(f)?(int)(std::max(-1.f,std::min(1.f,f))*32767):0;}if(bits==16){short v;memcpy(&v,p,2);return v;}if(bits==24){int v=p[0]|(p[1]<<8)|(p[2]<<16);if(v&0x800000)v|=0xff000000;return v>>8;}if(bits==32){int v;memcpy(&v,p,4);return v>>16;}if(bits==8)return ((int)*p-128)<<8;return 0;}
+int sample(const BYTE* p,int bits,bool fl){if(fl&&bits==32){float f;memcpy(&f,p,4);return std::isfinite(f)?(int)((std::max)(-1.f,(std::min)(1.f,f))*32767):0;}if(bits==16){short v;memcpy(&v,p,2);return v;}if(bits==24){int v=p[0]|(p[1]<<8)|(p[2]<<16);if(v&0x800000)v|=0xff000000;return v>>8;}if(bits==32){int v;memcpy(&v,p,4);return v>>16;}if(bits==8)return ((int)*p-128)<<8;return 0;}
 void retentionCleanup(const Settings& s){
  if(s.days<=0)return;WIN32_FIND_DATAW d={};HANDLE h=FindFirstFileW((s.path+L"\\*").c_str(),&d);if(h==INVALID_HANDLE_VALUE)return;
  do{std::wstring n=d.cFileName;if(!(d.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)||(d.dwFileAttributes&FILE_ATTRIBUTE_REPARSE_POINT)||n.size()!=10||n[4]!=L'-'||n[7]!=L'-')continue;
@@ -88,8 +94,8 @@ void capture(Settings s){
  ck(ac->Initialize(AUDCLNT_SHAREMODE_SHARED,s.loopback?AUDCLNT_STREAMFLAGS_LOOPBACK:0,1000000,0,raw,nullptr));Com<IAudioCaptureClient> cap;ck(ac->GetService(IID_PPV_ARGS(cap.out())));ck(ac->Start());Encoder enc;state=1;ULONGLONG lastPacket=GetTickCount64(),lastClean=lastPacket;
  while(!quit){UINT32 count=0;ck(cap->GetNextPacketSize(&count));bool any=false;
  while(count&&!quit){BYTE* data=nullptr;UINT32 frames=0;DWORD flags=0;ck(cap->GetBuffer(&data,&frames,&flags,nullptr,nullptr));std::vector<short> l(frames),r(frames);int pl=0,pr=0;
- if(!(flags&AUDCLNT_BUFFERFLAGS_SILENT)&&data){for(UINT32 i=0;i<frames;++i){auto p=data+i*stride;int a=sample(p,bits,fl),b=nc>1?sample(p+bits/8,bits,fl):a;if(s.mono)a=b=(a+b)/2;l[i]=(short)a;r[i]=(short)b;pl=std::max(pl,abs(a));pr=std::max(pr,abs(b));}}
- ck(cap->ReleaseBuffer(frames));if(flags&AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY)logmsg("Audio discontinuity reported");peakL=pl*100/32768;peakR=pr*100/32768;if(std::max(pl,pr)>100)lastSound=GetTickCount64();if(frames)enc.write(s,hz,l,r);any=true;ck(cap->GetNextPacketSize(&count));}
+ if(!(flags&AUDCLNT_BUFFERFLAGS_SILENT)&&data){for(UINT32 i=0;i<frames;++i){auto p=data+i*stride;int a=sample(p,bits,fl),b=nc>1?sample(p+bits/8,bits,fl):a;if(s.mono)a=b=(a+b)/2;l[i]=(short)a;r[i]=(short)b;pl=(std::max)(pl,abs(a));pr=(std::max)(pr,abs(b));}}
+ ck(cap->ReleaseBuffer(frames));if(flags&AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY)logmsg("Audio discontinuity reported");peakL=pl*100/32768;peakR=pr*100/32768;if((std::max)(pl,pr)>100)lastSound=GetTickCount64();if(frames)enc.write(s,hz,l,r);any=true;ck(cap->GetNextPacketSize(&count));}
  ULONGLONG now=GetTickCount64();if(any)lastPacket=now;else if(now-lastPacket>=250){size_t frames=(size_t)((now-lastPacket)*hz/1000);std::vector<short> zero(frames);enc.write(s,hz,zero,zero);lastPacket=now;peakL=peakR=0;}
  if(now-lastClean>3600000){retentionCleanup(s);lastClean=now;}Sleep(10);
  }ac->Stop();enc.close();
@@ -114,7 +120,7 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){switch(msg){
  channels=ctl(L"COMBOBOX",L"",CBS_DROPDOWNLIST,325,76,190,100);add(channels,L"Estereo");add(channels,L"Mono");select(channels,index(L"Channels",0,2));
  label(L"Divisao dos arquivos",20,116);split=ctl(L"COMBOBOX",L"",CBS_DROPDOWNLIST,170,112,145,170);for(int b:splits)add(split,std::to_wstring(b)+L" min");select(split,index(L"Split",4,6));
  label(L"Retencao",20,152);retention=ctl(L"COMBOBOX",L"",CBS_DROPDOWNLIST,170,148,145,200);for(int b:keeps)add(retention,b?std::to_wstring(b)+L" dias":L"Sem excluir");select(retention,index(L"Keep",0,8));
- label(L"Pasta de gravacao",20,188);folder=ctl(L"EDIT",read(L"Folder",home+L"\\GRAVACOES").c_str(),WS_BORDER|ES_AUTOHSCROLL,170,184,345,24);
+ label(L"Pasta de gravacao",20,188);folder=ctl(L"EDIT",read(L"Folder",(home+L"\\GRAVACOES").c_str()).c_str(),WS_BORDER|ES_AUTOHSCROLL,170,184,345,24);
  autoStart=ctl(L"BUTTON",L"Iniciar com Windows",BS_AUTOCHECKBOX,20,222,230,24,103);recordStart=ctl(L"BUTTON",L"Gravar ao abrir",BS_AUTOCHECKBOX,270,222,230,24,104);SendMessageW(autoStart,BM_SETCHECK,read(L"AutoStart",L"0")==L"1",0);SendMessageW(recordStart,BM_SETCHECK,read(L"AutoRecord",L"0")==L"1",0);
  label(L"L",20,261);vuL=ctl(PROGRESS_CLASSW,L"",PBS_SMOOTH,50,260,465,14);label(L"R",20,282);vuR=ctl(PROGRESS_CLASSW,L"",PBS_SMOOTH,50,281,465,14);
  status=ctl(L"STATIC",L"PARADO",0,20,310,495,35);go=ctl(L"BUTTON",L"GRAVAR",BS_PUSHBUTTON,20,350,145,34,101);stop=ctl(L"BUTTON",L"PARAR",BS_PUSHBUTTON,180,350,145,34,102);ctl(L"BUTTON",L"ABRIR PASTA",BS_PUSHBUTTON,340,350,175,34,105);controls(false);SetTimer(h,1,250,nullptr);if(checked(recordStart))PostMessageW(h,WM_COMMAND,101,0);return 0;}
