@@ -4405,6 +4405,15 @@ void MainWindow::sealThroughCurrentBlock() {
 }
 
 namespace {
+QString dailyGradePath(const QString& folder,const QDate& day){
+    const QDir dir(folder);
+    const QString full=day.toString("dd-MM-yyyy"), shortDate=day.toString("dd-MM-yy");
+    for(const QString& name:{full,"Grade"+full,shortDate,"Grade"+shortDate}){
+        const QString path=dir.filePath(name+".txt");
+        if(QFileInfo::exists(path))return path;
+    }
+    return dir.filePath(full+".txt");
+}
 // Reconcile a changed weekly model into the auto-generated daily TXT.
  // Only future rows are affected and only while the daily file still matches
  // the last export. An external publication is NEVER overwritten.
@@ -4427,9 +4436,7 @@ void refreshOwnedGradeModel(const QString& folder,const QDate& day){
     if(oldSnapshot.isEmpty()){s.setValue(modelKey,newSnapshot);return;}
     if(newSnapshot==oldSnapshot)return;
     const auto previous=QJsonDocument::fromJson(oldSnapshot).object();
-    QString path=QDir(folder).filePath(day.toString("dd-MM-yyyy")+".txt");
-    const QString legacy=QDir(folder).filePath("Grade"+day.toString("dd-MM-yyyy")+".txt");
-    if(!QFileInfo::exists(path)&&QFileInfo::exists(legacy))path=legacy;
+    const QString path=dailyGradePath(folder,day);
     QFile f(path);
     if(!f.exists()){s.setValue(modelKey,newSnapshot);return;} // normal reader uses model
     if(QFileInfo(path).isSymLink()||!f.open(QIODevice::ReadOnly)||f.size()>1024*1024)return;
@@ -4537,9 +4544,7 @@ bool MainWindow::ensureEditableGradeDay(const QDate& day,QString* issue,bool reg
         if(issue)*issue="Configure primeiro a pasta GRADE nos Ajustes.";
         return false;
     }
-    QString target=QDir(folder).filePath(day.toString("dd-MM-yyyy")+".txt");
-    const QString legacy=QDir(folder).filePath("Grade"+day.toString("dd-MM-yyyy")+".txt");
-    if(!QFileInfo::exists(target)&&QFileInfo::exists(legacy))target=legacy;
+    const QString target=dailyGradePath(folder,day);
     if(QFileInfo::exists(target)){
         if(QFileInfo(target).isSymLink() || !QFileInfo(target).isFile()){
             if(issue)*issue="TXT do dia nao e arquivo regular: "+target;
@@ -4605,7 +4610,7 @@ void MainWindow::openEditableGradeToday(){
     QString error;
     const auto day=QDate::currentDate();
     const QString folder=QSettings().value("txt/gradeFolder").toString().trimmed();
-    const QString path=QDir(folder).filePath(day.toString("dd-MM-yyyy")+".txt");
+    const QString path=dailyGradePath(folder,day);
     if(QFileInfo::exists(path)){
         // O TXT personalizado pode ter ajustes que ainda nao entraram no AR.
         // So gerar de novo se o usuario solicitar expressamente; sempre backup.
@@ -5147,9 +5152,7 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
             [&](const auto& b){return b.date==task.request.fromDate;});
         const QDate day=QDate::fromString(toQt(task.request.fromDate),"yyyy-MM-dd");
         const QDir gradeDir(qtFileName(task.request.gradeFolder));
-        QString datedPath=gradeDir.filePath(day.toString("dd-MM-yyyy")+".txt");
-        const QString legacyDay=gradeDir.filePath("Grade"+day.toString("dd-MM-yyyy")+".txt");
-        if(!QFileInfo::exists(datedPath)&&QFileInfo::exists(legacyDay))datedPath=legacyDay;
+        const QString datedPath=dailyGradePath(gradeDir.absolutePath(),day);
         task.datedPath=QFileInfo(datedPath).absoluteFilePath();
         task.needLegacy=QSettings().value("txt/ultima_grade_diaria_caminho").toString()!=task.datedPath;
         autoTxtBusy_=true;
@@ -5201,9 +5204,7 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
     const QDate currentDay=QDate::currentDate();
     const QString isoDay=currentDay.toString("yyyy-MM-dd");
     const QString gradeFolder=QSettings().value("txt/gradeFolder").toString().trimmed();
-    QString datedPath=QDir(gradeFolder).filePath(currentDay.toString("dd-MM-yyyy")+".txt");
-    const QString legacyDay=QDir(gradeFolder).filePath("Grade"+currentDay.toString("dd-MM-yyyy")+".txt");
-    if(!QFileInfo::exists(datedPath)&&QFileInfo::exists(legacyDay))datedPath=legacyDay;
+    const QString datedPath=dailyGradePath(gradeFolder,currentDay);
     const QFileInfo datedInfo(datedPath);
     const bool datedFile=read?read->datedFile:(datedInfo.isFile()&&!datedInfo.isSymLink());
     bool hasGrade=false,hasMapa=false;
@@ -5437,7 +5438,9 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
         std::string reason;
         const bool futureHasManual=std::any_of(dayBlocks.begin(),dayBlocks.end(),
             [&](const catarina::Block& b){return mergeableManualIds.contains(b.id);});
-        if(futureHasManual || hasIncomplete) {
+        const bool dayHasGrade=std::any_of(dayBlocks.begin(),dayBlocks.end(),[](const auto& b){return b.id.starts_with("GRADE|");});
+        const bool dayHasMapa=std::any_of(dayBlocks.begin(),dayBlocks.end(),[](const auto& b){return b.id.starts_with("MAPA|");});
+        if(futureHasManual || hasIncomplete || !dayHasGrade || !dayHasMapa) {
             // Fonte incompleta: NAO substituir o dia inteiro apagando
             // blocos fora da fotografia; reconciliar somente os validos.
             catarina::Timeline::SyncReport futureReport;

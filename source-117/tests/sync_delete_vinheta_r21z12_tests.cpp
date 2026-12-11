@@ -112,5 +112,22 @@ int main(){
               "complete unchanged source recovers");
         check(nomes(t)==wanted,"old source does not resurrect deleted item on recovery");
     }
+    // A legacy missing reference deleted from today's TXT cannot survive
+    // an unrelated unresolved slot and manual protection.
+    {
+        Timeline t;auto old=bloco(12,{"KEEP","PREV_APOIO","OTHER"});
+        old.items[1].path.clear();old.items[1].title="AUDIO AUSENTE - PREV_APOIO";
+        auto incoming=bloco(12,{"KEEP","OTHER","NEW_PENDING"});
+        incoming.items[2].path.clear();incoming.items[2].title="ITEM PENDENTE - NAO EXECUTAR";
+        incoming.items[2].type=ItemType::Other;
+        check(t.addBlock(ar)&&t.addBlock(old),"stale placeholder setup");
+        check(t.startAt("2026-11-22",540),"stale placeholder AR");
+        const std::set<std::string> manual{old.id};
+        const std::map<std::string,std::set<std::size_t>> unresolved{{old.id,{2}}};
+        Timeline::SyncReport report;
+        check(t.synchronizeSources({incoming},"2026-11-22",manual,report,nullptr,&manual,false,&unresolved,false,false,540),"partial stale cleanup");
+        check(nomes(t)==std::vector<std::string>{"KEEP","OTHER"},"obsolete missing reference removed, other audio preserved");
+        check(t.current()->code=="NO_AR","stale cleanup preserves AR");
+    }
     std::cout<<"R21Z12 PASS: apagar VHT + trocar musica + outras intactas\n";
 }

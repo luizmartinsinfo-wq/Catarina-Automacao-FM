@@ -968,6 +968,30 @@ bool Timeline::synchronizeSources(const std::vector<Block>& sourceBlocks,
             else ++local.addedFutureBlocks;
         }
     }
+    // A missing-audio placeholder is not a valid manual insertion. If a
+    // verified source block no longer requests its code, do not retain it
+    // through legacy manual protection or a partial merge. Never touch AR,
+    // historical/sealed blocks, or a code still present in the current TXT.
+    if(unresolvedSlots && nowMinute>=0)for(const auto& incoming:sourceBlocks){
+        if(incoming.date<today || (incoming.date==today && incoming.minuteOfDay<=nowMinute))continue;
+        const auto oldPos=blockPosition(incoming.id);
+        if(!oldPos || (active && *oldPos<=active->block))continue;
+        if(protectedIds.contains(incoming.id) &&
+           (!mergeableManualIds || !mergeableManualIds->contains(incoming.id)))continue;
+        auto target=std::find_if(staged.begin(),staged.end(),[&](const Block& b){return b.id==incoming.id;});
+        if(target==staged.end())continue;
+        const auto previousSize=target->items.size();
+        std::erase_if(target->items,[&](const Item& item){
+            if(!item.path.empty() || !(item.title.starts_with("AUDIO AUSENTE - ") ||
+               item.title=="ITEM PENDENTE - NAO EXECUTAR"))return false;
+            const auto code=asciiFold(item.code);
+            if(code.empty() || code=="__pendente_txt__")return false;
+            return std::none_of(incoming.items.begin(),incoming.items.end(),[&](const Item& wanted){
+                return asciiFold(wanted.code)==code || removeAudioExtension(wanted.title)==removeAudioExtension(item.code);
+            });
+        });
+        if(target->items.size()!=previousSize){++local.updatedBlocks;relabelled.erase(incoming.id);}
+    }
     // Nao apagar blocos porque um arquivo TXT sumiu ou foi salvo parcialmente.
     // Comparar apenas a janela lida: os dias de uma janela 7d antiga nao
     // podem bloquear a leitura de uma janela automatica 3d.

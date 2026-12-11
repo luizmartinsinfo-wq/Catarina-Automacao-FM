@@ -144,6 +144,9 @@ std::optional<fs::path> selectDayFile(const fs::path& root, sys_days date, const
     if(!modelOnly){
         if (auto file=matching(legacyDate(date));file) return file;
         if (auto file=matching(source+legacyDate(date));file) return file;
+        auto shortDate=legacyDate(date); shortDate.erase(6,2);
+        if (auto file=matching(shortDate);file) return file;
+        if (auto file=matching(source+shortDate);file) return file;
     }
     const int dow=weekday{date}.c_encoding();
     if (auto file=matching(weekdayName(dow));file) return file;
@@ -231,8 +234,9 @@ std::vector<PlannedBlock> parseOne(const fs::path& p,const std::string& source,s
     // Apenas a GRADE especifica da data aceita um audio por linha. Os
     // modelos semanais e o MAPA seguem usando o contrato original.
     const auto stem=normalize(asUtf8(p.stem()));
+    auto shortDate=legacyDate(day); shortDate.erase(6,2);
     const bool editableDay=(source=="GRADE"||source=="MAPA") &&
-        (stem==legacyDate(day)||stem==source+legacyDate(day));
+        (stem==legacyDate(day)||stem==source+legacyDate(day)||stem==shortDate||stem==source+shortDate);
     const int activeDay=weekday{day}.c_encoding();
     int sectionDay=activeDay;
     bool anyDay=false;

@@ -68,7 +68,10 @@ int main(){
    check(!direct::prepare(original).ready(),"periodo invalido bloqueia");
    original=request;original.mapaFolder=root/"mapa_sem_blocos";
    fs::create_directories(original.mapaFolder);
-   check(!direct::prepare(original).ready(),"MAPA sem blocos bloqueia e preserva GRADE");
+   check(!direct::prepare(original).ready(),"MAPA sem blocos bloqueia carga inicial");
+   original.allowPartialForSync=true;
+   const auto gradeOnly=direct::prepare(original);
+   check(gradeOnly.ready() && gradeOnly.prepared.blockCount==2,"sincronizar GRADE sem MAPA");
    write(root/"mapa/SEGUNDA.txt","08:00 C999\n");
    const auto absent=direct::prepare(request);
    check(absent.ready() && absent.prepared.missingCount==1,

@@ -55,7 +55,7 @@ Result prepare(const Request& request) {
     }
     // Nao interpretar a ausencia de arquivos ou blocos de uma fonte
     // como autorizacao para eliminar musica ou comerciais da emissora.
-    if(!hasGrade || !hasMapa) {
+    if((!hasGrade && !hasMapa) || ((!hasGrade || !hasMapa) && !request.allowPartialForSync)) {
         if(!hasGrade) fail(out,"Nenhum bloco de GRADE na janela solicitada. Carga bloqueada.");
         if(!hasMapa) fail(out,"Nenhum bloco de MAPA na janela solicitada. Carga bloqueada.");
         return out;

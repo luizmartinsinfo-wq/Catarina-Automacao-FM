@@ -71,6 +71,11 @@ int main(){
     check(missing.errors.size()==1 && missing.blocks.size()==1,"missing map does not erase grade");
     check(readWindow(grade,{},"2026-02-29",1).errors.size()==1,"bad date rejected");
     check(readWindow(grade,{},"2026-11-10",8).errors.size()==1,"bad horizon rejected");
+    file(grade/"10-11-26.txt","09:00 SHORT\n");
+    file(mapa/"Mapa10-11-26.txt","09:00 C001, TTS_HC_CARLOS\n");
+    auto shortDay=readWindow(grade,mapa,"2026-11-10",1);
+    check(shortDay.errors.empty() && shortDay.blocks.size()==2,"short date sources");
+    check(shortDay.blocks[0].codes=="C001 TTS_HC_CARLOS" && shortDay.blocks[1].codes=="SHORT","short date beats weekly");
     file(grade/"10-11-2026.txt","99:00 M001\n");
     auto fail=readWindow(grade,{},"2026-11-10",1);
     check(fail.errors.size()==1 && fail.blocks.empty(),"invalid time rejects day atomically");
