@@ -5078,6 +5078,7 @@ struct MainWindow::AutoTxtRead {
     catarina::direct::Request request;
     QByteArray expectedLast,expectedPending,fingerprint,legacyFingerprint,datedHash;
     QString datedPath;
+    QMap<QString,QByteArray> dailyGradeDigests;
     bool datedFile=false,verified=true,bootstrap=false,repair=false,needLegacy=false,force=false;
     qint64 workerMs=0, fingerprintMs=0, prepareMs=0, verifyMs=0;
     std::optional<catarina::direct::Result> original,staged;
@@ -5181,6 +5182,20 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
             if(task.datedFile&&dated.size()<=1024*1024){
                 QFile input(task.datedPath);
                 if(input.open(QIODevice::ReadOnly))task.datedHash=QCryptographicHash::hash(input.readAll(),QCryptographicHash::Sha256);
+            }
+            // Capture the exact daily source identity, independently of
+            // catalog changes or the weekly models. All I/O stays in worker.
+            const QDate first=QDate::fromString(toQt(task.request.fromDate),Qt::ISODate);
+            for(int offset=0;offset<task.request.days;++offset){
+                const auto day=first.addDays(offset);
+                const QFileInfo info(dailyGradePath(qtFileName(task.request.gradeFolder),day));
+                if(!info.isFile()||info.isSymLink()||info.size()>1024*1024)continue;
+                QFile input(info.absoluteFilePath());
+                if(!input.open(QIODevice::ReadOnly))continue;
+                const auto body=input.readAll();
+                if(input.error()!=QFile::NoError)continue;
+                task.dailyGradeDigests.insert(day.toString(Qt::ISODate),
+                    QCryptographicHash::hash(info.absoluteFilePath().toUtf8()+QByteArray(1,'\0')+body,QCryptographicHash::Sha256));
             }
             const auto hashStart=timer.elapsed();
             task.fingerprint=fingerprintFor(task.request);
@@ -5294,7 +5309,18 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
             (read?read->legacyFingerprint:sourceFingerprint(true))!=lastSourceFingerprint_) : datedHash!=previousDatedHash);
     // Apenas uma edicao nova precisa acionar o temporizador. O botao
     // manual executa a conferencia mesmo quando o digest e identico.
+    const QString dailyDigestPrefix="txt/verified_daily_grade/";
+    const auto rememberDailyDigests=[&]{
+        if(!read)return;
+        for(auto it=read->dailyGradeDigests.cbegin();it!=read->dailyGradeDigests.cend();++it)
+            syncSettings.setValue(dailyDigestPrefix+it.key(),it.value().toHex());
+    };
     if(fingerprint==lastSourceFingerprint_ && !force && !repairCivilDay) {
+        // Migration only: do not acknowledge a changed daily file that
+        // could not have been applied by an older version without a refresh.
+        if(read)for(auto it=read->dailyGradeDigests.cbegin();it!=read->dailyGradeDigests.cend();++it)
+            if(!syncSettings.contains(dailyDigestPrefix+it.key()))
+                syncSettings.setValue(dailyDigestPrefix+it.key(),it.value().toHex());
         if(!datedFile&&hasGrade)ensureEditableGradeDay(currentDay);
         if(!datedHash.isEmpty() && (!sameDatedPath || previousDatedHash.isEmpty())){
             syncSettings.setValue(pathKey,absDatedPath);
@@ -5356,6 +5382,26 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
         if(!sealedBlockIds_.contains(id) || (liveBlockId && toStd(id)==*liveBlockId))
             mergeableManualIds.insert(toStd(id));
     }
+    std::set<std::string> authoritativeGradeIds;
+    // The Maker writes a dated TXT. Treat verified changes to this file,
+    // not changes to a weekly model or catalog, as explicit publication.
+    // Manual ATUALIZAR GRADE AGORA also reconciles dated future blocks.
+    for(const auto& b:staged.prepared.timeline.blocks()){
+        if(!b.id.starts_with("GRADE|"))continue;
+        const auto selected=staged.sourceFiles.find(b.id);
+        if(selected==staged.sourceFiles.end())continue;
+        const auto date=QDate::fromString(toQt(b.date),Qt::ISODate);
+        const auto path=QFileInfo(dailyGradePath(gradeFolder,date));
+        if(!path.isFile()||path.isSymLink()||
+           QFileInfo(toQt(selected->second)).absoluteFilePath().compare(path.absoluteFilePath(),Qt::CaseInsensitive)!=0)continue;
+        const QString dateKey=toQt(b.date);
+        const auto digest=read?read->dailyGradeDigests.value(dateKey):QByteArray{};
+        const auto previous=QByteArray::fromHex(syncSettings.value(dailyDigestPrefix+dateKey).toByteArray());
+        const bool changed=!digest.isEmpty()&&digest!=previous&&
+            (!previous.isEmpty()||fingerprint!=lastSourceFingerprint_);
+        if(force||changed||(b.date==request.fromDate&&dailyFileChanged))
+            authoritativeGradeIds.insert(b.id);
+    }
     auto candidate=timeline_; // Transacao isolada em memoria, sem mexer no AR.
     catarina::Timeline::SyncReport report;
     std::vector<catarina::Block> todayBlocks;
@@ -5363,7 +5409,7 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
         if(b.date==request.fromDate)todayBlocks.push_back(b);
     if(!candidate.synchronizeSources(todayBlocks,request.fromDate,protectedIds,report,
                                     &sourceBaselines_,&mergeableManualIds,false,
-                                    &staged.prepared.unresolvedSlots,false,repairCivilDay,QTime::currentTime().hour()*60+QTime::currentTime().minute())) {
+                                    &staged.prepared.unresolvedSlots,false,repairCivilDay,QTime::currentTime().hour()*60+QTime::currentTime().minute(),&authoritativeGradeIds)) {
         const QString cause=report.failureReason.empty()?QStringLiteral("conflito de IDs/ordem"):
             toQt(report.failureReason);
         const QString msg="SINCRONIZACAO BLOQUEADA: "+cause+". Playlist preservada.";
@@ -5404,7 +5450,7 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
             candidate=timeline_;
             if(!candidate.synchronizeSources(todayBlocks,request.fromDate,protectedIds,report,
                     &sourceBaselines_,&mergeableManualIds,false,
-                    &staged.prepared.unresolvedSlots,true,repairCivilDay,QTime::currentTime().hour()*60+QTime::currentTime().minute())) {
+                    &staged.prepared.unresolvedSlots,true,repairCivilDay,QTime::currentTime().hour()*60+QTime::currentTime().minute(),&authoritativeGradeIds)) {
                 QMessageBox::warning(this,"GRADE não atualizada",
                     "Falha ao reconciliar o bloco. Playlist anterior preservada.");
                 return;
@@ -5428,7 +5474,7 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
         bool hasIncomplete=false;
         for(const auto& b:staged.prepared.timeline.blocks()) {
             if(b.date!=date)continue;
-            if(staged.prepared.unresolvedSlots.contains(b.id)) {
+            if(staged.prepared.unresolvedSlots.contains(b.id) && !authoritativeGradeIds.contains(b.id)) {
                 // A future block omitted from reconciliation must not advance
                 // its baseline as if it had been accepted.
                 report.skippedSourceBlockIds.insert(b.id);
@@ -5446,15 +5492,20 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
             [&](const catarina::Block& b){return mergeableManualIds.contains(b.id);});
         const bool dayHasGrade=std::any_of(dayBlocks.begin(),dayBlocks.end(),[](const auto& b){return b.id.starts_with("GRADE|");});
         const bool dayHasMapa=std::any_of(dayBlocks.begin(),dayBlocks.end(),[](const auto& b){return b.id.starts_with("MAPA|");});
-        if(futureHasManual || hasIncomplete || !dayHasGrade || !dayHasMapa) {
+        const bool dailyPublication=std::any_of(dayBlocks.begin(),dayBlocks.end(),
+            [&](const auto& b){return authoritativeGradeIds.contains(b.id);});
+        if(futureHasManual || hasIncomplete || !dayHasGrade || !dayHasMapa || dailyPublication) {
             // Fonte incompleta: NAO substituir o dia inteiro apagando
             // blocos fora da fotografia; reconciliar somente os validos.
             catarina::Timeline::SyncReport futureReport;
             if(!candidate.synchronizeSources(dayBlocks,request.fromDate,protectedIds,
-                    futureReport,&sourceBaselines_,&mergeableManualIds)) {
+                    futureReport,&sourceBaselines_,&mergeableManualIds,false,
+                    &staged.prepared.unresolvedSlots,false,false,
+                    QTime::currentTime().hour()*60+QTime::currentTime().minute(),&authoritativeGradeIds)) {
                 ++protectedFutureDays;
                 continue;
             }
+            report.authoritativeGradeApplied.insert(futureReport.authoritativeGradeApplied.begin(),futureReport.authoritativeGradeApplied.end());
             report.mergedTxtItems+=futureReport.mergedTxtItems;
             report.untrackedManualBlocks+=futureReport.untrackedManualBlocks;
             report.untrackedManualIds.insert(futureReport.untrackedManualIds.begin(),
@@ -5524,7 +5575,11 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
         QStringList lines;
         lines<<"CATARINA AUTOMACAO FM - R21Z16 - DIAGNOSTICO DA SINCRONIZACAO";
         lines<<"Data: "+QDateTime::currentDateTime().toString(Qt::ISODateWithMs);
-        lines<<"TXT LIDO: "+absDatedPath;
+        lines<<"TXT DIARIO ESPERADO: "+absDatedPath;
+        std::set<std::string> uniqueSources;
+        for(const auto& [id,file]:staged.sourceFiles)if(uniqueSources.insert(file).second)
+            lines<<"FONTE REAL LIDA: "+toQt(file);
+        lines<<"Blocos futuros com prioridade do TXT diario: "+QString::number(static_cast<qulonglong>(report.authoritativeGradeApplied.size()));
         lines<<"Arquivo existe: "+QString(datedInfo.isFile()?"SIM":"NAO");
         lines<<"TXT com mudanca detectada: "+QString(dailyFileChanged?"SIM":"NAO");
         lines<<"No ar (item): "+(timeline_.current()?toQt(timeline_.current()->title):QString("SEM ITEM"));
@@ -5579,7 +5634,9 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
                 diagnostic.commit();
         }
     }
-    if(report.updatedBlocks || regeneratedFutureDays || baselinesChanged) {
+    const bool authorityClearsManual=std::any_of(report.authoritativeGradeApplied.begin(),report.authoritativeGradeApplied.end(),
+        [&](const auto& id){return manualBlockIds_.contains(toQt(id));});
+    if(report.updatedBlocks || regeneratedFutureDays || baselinesChanged || authorityClearsManual) {
         // Uma regeneracao de dia futuro pode retirar blocos. Guardar a
         // versao operacional antiga antes de publicar qualquer alteracao.
         // Nunca esperar um worker de escrita na interface durante a sincronizacao automatica.
@@ -5620,6 +5677,8 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
                 manualBlockIds_.remove(toQt(id));
         for(const auto& id:repairedOldMergeIds)
             manualBlockIds_.remove(toQt(id));
+        for(const auto& id:report.authoritativeGradeApplied)
+            manualBlockIds_.remove(toQt(id));
         sourceBaselines_=std::move(incomingBaselines);
         syncManaged_=true;
         if(!savePlan()) {
@@ -5637,6 +5696,9 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
             syncSettings.setValue(pathKey,absDatedPath);
             syncSettings.setValue(digestKey,datedHash.toHex());
         }
+        rememberDailyDigests();
+        if(!report.authoritativeGradeApplied.empty())
+            appendOccurrence("GRADE_DIARIA_PRIORITARIA",QString("%1 bloco(s) futuros conferidos pelo TXT diario.").arg(static_cast<qulonglong>(report.authoritativeGradeApplied.size())));
         missingItems_.clear();
         refreshPlaylist();
         refreshNowPlaying();
@@ -5673,7 +5735,7 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
     }
     // Mesma fotografia registrada na playlist persistida, inclusive se o
     // unico efeito foi manter blocos protegidos.
-    if(!report.updatedBlocks && !regeneratedFutureDays && !baselinesChanged) {
+    if(!report.updatedBlocks && !regeneratedFutureDays && !baselinesChanged && !authorityClearsManual) {
         const auto previousFingerprint=lastSourceFingerprint_;
         const bool previouslyManaged=syncManaged_;
         // If the selection journal changed, its new digest is checked next tick.
@@ -5691,6 +5753,7 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
             syncSettings.setValue(pathKey,absDatedPath);
             syncSettings.setValue(digestKey,datedHash.toHex());
         }
+        rememberDailyDigests();
         const QString result=QString("GRADE conferida: nenhum bloco futuro alterado. %1 bloco(s) protegido(s) por histórico/edição local; %2 sem origem no TXT preservado(s); %3 bloco(s) legado(s) sem comprovação da origem.")
             .arg(static_cast<qulonglong>(report.protectedBlocks))
             .arg(static_cast<qulonglong>(report.missingSourceBlocksPreserved))

@@ -4,6 +4,7 @@
 #include "plan_staging.hpp"
 
 #include <filesystem>
+#include <map>
 #include <string>
 
 namespace catarina::direct {
@@ -25,6 +26,7 @@ struct Request {
 
 struct Result {
     staging::PreparedPlan prepared;
+    std::map<std::string,std::string> sourceFiles; // actual selected TXT per block
     catalog::SelectionJournal selections; // Novos sorteios ainda NAO persistidos.
     bool ready() const noexcept { return prepared.ready(); }
 };

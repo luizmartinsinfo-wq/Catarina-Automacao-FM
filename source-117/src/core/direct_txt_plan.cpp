@@ -50,6 +50,7 @@ Result prepare(const Request& request) {
                                      request.fromDate,request.days);
     bool hasGrade=false, hasMapa=false;
     for(const auto& block:txt.blocks){
+        out.sourceFiles.emplace(block.id,block.sourceFile);
         if(block.source=="GRADE")hasGrade=true;
         if(block.source=="MAPA")hasMapa=true;
     }

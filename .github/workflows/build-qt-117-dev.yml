@@ -27,6 +27,7 @@ jobs:
     # Offline installer requested by operator after successful FIXO dispatch CI 48702958138.
     # Urgent TXT reconciliation and date-alias regression checks.
     # Bounded read-only recovery retry, TTS lead scan and TXT stage telemetry.
+    # Verified dated GRADE authority over stale future JSON and provenance.
     # Explicit one-time offline packaging is not an approval of the complete
     # operational scope. The normal candidate gate remains unchanged.
     if: (github.event_name == 'push' && contains(github.event.head_commit.message, '[offline-installer]')) || (github.event_name == 'workflow_dispatch' && inputs.ready_for_homologation == true)

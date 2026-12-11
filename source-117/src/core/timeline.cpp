@@ -625,7 +625,8 @@ bool Timeline::synchronizeSources(const std::vector<Block>& sourceBlocks,
                                   bool approveUntrackedMerge,
                                   const std::map<std::string,std::set<std::size_t>>* unresolvedSlots,
                                   bool approveUntrackedSourceReplace,
-                                  bool restoreMissingToday, int nowMinute) {
+                                  bool restoreMissingToday, int nowMinute,
+                                  const std::set<std::string>* authoritativeGradeIds) {
     report=SyncReport{};
     const auto fail=[&](const std::string& reason){report.failureReason=reason;return false;};
     if (!validDate(today)) return fail("Data da conferencia invalida: "+today);
@@ -682,6 +683,16 @@ bool Timeline::synchronizeSources(const std::vector<Block>& sourceBlocks,
     std::set<std::string> relabelled;
     for (const auto& incoming : sourceBlocks) {
         const auto existing = blockPosition(incoming.id);
+        const bool dailyGrade=authoritativeGradeIds && authoritativeGradeIds->contains(incoming.id) &&
+            incoming.id.starts_with("GRADE|");
+        const bool futureClock=incoming.date>today ||
+            (incoming.date==today && nowMinute>=0 && incoming.minuteOfDay>nowMinute);
+        // Only explicit, verified daily GRADE publications can override a
+        // manual conflict; never override a sealed or already started block.
+        const bool sourceWins=dailyGrade && futureClock &&
+            (!activeClock || clockOf(incoming)>*activeClock) &&
+            (!protectedIds.contains(incoming.id) ||
+             (mergeableManualIds && mergeableManualIds->contains(incoming.id)));
         if (existing) {
             const auto& old = blocks_[*existing];
             // Alteracao de data/hora/tipo sob um ID existente e inconsistente.
@@ -690,7 +701,9 @@ bool Timeline::synchronizeSources(const std::vector<Block>& sourceBlocks,
                 old.type != incoming.type)
                 return fail("Bloco mudou data, horario ou tipo sob mesmo ID: "+incoming.id);
             // Historico e NO AR sempre protegidos.
-            if (old.date < today || (active && *existing < active->block)) {
+            if (old.date < today || (active && *existing < active->block) ||
+                (dailyGrade && incoming.date==today && nowMinute>=0 &&
+                 incoming.minuteOfDay<=nowMinute && (!active || *existing!=active->block))) {
                 ++local.protectedBlocks;
                 continue;
             }
@@ -710,7 +723,7 @@ bool Timeline::synchronizeSources(const std::vector<Block>& sourceBlocks,
             // Never merge a missing placeholder into a manually changed block.
             // Keep its prior source baseline as well, so the next complete
             // source can still be compared with the actual previous TXT.
-            if(mergeableManualIds && mergeableManualIds->contains(old.id) && unresolvedSlots){
+            if(!sourceWins && mergeableManualIds && mergeableManualIds->contains(old.id) && unresolvedSlots){
                 const auto pending=unresolvedSlots->find(incoming.id);
                 if(pending!=unresolvedSlots->end()){
                     const bool incomplete=std::any_of(pending->second.begin(),pending->second.end(),
@@ -775,7 +788,11 @@ bool Timeline::synchronizeSources(const std::vector<Block>& sourceBlocks,
                     continue;
                 }
             }
-            if(protectedIds.contains(old.id)) {
+            if(sourceWins){
+                local.authoritativeGradeApplied.insert(incoming.id);
+                ++local.forcedSourceBlocks;
+            }
+            if(!sourceWins && protectedIds.contains(old.id)) {
                 // Bloqueio de historico nunca representa edicao manual futura.
                 if(!mergeableManualIds || !mergeableManualIds->contains(old.id)) {
                     ++local.protectedBlocks;
@@ -953,7 +970,7 @@ bool Timeline::synchronizeSources(const std::vector<Block>& sourceBlocks,
             }
             // Dia ja carregado: estrutura IMUTAVEL. So dias posteriores
             // podem receber blocos novos dos editores TXT.
-            if ((incoming.date < today || (incoming.date == today && !recoverToday)) ||
+            if ((incoming.date < today || (incoming.date == today && !recoverToday && !sourceWins)) ||
                 (activeClock && clockOf(incoming) <= *activeClock)) {
                 ++local.newBlocksIgnoredToday;
                 continue;
@@ -964,6 +981,7 @@ bool Timeline::synchronizeSources(const std::vector<Block>& sourceBlocks,
             };
             auto pos=std::find_if(staged.begin(),staged.end(),comesBefore);
             staged.insert(pos,incoming);
+            if(sourceWins)local.authoritativeGradeApplied.insert(incoming.id);
             if(incoming.date==today)++local.updatedBlocks;
             else ++local.addedFutureBlocks;
         }

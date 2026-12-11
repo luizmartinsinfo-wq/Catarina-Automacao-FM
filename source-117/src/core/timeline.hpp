@@ -53,6 +53,7 @@ public:
         std::size_t sourceOnlyUpdatedBlocks = 0;
         std::size_t verifiedConcurrentBlocks = 0;
         std::size_t forcedSourceBlocks = 0;
+        std::set<std::string> authoritativeGradeApplied;
         std::size_t preservedPendingItems = 0;
         std::size_t skippedPendingBlocks = 0;
         std::size_t recoveredPendingItems = 0; // marcadores sem audio ao recuperar dia ausente
@@ -112,7 +113,8 @@ public:
                             bool approveUntrackedMerge=false,
                             const std::map<std::string,std::set<std::size_t>>* unresolvedSlots=nullptr,
                             bool approveUntrackedSourceReplace=false,
-                            bool restoreMissingToday=false, int nowMinute=-1);
+                            bool restoreMissingToday=false, int nowMinute=-1,
+                            const std::set<std::string>* authoritativeGradeIds=nullptr);
     // Reconcilia NOMES PENDENTES da GRADE somente quando um unico arquivo
     // ja esta identificado neste mesmo bloco; repeticoes do nome podem
     // usar a mesma gravacao, mas recebem IDs proprios por ocorrencia.

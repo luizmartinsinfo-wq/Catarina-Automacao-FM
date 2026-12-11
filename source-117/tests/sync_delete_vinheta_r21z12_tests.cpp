@@ -129,5 +129,30 @@ int main(){
         check(nomes(t)==std::vector<std::string>{"KEEP","OTHER"},"obsolete missing reference removed, other audio preserved");
         check(t.current()->code=="NO_AR","stale cleanup preserves AR");
     }
+    // Explicit dated publication replaces conflicting legacy JSON only
+    // in unstarted future GRADE blocks; it can add a new time today.
+    {
+        Timeline t;auto past=bloco(8,{"HISTORICO"});auto old=bloco(12,{"JSON_ANTIGO"});
+        auto now=bloco(9,{"NO_AR"});auto sealed=bloco(13,{"LACRADO"});
+        auto fresh=bloco(12,{"TXT_NOVO"});auto newHour=bloco(14,{"NOVO_BLOCO"});
+        auto oldPast=bloco(8,{"NAO_TROCAR"});auto oldNow=bloco(9,{"NAO_TROCAR"});
+        auto oldSealed=bloco(13,{"NAO_TROCAR"});
+        check(t.addBlock(past)&&t.addBlock(now)&&t.addBlock(old)&&t.addBlock(sealed),"daily source setup");
+        check(t.startAt("2026-11-22",540),"daily source AR");
+        std::set<std::string> manual{old.id};
+        std::set<std::string> protectedIds{old.id,sealed.id};
+        std::set<std::string> authoritative{past.id,now.id,old.id,sealed.id,newHour.id};
+        Timeline::SyncReport report;
+        check(t.synchronizeSources({oldPast,oldNow,fresh,oldSealed,newHour},"2026-11-22",
+              protectedIds,report,nullptr,&manual,false,nullptr,false,false,540,&authoritative),"daily source authority");
+        check(t.blocks().size()==5,"new future time added today");
+        check(t.blocks()[0].items[0].code=="HISTORICO","past protected");
+        check(t.current()->code=="NO_AR","AR protected");
+        check(t.blocks()[2].items[0].code=="TXT_NOVO","dated TXT wins old manual JSON");
+        check(t.blocks()[3].items[0].code=="LACRADO","sealed protected");
+        check(t.blocks()[4].items[0].code=="NOVO_BLOCO","new future block");
+        check(report.authoritativeGradeApplied.contains(old.id)&&report.authoritativeGradeApplied.contains(newHour.id),"authority reported");
+        check(!report.authoritativeGradeApplied.contains(now.id)&&!report.authoritativeGradeApplied.contains(sealed.id),"protected not reported as applied");
+    }
     std::cout<<"R21Z12 PASS: apagar VHT + trocar musica + outras intactas\n";
 }
