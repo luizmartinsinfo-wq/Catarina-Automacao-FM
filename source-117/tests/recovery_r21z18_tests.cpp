@@ -5,6 +5,10 @@ using namespace catarina;
 static void check(bool ok){if(!ok){std::fputs("FALHOU R21Z18 RECOVERY\n",stderr);std::abort();}}
 int main(){
  const std::int64_t now=1000000;
+ check(recovery::mayRetryAttach(0));
+ check(recovery::mayRetryAttach(1));
+ check(!recovery::mayRetryAttach(2));
+ check(!recovery::mayRetryAttach(-1));
  recovery::WorkerHealth health;
  // A GUI may be frozen for a minute: its first failed probe is not
  // sufficient to terminate a still-playing motor.

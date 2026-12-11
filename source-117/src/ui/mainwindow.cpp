@@ -5079,7 +5079,7 @@ struct MainWindow::AutoTxtRead {
     QByteArray expectedLast,expectedPending,fingerprint,legacyFingerprint,datedHash;
     QString datedPath;
     bool datedFile=false,verified=true,bootstrap=false,repair=false,needLegacy=false,force=false;
-    qint64 workerMs=0;
+    qint64 workerMs=0, fingerprintMs=0, prepareMs=0, verifyMs=0;
     std::optional<catarina::direct::Result> original,staged;
 };
 void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
@@ -5162,7 +5162,7 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
             try{
                 auto result=watcher->result();
                 watcher->deleteLater();
-                if(result.workerMs>=250)appendOccurrence("PERF_TXT_WORKER",QString("leitura=%1ms (fora da interface)").arg(result.workerMs));
+                if(result.workerMs>=250)appendOccurrence("PERF_TXT_WORKER",QString("leitura=%1ms hash=%2ms preparar=%3ms verificar=%4ms (fora da interface)").arg(result.workerMs).arg(result.fingerprintMs).arg(result.prepareMs).arg(result.verifyMs));
                 checkExternalTxt(result.force,&result);
             }catch(...){
                 watcher->deleteLater();
@@ -5182,8 +5182,11 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
                 QFile input(task.datedPath);
                 if(input.open(QIODevice::ReadOnly))task.datedHash=QCryptographicHash::hash(input.readAll(),QCryptographicHash::Sha256);
             }
+            const auto hashStart=timer.elapsed();
             task.fingerprint=fingerprintFor(task.request);
+            task.fingerprintMs=timer.elapsed()-hashStart;
             if(!task.fingerprint.isEmpty()){
+                const auto prepareStart=timer.elapsed();
                 if(task.needLegacy&&task.fingerprint!=task.expectedLast&&!task.datedHash.isEmpty())
                     task.legacyFingerprint=fingerprintFor(task.request,true);
                 if(task.bootstrap&&task.fingerprint==task.expectedLast)
@@ -5192,7 +5195,10 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
                     task.staged=prepareWithSmartMusic(task.request);
                 // Observation-only results must reach the GUI so it can arm
                 // the second pass. Prepared data still requires a fresh hash.
+                task.prepareMs=timer.elapsed()-prepareStart;
+                const auto verifyStart=timer.elapsed();
                 task.verified=(!task.original&&!task.staged)||fingerprintFor(task.request)==task.fingerprint;
+                task.verifyMs=timer.elapsed()-verifyStart;
             }
             task.workerMs=timer.elapsed();return task;
         }));
@@ -7761,12 +7767,12 @@ QString MainWindow::ttsValidationIssue(const catarina::Item& item,bool requireCu
         return "Manifesto pertence a outra ocorrencia.";
     if(jobObject.contains("code") && jobObject.value("code").toString()!=toQt(item.code))
         return "Pedido pertence a outro codigo TTS.";
-    QString scheduledDay;
-    for(const auto& block:timeline_.blocks()){
-        for(const auto& candidate:block.items)if(candidate.id==item.id){scheduledDay=toQt(block.date);break;}
-        if(!scheduledDay.isEmpty())break;
-    }
     if(!permanent&&!dynamicHour){
+        QString scheduledDay;
+        for(const auto& block:timeline_.blocks()){
+            for(const auto& candidate:block.items)if(candidate.id==item.id){scheduledDay=toQt(block.date);break;}
+            if(!scheduledDay.isEmpty())break;
+        }
         if(scheduledDay.isEmpty()||jobObject.value("dataReferencia").toString()!=scheduledDay)
             return "Locucao pertence a outra data da GRADE.";
         const auto target=QDate::fromString(scheduledDay,"yyyy-MM-dd");
@@ -8259,6 +8265,36 @@ void MainWindow::scanTtsJobs(bool manual,const QString& onlyOccurrenceId){
     const QDateTime now=QDateTime::currentDateTime();
     const QDate lastDay=now.date().addDays(6);
     const auto current=timeline_.current();
+    // Compute the exact near-term Hora Certa window once per scan, rather
+    // than walking the entire schedule separately for every distant command.
+    QHash<QString,qint64> hourEta;
+    if(timeline_.hasStarted()&&current&&!programmedPause_&&!manuallyPaused_&&!fixedWaiting_){
+        const qint64 remaining=airMix_&&airMix_->active()?airMix_->currentRemaining():
+            (arPlayer_&&arPlayer_->duration()>0?arPlayer_->duration()-arPlayer_->position():-1);
+        if(remaining>=0&&remaining<=300000){
+            qint64 eta=remaining;
+            int preceding=0;
+            bool sawCurrent=false,blocked=false;
+            const auto currentBlockId=timeline_.currentBlockId();
+            const int maxAhead=std::clamp(QSettings().value("tts_fx/hour_lead_items",2).toInt(),1,3);
+            for(const auto& candidateBlock:timeline_.blocks()){
+                if(blocked)break;
+                for(const auto& prev:candidateBlock.items){
+                    if(!sawCurrent){if(prev.id==current->id)sawCurrent=true;continue;}
+                    if(eta>300000){blocked=true;break;}
+                    if(prev.type==ItemType::Tts)hourEta.insert(toQt(prev.id),eta);
+                    if(candidateBlock.hardStart&&(!currentBlockId||candidateBlock.id!=*currentBlockId)){blocked=true;break;}
+                    if(catarina::forecast::isPendingItem(prev))continue;
+                    if(prev.type==ItemType::Pause||prev.type==ItemType::Track||prev.type==ItemType::Txt||
+                       ++preceding>maxAhead){blocked=true;break;}
+                    int duration=prev.durationSeconds;
+                    if(duration<=0)duration=probedDurationSeconds_.value(QDir::cleanPath(toQt(prev.path)).toCaseFolded(),0);
+                    if(duration<=0){blocked=true;break;}
+                    eta+=qint64(duration)*1000;
+                }
+            }
+        }
+    }
     bool afterCurrent=!timeline_.hasStarted();
     int queued=0;
     for(const auto& block:timeline_.blocks()){
@@ -8363,49 +8399,9 @@ void MainWindow::scanTtsJobs(bool manual,const QString& onlyOccurrenceId){
                     if(manual)statusLabel_->setText(
                         "HORA CERTA: geracao manual solicitada; preparando pela sequencia da GRADE.");
                 }
-                if(!timeline_.hasStarted() || !current || programmedPause_ ||
-                   manuallyPaused_ || fixedWaiting_)continue;
-                const qint64 remaining=airMix_&&airMix_->active()
-                    ?airMix_->currentRemaining()
-                    :(arPlayer_ && arPlayer_->duration()>0
-                        ?arPlayer_->duration()-arPlayer_->position():-1);
-                if(remaining<0 || remaining>10*60*1000)continue;
-                qint64 eta=remaining;
-                bool sawCurrent=false,foundTarget=false,blocked=false;
-                int preceding=0;
-                const int maxAhead=std::clamp(QSettings().value(
-                    "tts_fx/hour_lead_items",2).toInt(),1,3);
-                for(const auto& estimateBlock:timeline_.blocks()){
-                    if(blocked||foundTarget)break;
-                    for(const auto& prev:estimateBlock.items){
-                        if(!sawCurrent){
-                            if(prev.id==current->id)sawCurrent=true;
-                            continue;
-                        }
-                        if(prev.id==item.id){foundTarget=true;break;}
-                        const auto currentBlockId=timeline_.currentBlockId();
-                        const bool futureFixed=estimateBlock.hardStart &&
-                            (!currentBlockId || estimateBlock.id!=*currentBlockId);
-                        if(futureFixed){blocked=true;break;}
-                        if(catarina::forecast::isPendingItem(prev))continue;
-                        if(prev.type==ItemType::Pause || prev.type==ItemType::Track ||
-                           prev.type==ItemType::Txt){
-                            blocked=true;break;
-                        }
-                        ++preceding;
-                        if(preceding>maxAhead){blocked=true;break;}
-                        int duration=prev.durationSeconds;
-                        if(duration<=0){
-                            duration=probedDurationSeconds_.value(
-                                QDir::cleanPath(toQt(prev.path)).toCaseFolded(),0);
-                        }
-                        if(duration<=0){blocked=true;break;}
-                        eta+=qint64(duration)*1000;
-                    }
-                }
-                // Limite de 5 minutos: mesmo que existam dois arquivos muito
-                // longos, nao preparar horas antes sem boa estimativa.
-                if(!foundTarget||blocked||!sawCurrent||eta<0||eta>300000)continue;
+                const auto estimate=hourEta.constFind(id);
+                if(estimate==hourEta.cend())continue;
+                const qint64 eta=estimate.value();
                 clockRemainingMs=eta;
                 // REV6.5: se ja existe WAV + manifesto validos para o horario
                 // previsto (tolerancia 2min), NUNCA reescrever .job.json.
@@ -8819,7 +8815,7 @@ bool MainWindow::restartFileQueueMatches(const QJsonArray& live,const std::vecto
     return true;
 }
 
-void MainWindow::offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QString& reason){
+void MainWindow::offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QString& reason,int attempt){
     const bool intentional=QCoreApplication::arguments().contains("--reiniciar-interface");
     if((!intentional&&!QCoreApplication::arguments().contains("--apos-falha-supervisionada")) ||
        checkpoint.value("fase").toString()!="ativo" ||
@@ -8837,14 +8833,30 @@ void MainWindow::offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QSt
     if(!arRouteReady()){
         rejected("saida AR indisponivel ou nao confirmada");return;
     }
-    QString motorWhy;
+    QString motorWhy,attachIssue;
     // Reconnect only to the exact session recorded by the crashed GUI,
     // matching date, output and all prepared occurrence descriptors.
     if(auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_)){
         const auto token=checkpoint.value("motor_session").toString();
-        if(!token.isEmpty()&&generation==dailyGeneration_&&
-           checkpoint.value("placa_ar_id").toString()==QString::fromLatin1(arSelectedDeviceId_.toBase64())){
+        const bool routeMatches=checkpoint.value("placa_ar_id").toString()==QString::fromLatin1(arSelectedDeviceId_.toBase64());
+        if(token.isEmpty())attachIssue="checkpoint sem sessao do motor";
+        else if(generation!=dailyGeneration_)attachIssue="geracao da GRADE diverge do checkpoint";
+        else if(!routeMatches)attachIssue="saida AR diverge do checkpoint";
+        else {
             const auto snapshot=remote->inspectSurvivingSession(token,previous,arSelectedDeviceId_,motorWhy);
+            if(!snapshot.value("ok").toBool()){
+                attachIssue=motorWhy.isEmpty()?QString("motor nao confirmou a sessao"):motorWhy;
+                appendOccurrence("RECUPERACAO_IPC",QString("tentativa %1 | %2").arg(attempt+1).arg(attachIssue));
+                // The probe is read-only. A transition or transient IPC timeout
+                // must not cause a second decoder to start.
+                if(catarina::recovery::mayRetryAttach(attempt)){
+                    statusLabel_->setText("MOTOR AR: reconexao em verificacao; AR protegido.");
+                    QTimer::singleShot(1500,this,[this,checkpoint,reason,attempt]{
+                        offerRecoveryCheckpoint(checkpoint,reason,attempt+1);
+                    });
+                    return;
+                }
+            }
             if(snapshot.value("ok").toBool()){
                 const auto live=snapshot.value("live").toArray();
                 const auto checkpointId=toStd(previous);
@@ -8961,10 +8973,11 @@ void MainWindow::offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QSt
         }
     }
     if(intentional){
-        rejected("Reinicio da interface sem reconexao confirmada; nenhum segundo PLAY autorizado. "+motorWhy);
+        rejected("Reinicio da interface sem reconexao confirmada; nenhum segundo PLAY autorizado. "+attachIssue);
         return;
     }
-    if(!readyOperationalMotor(motorWhy)){rejected(motorWhy);return;}
+    if(!attachIssue.isEmpty())appendOccurrence("RECUPERACAO_DIAGNOSTICO",attachIssue);
+    if(!readyOperationalMotor(motorWhy)){rejected(motorWhy+" | reconexao: "+attachIssue);return;}
     const bool nextToday=!next.isEmpty() && std::any_of(timeline_.blocks().begin(),
         timeline_.blocks().end(),[&](const auto& b){
             return b.date==today && std::any_of(b.items.begin(),b.items.end(),

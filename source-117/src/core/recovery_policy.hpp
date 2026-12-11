@@ -20,6 +20,8 @@ struct WorkerHealth {
         return failedProbes>=minimumFailedProbes&&nowMs-*firstFailure>=minimumFailureMs;
     }
 };
+// A read-only attach probe can be repeated; never repeat a PLAY or STOP.
+inline bool mayRetryAttach(int attempt){return attempt>=0&&attempt<2;}
 // Restart admission uses live worker evidence, not the age of cached UI polling.
 inline bool interfaceRestartWindow(bool audible,std::int64_t position,std::int64_t duration,
                                    std::optional<std::int64_t> nextCueMs){

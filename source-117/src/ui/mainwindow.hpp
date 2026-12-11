@@ -86,7 +86,7 @@ public:
     void setRecoveryCheckpointWriter(std::function<void()> writer) {
         recoveryCheckpointWriter_ = writer;
     }
-    void offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QString& reason);
+    void offerRecoveryCheckpoint(const QJsonObject& checkpoint,const QString& reason,int attempt=0);
     void setInterfaceRestartHandler(std::function<bool(const QJsonObject&,QString&)> handler){interfaceRestartHandler_=std::move(handler);}
 
 
