@@ -29,6 +29,7 @@ jobs:
     # Bounded read-only recovery retry, TTS lead scan and TXT stage telemetry.
     # Isolate metadata probing from Qt Multimedia; verify duration parser.
     # Verified dated GRADE authority over stale future JSON and provenance.
+    # Official release mirror and bounded FFmpeg downloads; retain pinned hashes.
     # Explicit one-time offline packaging is not an approval of the complete
     # operational scope. The normal candidate gate remains unchanged.
     if: (github.event_name == 'push' && contains(github.event.head_commit.message, '[offline-installer]')) || (github.event_name == 'workflow_dispatch' && inputs.ready_for_homologation == true)
@@ -53,10 +54,30 @@ jobs:
             if (!(Test-Path -LiteralPath $p -PathType Leaf)) { throw "Fonte operacional ausente: $p" }
           }
           New-Item -ItemType Directory -Force -Path 'qt116-ffmpeg','qt116-dist','entrega-qt' | Out-Null
-          $ffmpegUrl = 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-essentials_build.zip'
-          curl.exe --fail --location --retry 3 --connect-timeout 30 --output qt116-ffmpeg.zip $ffmpegUrl
-          if ($LASTEXITCODE -ne 0) { throw 'Falha no download do FFmpeg 9.0.2 Essentials.' }
-          AssertHash 'qt116-ffmpeg.zip' '60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba'
+          # Official Gyan release asset: published SHA256 equals the pinned archive.
+          # Bound retries explicitly; do not honor a 600-second HTTP Retry-After.
+          $expectedZip = '60f467265b1e312373dbcd92200c2618a74850f98d3d078e94296bb3fa2047ba'
+          $urls = @(
+            'https://github.com/GyanD/codexffmpeg/releases/download/9.0.2/ffmpeg-9.0.2-essentials_build.zip',
+            'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.0.2-essentials_build.zip'
+          )
+          $verified = $false
+          foreach ($url in $urls) {
+            for ($attempt = 1; $attempt -le 2; $attempt++) {
+              Remove-Item -LiteralPath 'qt116-ffmpeg.zip' -Force -ErrorAction SilentlyContinue
+              Write-Host "FFmpeg: tentativa $attempt em $url"
+              curl.exe --fail --location --retry 0 --connect-timeout 20 --max-time 180 --output qt116-ffmpeg.zip $url
+              if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath 'qt116-ffmpeg.zip' -PathType Leaf)) {
+                $actual = (Get-FileHash -LiteralPath 'qt116-ffmpeg.zip' -Algorithm SHA256).Hash.ToLowerInvariant()
+                if ($actual -eq $expectedZip) { $verified = $true; break }
+                Write-Warning "SHA256 inesperado em $url ($actual); arquivo descartado."
+              }
+              if ($attempt -lt 2) { Start-Sleep -Seconds 5 }
+            }
+            if ($verified) { break }
+          }
+          if (!$verified) { throw 'Nenhuma fonte oficial entregou o FFmpeg 9.0.2 Essentials com SHA256 esperado.' }
+          AssertHash 'qt116-ffmpeg.zip' $expectedZip
           Expand-Archive 'qt116-ffmpeg.zip' 'qt116-ffmpeg' -Force
           $ff = @(Get-ChildItem 'qt116-ffmpeg' -Recurse -File -Filter 'ffmpeg.exe')
           if ($ff.Count -ne 1) { throw 'Executavel FFmpeg ausente ou ambiguo.' }
