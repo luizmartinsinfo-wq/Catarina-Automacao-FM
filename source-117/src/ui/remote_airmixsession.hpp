@@ -291,7 +291,10 @@ class RemoteAirMixSession final : public AirMixSession {
                 const auto i=std::find_if(items_.begin(),items_.end(),[&](const auto& item){return item.id==id;});
                 if(i!=items_.end()&&receiver->onAudioStarted)receiver->onAudioStarted(*i);
             }else if(type=="need_more"){
-                if(receiver->onNeedMore)receiver->onNeedMore(id);
+                // Status describes the current motor tail, not the old batch.
+                // A request queued before FIXO must not extend the new batch.
+                if(QString::fromStdString(id)==tail_&&receiver->onNeedMore)
+                    receiver->onNeedMore(id);
             }else if(type=="voice_intro"){
                 if(receiver->onVoiceIntro)receiver->onVoiceIntro(id);
             }else if(type=="voice_finished"){
@@ -341,6 +344,7 @@ class RemoteAirMixSession final : public AirMixSession {
                 }
                 clockMode_=false;clockRequest_={};streamMode_=false;streamConnected_=false;streamNextRequest_={};streamMeters_.clear();
                 if(fixed){
+                    active_=true;paused_=false;
                     rigidGuard_={};flexGuard_={};auxiliary_.clear();waitingFixed_=false;
                     if(!onFixedAudioStarted||!onFixedAudioStarted(id,e.value("detail").toString(),resumed,blocks,e.value("audioFinished").toBool())){
                         failRemote("FIXO de audio nao corresponde a programacao");return;
@@ -473,6 +477,11 @@ public:
         return !slot.isEmpty()&&rigidGuard_.value("slot").toString()==slot&&
             rigidGuard_.value("preparedStream").isObject();
     }
+    bool rigidHandoffDue(qint64 now)const{
+        return (active_||uncertain_)&&rigidGuard_.value("preparedStream").isObject()&&
+            rigidGuard_.value("deadline").toInteger()>0&&now>=rigidGuard_.value("deadline").toInteger();
+    }
+    bool fixedStateUncertain()const{return uncertain_;}
     explicit RemoteAirMixSession(QObject* parent=nullptr):AirMixSession(parent){
         folder_=QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)+"/MotorAR";
         socket_="CatarinaMotorAR-"+QString::fromLatin1(QCryptographicHash::hash(folder_.toUtf8(),QCryptographicHash::Sha256).toHex().left(24));
@@ -624,7 +633,7 @@ public:
                        const QJsonObject& preparedAudio={}){
         if(!active_||uncertain_)return false;
         QJsonObject r{{"op","mix_flex_guard"}};
-        if(slot.isEmpty()||(wait<=0&&preparedAudio.isEmpty()))r.insert("clear",true);
+        if(slot.isEmpty()||preparedAudio.isEmpty()||auxiliary_)r.insert("clear",true);
         else {r.insert("slot",slot);r.insert("block",block);r.insert("nominal",nominal);
             r.insert("waitSeconds",wait);r.insert("baseVolume",std::clamp(base,0.,1.));
             if(!auxiliary_&&!preparedAudio.isEmpty())r.insert("preparedAudio",preparedAudio);}
@@ -636,7 +645,7 @@ public:
                         const QJsonObject& preparedStream={}){
         if(!active_||uncertain_)return false;
         QJsonObject r{{"op","mix_rigid_guard"}};
-        if(slot.isEmpty())r.insert("clear",true);
+        if(slot.isEmpty()||preparedStream.isEmpty()||auxiliary_)r.insert("clear",true);
         else {r.insert("slot",slot);r.insert("block",block);
             r.insert("deadline",deadline);r.insert("baseVolume",std::clamp(base,0.,1.));
             if(!auxiliary_&&!preparedStream.isEmpty())r.insert("preparedStream",preparedStream);}

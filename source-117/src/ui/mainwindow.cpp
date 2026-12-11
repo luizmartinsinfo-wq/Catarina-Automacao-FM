@@ -503,7 +503,7 @@ MainWindow::MainWindow() {
         if(!streamId_.isEmpty()){appendOccurrence("STREAMING_ENCERRADO",streamId_);resetStreaming();}
         timeline_.clearQueuedIds();
         // Quando encontra PAUSA ou FIXO, retoma pelo motor operacional. Sem voltar ao inicio.
-        if(!timeline_.hasStarted())return;
+        if(recoveryHold_||!timeline_.hasStarted())return;
         if(finishPendingFixed(true))return;
         if(!timeline_.next()){
             refreshPlaylist();refreshNowPlaying();
@@ -9124,6 +9124,7 @@ void MainWindow::editFixedRule(const std::string& id,int mode){
 }
 
 bool MainWindow::finishPendingFixed(bool audioFinished){
+    if(recoveryHold_)return false;
     if(audioFinished && !manuallyPaused_ && !loading_ && !unsavedChanges_ && fixedJournalUsable_ && !arDeviceNeedsConfirmation_ && !transitioning_){
         const auto now=QDateTime::currentDateTime();
         const auto due=catarina::nextFixedTarget(timeline_,toStd(now.date().toString("yyyy-MM-dd")),now.time().msecsSinceStartOfDay(),toStd(lastTriggeredFixedSlot_),recordedFixedSlots_,true);
@@ -9191,6 +9192,9 @@ void MainWindow::tickFixedSchedule() {
         return;
     }
     const auto now=QDateTime::currentDateTime();
+    // A prepared rigid target owns its boundary until the ordered event
+    // arrives. Do not issue another guard/clock command while it is firing.
+    if(remote&&remote->rigidHandoffDue(now.toMSecsSinceEpoch()))return;
     const auto rigid=catarina::nextFixedTarget(timeline_,toStd(now.date().toString("yyyy-MM-dd")),
         now.time().msecsSinceStartOfDay(),toStd(lastTriggeredFixedSlot_),recordedFixedSlots_,true);
     // RIGIDO: prepara a saida antes da hora; FLEXIVEL: somente antes do limite
@@ -9315,7 +9319,8 @@ void MainWindow::fireFixedBlock(const std::string& id,const QString& slot,bool a
     const bool adoptedAudio=!motorItems.empty();
     const bool adopted=adoptedStream||adoptedAudio;
     auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);
-    if(!adopted&&remote&&(remote->ownsPreparedRigidStream(slot)||remote->ownsPreparedFlex(slot)))return;
+    if(!adopted&&remote&&(remote->fixedStateUncertain()||
+        remote->ownsPreparedRigidStream(slot)||remote->ownsPreparedFlex(slot)))return;
     if(recoveryHold_ || manuallyPaused_ || transitioning_ || !timeline_.hasStarted() || arDeviceNeedsConfirmation_ || unsavedChanges_ ||
        (programmedPause_&&!QSettings().value("fixed/programmedPause",true).toBool()))return;
     // Validar o salto ANTES do registro e ANTES de interromper o audio.

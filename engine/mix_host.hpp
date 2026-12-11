@@ -162,7 +162,7 @@ class MotorMixHost final {
             const auto id=plan.value("id").toString();
             const QUrl url(plan.value("url").toString(),QUrl::StrictMode);
             const auto dev=findDevice(QByteArray::fromBase64(sessionRoute_.toLatin1()));
-            const double volume=std::min(commandedVolume_,rigidBaseVolume_);
+            const double volume=rigidBaseVolume_;
             QString why;std::set<std::string> reservedSlots;
             if(dev.isNull()||end<=now||!FixoJournal::reserve(plan.value("journal").toString(),
                     slot,block,"MOTOR_FIXO_STREAM",reservedSlots,why)){
@@ -346,7 +346,7 @@ class MotorMixHost final {
         const auto plan=prepared;
         Batch batch;QString why;
         const auto dev=findDevice(QByteArray::fromBase64(sessionRoute_.toLatin1()));
-        const double volume=std::min(commandedVolume_,flexible?flexBaseVolume_:rigidBaseVolume_);
+        const double volume=flexible?flexBaseVolume_:rigidBaseVolume_;
         std::set<std::string> reservedSlots;
         const bool timeValid=flexible?(flexNominal_>0&&now>=flexNominal_&&
             (audioFinished||(flexDeadline_>0&&now>=flexDeadline_&&now<=flexDeadline_+5000))):
@@ -912,7 +912,7 @@ public:
                    audio.blocks.empty()||QString::fromStdString(audio.blocks.front())!=block)
                     return reject("invalid flexible audio batch: "+why);
             }else if(wait==0)return reject("unlimited flexible guard requires a prepared target");
-            if(flexSlot_!=slot||flexBlock_!=block||prepared!=flexAudio_)flexDraining_=false;
+            if(flexSlot_!=slot||flexBlock_!=block)flexDraining_=false;
             flexAudio_=prepared;flexSlot_=slot;flexBlock_=block;flexNominal_=nominal;flexDeadline_=deadline;flexBaseVolume_=base.toDouble();
             return status();
         }
