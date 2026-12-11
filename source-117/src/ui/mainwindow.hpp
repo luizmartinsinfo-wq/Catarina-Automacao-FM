@@ -539,7 +539,7 @@ private:
     int pendingSourceObservations_ = 0;
     bool syncManaged_ = false;
     bool txtManualLoadBusy_=false;
-    bool autoTxtBusy_=false;
+    bool autoTxtBusy_=false,manualTxtPending_=false;
     bool unsavedChanges_ = false;
     QuickBoard* quickBoard_ = nullptr;
     TtsShortcuts* ttsShortcuts_ = nullptr;

@@ -195,11 +195,35 @@ class RemoteAirMixSession final : public AirMixSession {
         if(!QFileInfo(exe_).isFile()||!QDir().mkpath(folder_)){
             why="CatarinaMotor.exe ou pasta de controle indisponível";return false;
         }
+        // A previous GUI may have exited after STOP, leaving an idle motor.
+        // Only release the PID actually holding our folder lock, with its
+        // exact session token. An active or uncertain motor is never displaced.
+        {
+            QLockFile lock(folder_+"/motor.lock");lock.setStaleLockTime(0);
+            if(!lock.tryLock(0)){
+                qint64 lockPid=0;QString host,app;
+                QString issue;
+                const auto prior=command({{"op","mix_status"}},issue);
+                const auto token=prior.value("session").toString();
+                if(!lock.getLockInfo(&lockPid,&host,&app)||lockPid<=0||
+                   !prior.value("ok").toBool()||prior.value("pid").toInteger()!=lockPid||
+                   !prior.value("active").isBool()||prior.value("active").toBool()||token.isEmpty()){
+                    why="Motor anterior ativo ou nao confirmado; AR protegido. "+issue;return false;
+                }
+                const auto released=command({{"op","mix_release_idle"},{"expectedSession",token}},issue);
+                if(!released.value("ok").toBool()||released.value("pid").toInteger()!=lockPid||
+                   !lock.tryLock(1000)){
+                    why="Motor anterior parado, mas liberacao nao confirmada: "+issue;return false;
+                }
+            }
+            lock.unlock();
+        }
         if(!worker_.start(exe_,{"--serve",socket_,folder_})){why=worker_.errorString();return false;}
         // Process has its own exclusive lock; a preexisting process is never
         // adopted or silently displaced. Check PID against the child we own.
         QElapsedTimer t;t.start();
-        while(t.elapsed()<1800&&worker_.state()==QProcess::Running){
+        QString lastStartupIssue;
+        while(t.elapsed()<3500&&worker_.state()==QProcess::Running){
             QString issue;
             const auto r=command({{"op","mix_status"}},issue);
             if(r.value("ok").toBool()&&r.value("pid").toInteger()==worker_.processId()&&!r.value("active").toBool()){
@@ -207,10 +231,11 @@ class RemoteAirMixSession final : public AirMixSession {
                 workerHealthClock_.start();workerHealth_.healthy();killRequested_=false;sessionId_=r.value("session").toString();
                 poll_.start();return true;
             }
+            lastStartupIssue=issue;
             if(worker_.state()!=QProcess::Running)break;
         }
         worker_.kill();worker_.waitForFinished(2000);
-        why="Motor indisponível ou outra instância mantém o bloqueio de áudio";return false;
+        why="Motor novo nao confirmou inicializacao: "+lastStartupIssue;return false;
     }
     void terminateOwned(){
         if(adopted_){uncertain_=true;active_=true;return;}

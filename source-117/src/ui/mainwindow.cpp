@@ -5073,19 +5073,22 @@ struct MainWindow::AutoTxtRead {
     catarina::direct::Request request;
     QByteArray expectedLast,expectedPending,fingerprint,legacyFingerprint,datedHash;
     QString datedPath;
-    bool datedFile=false,verified=true,bootstrap=false,repair=false,needLegacy=false;
+    bool datedFile=false,verified=true,bootstrap=false,repair=false,needLegacy=false,force=false;
     qint64 workerMs=0;
     std::optional<catarina::direct::Result> original,staged;
 };
 void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
     if(txtManualLoadBusy_)return;
     if(autoTxtBusy_){
-        if(force)statusLabel_->setText("TXT: leitura em segundo plano em andamento; confira novamente ao concluir.");
+        if(force){manualTxtPending_=true;statusLabel_->setText("TXT: atualizacao manual na fila da leitura em segundo plano.");}
         return;
     }
     if(read && (!sameSyncReadRequest(read->request,syncReadRequest(ttsAudioDir())) ||
         read->expectedLast!=lastSourceFingerprint_ || read->expectedPending!=pendingSourceFingerprint_ ||
-        timeline_.blocks().empty() || !read->verified))return;
+        timeline_.blocks().empty() || !read->verified)){
+        if(force)statusLabel_->setText("GRADE nao atualizada: fonte ou contexto mudou durante a leitura. Solicite novamente.");
+        return;
+    }
     catarina::performance::Scope monitorScope(performanceMonitor_,catarina::performance::Operation::Sync,!force);
     if(unsavedChanges_ || transitioning_) {
         if(force) QMessageBox::warning(this,"GRADE nao atualizada",
@@ -5093,7 +5096,7 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
                 : "A passagem de audio esta em curso. Tente novamente apos a transicao.");
         return;
     }
-    if(!timeline_.hasStarted() && (!vinhetaRepairChecked_ || force)) {
+    if(!read && !force && !timeline_.hasStarted() && !vinhetaRepairChecked_) {
         vinhetaRepairChecked_=true;
         repairStoppedVinhetaReferences();
         if(unsavedChanges_)return;
@@ -5128,12 +5131,15 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
     }
     // A preparacao automatica nunca acessa o MainWindow no worker. A mescla
     // roda na GUI somente depois de a fonte estar estavel e usa o cursor REAL.
-    // A primeira carga (AR parado) e a conferencia manual permanecem legadas.
-    if(!force&&!read){
+    // A primeira carga (AR parado) permanece legada. Conferencia manual
+    // de uma grade existente usa o mesmo worker, mesmo com digest identico.
+    if(!read){
         const QDate modelDay=QDate::currentDate();
         const QString root=QSettings().value("txt/gradeFolder").toString().trimmed();
         if(!root.isEmpty())refreshOwnedGradeModel(root,modelDay);
         AutoTxtRead task;
+        task.force=force;
+        if(force)statusLabel_->setText("GRADE: lendo TXT e acervo em segundo plano; NO AR preservado.");
         task.request=syncReadRequest(ttsAudioDir());
         task.expectedLast=lastSourceFingerprint_;task.expectedPending=pendingSourceFingerprint_;
         task.bootstrap=syncManaged_&&sourceBaselines_.empty();
@@ -5154,10 +5160,15 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
                 auto result=watcher->result();
                 watcher->deleteLater();
                 if(result.workerMs>=250)appendOccurrence("PERF_TXT_WORKER",QString("leitura=%1ms (fora da interface)").arg(result.workerMs));
-                checkExternalTxt(false,&result);
+                checkExternalTxt(result.force,&result);
             }catch(...){
                 watcher->deleteLater();
                 appendOccurrence("TXT_WORKER_FALHA","Leitura em segundo plano falhou; fila preservada.");
+                statusLabel_->setText("GRADE: leitura falhou; fila preservada.");
+            }
+            if(manualTxtPending_){
+                manualTxtPending_=false;
+                QTimer::singleShot(0,this,[this]{checkExternalTxt(true);});
             }
         });
         watcher->setFuture(QtConcurrent::run([task=std::move(task)]() mutable {
@@ -5174,7 +5185,7 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
                     task.legacyFingerprint=fingerprintFor(task.request,true);
                 if(task.bootstrap&&task.fingerprint==task.expectedLast)
                     task.original=catarina::direct::prepare(task.request);
-                if((task.fingerprint!=task.expectedLast||task.repair)&&task.fingerprint==task.expectedPending)
+                if(task.force||((task.fingerprint!=task.expectedLast||task.repair)&&task.fingerprint==task.expectedPending))
                     task.staged=prepareWithSmartMusic(task.request);
                 // Observation-only results must reach the GUI so it can arm
                 // the second pass. Prepared data still requires a fresh hash.
@@ -5354,7 +5365,9 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
         return;
     }
     std::set<std::string> explicitTxtSourceIds;
-    if(force && !report.untrackedManualIds.empty()) {
+    // Never open a nested confirmation loop with a moving AR cursor.
+    // Unproven legacy edits remain protected during broadcast.
+    if(force && !timeline_.hasStarted() && !report.untrackedManualIds.empty()) {
         QMessageBox choice(this);
         choice.setWindowTitle("ORIGEM DA ALTERAÇÃO DA GRADE");
         choice.setIcon(QMessageBox::Question);
@@ -5372,7 +5385,13 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
         auto* useTxt=choice.addButton("USAR TXT (SUBSTITUIR)",QMessageBox::AcceptRole);
         auto* cancel=choice.addButton("MANTER COMO ESTÁ",QMessageBox::RejectRole);
         choice.setDefaultButton(cancel);
+        const auto beforeChoiceRevision=timeline_.revision();
+        const auto beforeChoiceDate=QDate::currentDate();
         choice.exec();
+        if(timeline_.hasStarted()||timeline_.revision()!=beforeChoiceRevision||QDate::currentDate()!=beforeChoiceDate){
+            statusLabel_->setText("GRADE: estado alterado durante a escolha; solicite novamente.");
+            return;
+        }
         if(choice.clickedButton()==useTxt) {
             explicitTxtSourceIds=report.untrackedManualIds;
             candidate=timeline_;
@@ -5557,7 +5576,7 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
         // Nunca esperar um worker de escrita na interface durante a sincronizacao automatica.
         // Repetir a leitura mais tarde preserva a verificacao da assinatura e do cursor.
         if(read&&(regeneratedFutureDays||report.updatedBlocks)&&legacyMirror_.busy()){
-            QTimer::singleShot(1200,this,[this]{checkExternalTxt();});return;
+            QTimer::singleShot(1200,this,[this,force]{checkExternalTxt(force);});return;
         }
         if((regeneratedFutureDays || report.updatedBlocks) && !flushLegacyMirror())return;
         if((regeneratedFutureDays || report.updatedBlocks) && QFileInfo::exists(storagePath())) {
@@ -5640,7 +5659,7 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
             QString("\n\n%1 bloco(s) em execução preservado(s) por não haver "
                     "correspondência segura da faixa NO AR no TXT.")
                 .arg(static_cast<qulonglong>(report.skippedActiveBlocks)):QString();
-        if(force)QMessageBox::information(this,"GRADE atualizada (conferencia parcial)",
+        if(force&&!timeline_.hasStarted())QMessageBox::information(this,"GRADE atualizada (conferencia parcial)",
             (repairCivilDay?recovered+"\n\n":QString())+result+partial+activeWarning+"\n\nConferencia por posicao em COMPROVACAO/DIAGNOSTICO_SYNC_R21Z16.txt.");
     }
     // Mesma fotografia registrada na playlist persistida, inclusive se o
@@ -5668,7 +5687,7 @@ void MainWindow::checkExternalTxt(bool force,const AutoTxtRead* read) {
             .arg(static_cast<qulonglong>(report.missingSourceBlocksPreserved))
             .arg(static_cast<qulonglong>(report.untrackedManualBlocks));
         statusLabel_->setText(report.untrackedManualBlocks?"GRADE AGUARDANDO ORIGEM LEGADA: "+result:result);
-        if(force){
+        if(force&&!timeline_.hasStarted()){
             const QString pending=staged.prepared.unresolvedSlots.empty()?QString():
                 QString("\n\n%1 bloco(s) com itens AMBIGUOS / NAO ENCONTRADOS. "
                         "Esses itens NAO foram substituidos.\nPrimeiro problema: %2")
@@ -9166,7 +9185,7 @@ void MainWindow::tickFixedSchedule() {
             else remote->syncClockPlan({},why);}
     };
     if(arDeviceNeedsConfirmation_ || !fixedJournalUsable_){clearRemoteGuard();setFixedFadeGain(1.0);return;}
-    if(!timeline_.hasStarted() || loading_ || unsavedChanges_ || manuallyPaused_ ||
+    if(recoveryHold_ || !timeline_.hasStarted() || loading_ || unsavedChanges_ || manuallyPaused_ ||
        (programmedPause_ && !QSettings().value("fixed/programmedPause",true).toBool()) || transitioning_) {
         clearRemoteGuard();setFixedFadeGain(1.0);
         return;
@@ -9297,7 +9316,7 @@ void MainWindow::fireFixedBlock(const std::string& id,const QString& slot,bool a
     const bool adopted=adoptedStream||adoptedAudio;
     auto* remote=dynamic_cast<RemoteAirMixSession*>(airMix_);
     if(!adopted&&remote&&(remote->ownsPreparedRigidStream(slot)||remote->ownsPreparedFlex(slot)))return;
-    if(manuallyPaused_ || transitioning_ || !timeline_.hasStarted() || arDeviceNeedsConfirmation_ || unsavedChanges_ ||
+    if(recoveryHold_ || manuallyPaused_ || transitioning_ || !timeline_.hasStarted() || arDeviceNeedsConfirmation_ || unsavedChanges_ ||
        (programmedPause_&&!QSettings().value("fixed/programmedPause",true).toBool()))return;
     // Validar o salto ANTES do registro e ANTES de interromper o audio.
     // Registro duravel e gravado ANTES do corte: prioriza NAO repetir ao reiniciar.
