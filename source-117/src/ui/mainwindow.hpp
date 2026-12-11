@@ -46,6 +46,7 @@ class QLabel;
 class QLineEdit;
 class QMediaDevices;
 class QMediaPlayer;
+class QProcess;
 class QProgressBar;
 class QWidget;
 class QPushButton;
@@ -461,7 +462,9 @@ private:
     bool streamFxEnabled_=false,streamNativeFallback_=false;
     QString streamFailureReason_;
     catarina::livestream::Session* streamFx_=nullptr;
-    QMediaPlayer* durationProbe_ = nullptr;
+    QProcess* durationProbe_ = nullptr;
+    void completeDurationProbe(QProcess* probe,qint64 ms,bool terminate=false);
+    void cancelDurationProbe();
     QTimer* durationProbeTimeout_ = nullptr;
     std::vector<std::pair<std::string,QString>> pendingDurations_;
     std::size_t durationIndex_=0;

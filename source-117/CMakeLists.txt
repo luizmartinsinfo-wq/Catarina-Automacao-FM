@@ -545,6 +545,10 @@ if(CATARINA_BUILD_GUI)
     add_test(NAME BackupDadosSemAudioR21Z18 COMMAND catarina_backup_r21z18_tests)
 endif()
 
+add_executable(catarina_probe_duration_tests tests/probe_duration_tests.cpp)
+target_include_directories(catarina_probe_duration_tests PRIVATE src/core)
+add_test(NAME ProbeDuracaoIsolada117 COMMAND catarina_probe_duration_tests)
+
 # R21Z18: politicas de retomada e circuito de reinicio testados sem Qt/GUI.
 add_executable(catarina_recovery_r21z18_tests tests/recovery_r21z18_tests.cpp)
 target_link_libraries(catarina_recovery_r21z18_tests PRIVATE catarina_core)

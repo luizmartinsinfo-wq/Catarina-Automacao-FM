@@ -157,6 +157,7 @@
 #include "refrain_audio.hpp"
 #include <QPointer>
 #include <QProcess>
+#include "probe_duration.hpp"
 #include <QSettings>
 #include <QSlider>
 #include <QDockWidget>
@@ -808,6 +809,7 @@ MainWindow::MainWindow() {
 }
 
 MainWindow::~MainWindow() {
+    cancelDurationProbe();
     resetStreaming();
     if(refrainScanTimer_)refrainScanTimer_->stop();
     pendingRefrainJob_={};if(refrainCancel_)refrainCancel_->store(true);
@@ -4107,39 +4109,11 @@ void MainWindow::buildConnections() {
         advanceNow();
     });
     connect(arPlayer_, &QMediaPlayer::durationChanged, this, [this](qint64 duration) { updateDuration(duration); });
-    durationProbe_=new QMediaPlayer(this); // nunca recebe QAudioOutput
+    // No multimedia decoder for duration probing inside the GUI.
     durationProbeTimeout_=new QTimer(this);
     durationProbeTimeout_->setSingleShot(true);
     connect(durationProbeTimeout_,&QTimer::timeout,this,[this]{
-        if(!scanningDurations_||!durationProbeWaiting_)return;
-        durationProbeWaiting_=false;
-        ++durationIndex_;advanceDurationScan();
-    });
-    connect(durationProbe_,&QMediaPlayer::durationChanged,this,[this](qint64 ms){
-        if(!scanningDurations_||!durationProbeWaiting_||durationIndex_>=pendingDurations_.size()||ms<=0)return;
-        const auto& entry=pendingDurations_[durationIndex_];
-        if(durationProbe_->source()!=QUrl::fromLocalFile(entry.second))return;
-        const qint64 sec=(ms+999)/1000;
-        if(sec<=0||sec>24LL*3600)return;
-        if(autoDurationScan_){
-            // Somente cache de leitura para a interface: NÃO alterar timeline/revisão
-            // durante o AR, evitando reprogramar decks por causa de metadados.
-            const QString key=QDir::cleanPath(entry.second).toCaseFolded();
-            if(!probedDurationSeconds_.contains(key))++durationsFound_;
-            if(probedDurationSeconds_.value(key,0)!=sec)++probeDurationRevision_;
-            probedDurationSeconds_.insert(key,static_cast<int>(sec));
-            if(entry.first=="HORA_CERTA_PREVISAO")
-                horaCertaClipDurationMs_.insert(key,ms);
-        } else if(timeline_.updateItemDuration(entry.first,static_cast<int>(sec)))++durationsFound_;
-        durationProbeWaiting_=false;
-        ++durationIndex_;durationProbeTimeout_->stop();
-        QTimer::singleShot(0,this,[this]{advanceDurationScan();});
-    });
-    connect(durationProbe_,&QMediaPlayer::errorOccurred,this,[this](QMediaPlayer::Error e,const QString&){
-        if(!scanningDurations_||!durationProbeWaiting_||e==QMediaPlayer::NoError)return;
-        durationProbeWaiting_=false;
-        ++durationIndex_;durationProbeTimeout_->stop();
-        QTimer::singleShot(0,this,[this]{advanceDurationScan();});
+        if(durationProbe_)completeDurationProbe(durationProbe_,0,true);
     });
     refreshTimer_ = new QTimer(this);
     refreshTimer_->setInterval(1000);
@@ -8748,7 +8722,7 @@ void MainWindow::scanTtsJobs(bool manual,const QString& onlyOccurrenceId){
 
 void MainWindow::beginUpcomingDurationScan(){
     // Probe de metadados independente do AR; pausas nao bloqueiam leitura.
-    if(scanningDurations_||!durationProbe_)return;
+    if(scanningDurations_||durationProbe_||!durationProbeTimeout_)return;
     const auto current=timeline_.current();
     pendingDurations_.clear();durationIndex_=0;durationsFound_=0;
     bool afterCurrent=!timeline_.hasStarted()||!current;
@@ -8801,16 +8775,68 @@ void MainWindow::advanceDurationScan(){
     if(!autoDurationScan_)statusLabel_->setText(QString("ANALISANDO TEMPOS SEM AUDIO: %1/%2 — %3")
         .arg(durationIndex_+1).arg(static_cast<qulonglong>(pendingDurations_.size()))
         .arg(QFileInfo(entry.second).fileName()));
-    durationProbeWaiting_=false;
-    durationProbe_->setSource(QUrl());
-    durationProbeWaiting_=true;
+    if(durationProbe_)return;
+    const QString bundled=QDir(QCoreApplication::applicationDirPath()).filePath("ffmpeg.exe");
+    const QString exe=QFileInfo(bundled).isFile()?bundled:QStandardPaths::findExecutable("ffmpeg");
+    if(exe.isEmpty()){
+        appendOccurrence("DURACAO_PROBE","FFmpeg indisponivel; cache preservado.");
+        finishDurationScan("FFmpeg indisponivel.");return;
+    }
+    auto* probe=new QProcess(this);
+    durationProbe_=probe;durationProbeWaiting_=true;
+    probe->setProcessChannelMode(QProcess::MergedChannels);
+    // Each input gets its own process and completion identity. No decoder or
+    // resampler is loaded into this interface for metadata extraction.
+    connect(probe,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),this,
+        [this,probe](int,QProcess::ExitStatus status){
+            if(durationProbe_!=probe)return;
+            const auto bytes=probe->readAll();
+            const auto ms=status==QProcess::NormalExit?
+                catarina::probe::durationMs(std::string_view(bytes.constData(),std::size_t(bytes.size()))):0;
+            completeDurationProbe(probe,ms);
+        });
+    connect(probe,&QProcess::errorOccurred,this,[this,probe](QProcess::ProcessError error){
+        if(durationProbe_==probe&&error==QProcess::FailedToStart)completeDurationProbe(probe,0);
+    });
     durationProbeTimeout_->start(6000);
-    durationProbe_->setSource(QUrl::fromLocalFile(entry.second));
+    // Intentionally no output: FFmpeg prints input metadata and exits.
+    // Exit code 1 is expected for this metadata-only invocation.
+    probe->start(exe,{"-hide_banner","-nostdin","-i",QFileInfo(entry.second).absoluteFilePath()});
+}
+void MainWindow::cancelDurationProbe(){
+    if(durationProbeTimeout_)durationProbeTimeout_->stop();
+    durationProbeWaiting_=false;
+    auto* probe=durationProbe_;durationProbe_=nullptr;
+    if(!probe)return;
+    QObject::disconnect(probe,nullptr,this,nullptr);
+    if(probe->state()!=QProcess::NotRunning)probe->kill();
+    probe->deleteLater();
+}
+void MainWindow::completeDurationProbe(QProcess* probe,qint64 ms,bool terminate){
+    if(probe!=durationProbe_||!scanningDurations_||!durationProbeWaiting_)return;
+    durationProbeTimeout_->stop();
+    durationProbe_=nullptr;durationProbeWaiting_=false;
+    QObject::disconnect(probe,nullptr,this,nullptr);
+    if(terminate&&probe->state()!=QProcess::NotRunning)probe->kill();
+    if(probe->state()==QProcess::NotRunning)probe->deleteLater();
+    else connect(probe,qOverload<int,QProcess::ExitStatus>(&QProcess::finished),probe,&QObject::deleteLater);
+    if(durationIndex_<pendingDurations_.size()&&ms>0&&ms<=86400000){
+        const auto entry=pendingDurations_[durationIndex_];
+        const int sec=int((ms+999)/1000);
+        if(autoDurationScan_){
+            const QString key=QDir::cleanPath(entry.second).toCaseFolded();
+            if(!probedDurationSeconds_.contains(key))++durationsFound_;
+            if(probedDurationSeconds_.value(key,0)!=sec)++probeDurationRevision_;
+            probedDurationSeconds_.insert(key,sec);
+            if(entry.first=="HORA_CERTA_PREVISAO")horaCertaClipDurationMs_.insert(key,ms);
+        }else if(timeline_.updateItemDuration(entry.first,sec))++durationsFound_;
+    }
+    ++durationIndex_;
+    QTimer::singleShot(0,this,[this]{if(scanningDurations_&&!durationProbe_)advanceDurationScan();});
 }
 void MainWindow::finishDurationScan(const QString& reason){
     if(!scanningDurations_)return;
-    scanningDurations_=false;durationProbeWaiting_=false;durationProbeTimeout_->stop();
-    durationProbe_->stop();durationProbe_->setSource(QUrl());
+    scanningDurations_=false;cancelDurationProbe();
     const int found=durationsFound_;
     const auto total=pendingDurations_.size();
     pendingDurations_.clear();durationIndex_=0;durationsFound_=0;
