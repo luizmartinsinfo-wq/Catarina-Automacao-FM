@@ -24,6 +24,7 @@ jobs:
     # Offline retest: prepared dynamic future reconciliation, CI 48600983049 passed.
     # Retest studio restart, default independent motor and PCM VU; CI 48612013162 passed.
     # Package queue revision acknowledgement and cue diagnostics; CI 48676914621 passed.
+    # Offline installer requested by operator after successful FIXO dispatch CI 48702958138.
     # Explicit one-time offline packaging is not an approval of the complete
     # operational scope. The normal candidate gate remains unchanged.
     if: (github.event_name == 'push' && contains(github.event.head_commit.message, '[offline-installer]')) || (github.event_name == 'workflow_dispatch' && inputs.ready_for_homologation == true)
