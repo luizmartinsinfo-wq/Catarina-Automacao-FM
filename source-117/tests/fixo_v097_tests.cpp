@@ -24,6 +24,12 @@ static Block block(std::string id,std::string date,int at,BlockType type,
     return b;
 }
 int main() {
+    check(nextCivilDay("2026-12-11","2026-12-12"),"virada civil normal");
+    check(nextCivilDay("2026-12-31","2027-01-01"),"virada de ano");
+    check(!nextCivilDay("2026-12-11","2026-12-13"),"nao drenar reserva de dois dias atras");
+    check(!nextCivilDay("2026-12-12","2026-12-11"),"relogio voltou: nao autoriza drenagem");
+    check(!nextCivilDay("2026-12-11","2026-12-11"),"mesmo dia nao e virada");
+    check(!nextCivilDay("2026-12-32","2027-01-01"),"data invalida");
     Timeline t;
     check(t.addBlock(block("GRADE|0800","2026-11-16",480,BlockType::Musical,false,3)),"bloco 08");
     check(t.addBlock(block("GRADE|0900","2026-11-16",540,BlockType::Musical,false,2)),"bloco 09");

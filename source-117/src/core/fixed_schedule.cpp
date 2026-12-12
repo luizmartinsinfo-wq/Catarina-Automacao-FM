@@ -51,6 +51,10 @@ std::optional<FixedTarget> nextFixedTarget(const Timeline& timeline,
     }
     return best;
 }
+bool nextCivilDay(const std::string& sessionDate,const std::string& localDate){
+    const auto from=day(sessionDate),to=day(localDate);
+    return from&&to&&*to-*from==std::chrono::days{1};
+}
 bool flexibleMustFire(std::int64_t elapsedMs,int waitSeconds,bool audioFinished){
     return audioFinished || (waitSeconds>0 && elapsedMs>=static_cast<std::int64_t>(waitSeconds)*1000);
 }

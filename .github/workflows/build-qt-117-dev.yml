@@ -25,7 +25,7 @@ jobs:
     # Retest studio restart, default independent motor and PCM VU; CI 48612013162 passed.
     # Package queue revision acknowledgement and cue diagnostics; CI 48676914621 passed.
     # Offline installer requested by operator after successful FIXO dispatch CI 48702958138.
-    # Urgent TXT reconciliation and date-alias regression checks.
+    # Verified local-file reconnection, civil-day drain and TXT regression checks.
     # Bounded read-only recovery retry, TTS lead scan and TXT stage telemetry.
     # Isolate metadata probing from Qt Multimedia; verify duration parser.
     # Verified dated GRADE authority over stale future JSON and provenance.

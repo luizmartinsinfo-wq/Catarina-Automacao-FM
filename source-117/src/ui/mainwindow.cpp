@@ -404,6 +404,17 @@ MainWindow::MainWindow() {
     arPlayer_->setAudioOutput(arOutput_);
     prePlayer_->setAudioOutput(preOutput_);
     buttonsPlayer_->setAudioOutput(buttonsOutput_);
+    // Native decoder diagnostics: the studio may still use local players for
+    // preview/manual auxiliary audio. Log only source transitions, not PCM.
+    const auto observeLocal=[this](QMediaPlayer* player,const QString& channel){
+        connect(player,&QMediaPlayer::sourceChanged,this,[this,channel](const QUrl& url){
+            appendOccurrence("DECODER_GUI",channel+" | "+(url.isEmpty()?QString("limpo"):
+                (url.isLocalFile()?QFileInfo(url.toLocalFile()).fileName():QString("stream"))));
+        });
+    };
+    observeLocal(arPlayer_,"AR_LOCAL");
+    observeLocal(prePlayer_,"PRE_ESCUTA");
+    observeLocal(buttonsPlayer_,"BOTONEIRA");
     fade_ = new QVariantAnimation(this);
     fade_->setDuration(1800);
     airMix_->onAudioStarted=[this](const Item& item){recordPlaylistAudioStart(item);};
@@ -1012,6 +1023,10 @@ void MainWindow::buildPlayerArea() {
     };
     const auto attachArPlayer=[this](QMediaPlayer* player,QAudioOutput* output){
         if(arVuAnalyzer_)arVuAnalyzer_->attach(player,output);
+        connect(player,&QMediaPlayer::sourceChanged,this,[this](const QUrl& url){
+            appendOccurrence("DECODER_GUI",QString("DECK_BG_HC_LOCAL | ")+(url.isEmpty()?QString("limpo"):
+                (url.isLocalFile()?QFileInfo(url.toLocalFile()).fileName():QString("stream"))));
+        });
     };
     airMix_->onPlayerCreated=attachArPlayer;
     horaMix_->onPlayerCreated=attachArPlayer;

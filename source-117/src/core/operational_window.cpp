@@ -151,7 +151,8 @@ bool verifiedRecoveryAdvance(const Timeline& timeline,const std::vector<std::str
     if(expected.items.size()!=observed.size())return false;
     for(std::size_t i=0;i<observed.size();++i){
         const auto& item=expected.items[i];
-        if(item.id!=observed[i]||(item.type!=ItemType::Music&&item.type!=ItemType::Vinheta&&item.type!=ItemType::Commercial))return false;
+        if(item.id!=observed[i]||!recoverablePreparedFile(item.type,true,-1))return false;
+        if(item.type==ItemType::Track&&i+1!=observed.size())return false;
     }
     return true;
 }

@@ -18,7 +18,10 @@ static Block b(const char* id,int minute,std::initializer_list<Item> its,
 int main(){try{
     CHECK(recoverablePreparedFile(ItemType::Music,true,-1));
     CHECK(!recoverablePreparedFile(ItemType::Music,true,1000));
-    CHECK(!recoverablePreparedFile(ItemType::Other,true,-1));
+    CHECK(recoverablePreparedFile(ItemType::Other,true,-1));
+    CHECK(!recoverablePreparedFile(ItemType::Other,true,1000));
+    CHECK(recoverablePreparedFile(ItemType::Track,true,-1));
+    CHECK(!recoverablePreparedFile(ItemType::Tts,true,-1));
     CHECK(recoverablePreparedFile(ItemType::Other,false,1500));
     CHECK(recoverablePreparedFile(ItemType::Tts,false,2000));
     CHECK(recoverablePreparedFile(ItemType::Track,false,-1));
@@ -30,7 +33,19 @@ int main(){try{
     const auto dynamicWindow=operationalWindow(dynamicFuture,"song",operationalReserveLimit,true);
     CHECK(dynamicWindow.items.size()==4&&dynamicWindow.items.back().id=="bed");
     CHECK(verifiedRecoveryAdvance(dynamicFuture,{"song"}));
-    CHECK(!verifiedRecoveryAdvance(dynamicFuture,{"song","news"}));
+    CHECK(verifiedRecoveryAdvance(dynamicFuture,{"song","news"}));
+    CHECK(!verifiedRecoveryAdvance(dynamicFuture,{"song","news","voice"}));
+    Timeline voiceOfBrazil;
+    CHECK(voiceOfBrazil.addBlock(b("VOZ",1261,{a("voz",ItemType::Other),a("vinheta",ItemType::Vinheta)},BlockType::Musical,true)));
+    CHECK(voiceOfBrazil.startFromBeginning());
+    CHECK(verifiedRecoveryAdvance(voiceOfBrazil,{"voz"}));
+    CHECK(verifiedRecoveryAdvance(voiceOfBrazil,{"voz","vinheta"}));
+    CHECK(!verifiedRecoveryAdvance(voiceOfBrazil,{"vinheta"}));
+    Timeline loopRecovery;
+    CHECK(loopRecovery.addBlock(b("LOOP",480,{a("loop",ItemType::Track),a("next")})));
+    CHECK(loopRecovery.startFromBeginning());
+    CHECK(verifiedRecoveryAdvance(loopRecovery,{"loop"}));
+    CHECK(!verifiedRecoveryAdvance(loopRecovery,{"loop","next"}));
     Timeline t;
     CHECK(t.addBlock(b("G1",480,{a("a"),a("v",ItemType::Vinheta),a("b")})));
     CHECK(t.addBlock(b("E",490,{})));

@@ -17,6 +17,9 @@ std::optional<FixedTarget> nextFixedTarget(const Timeline& timeline,
     const std::string& alreadyTriggeredSlot = {},
     const std::set<std::string>& recordedSlots = {},
     bool rigidOnly = false);
+// Only the immediately following civil date may drain an already audible batch.
+// No stale reserve, new PLAY, or backwards clock adjustment is authorized here.
+bool nextCivilDay(const std::string& sessionDate,const std::string& localDate);
 // A espera so comeca dentro da janela de disparo, nunca retroativamente.
 bool flexibleMustFire(std::int64_t elapsedMs, int waitSeconds, bool audioFinished);
 // Usado para impedir inicio antecipado quando a fila alcanca um FIXO cedo.

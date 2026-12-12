@@ -4,6 +4,7 @@
 // A batch does not own GRADE/MAPA scheduling, FIXO, TTS generation or BG.
 #include "airmixsession.hpp"
 #include "fixed_fade.hpp"
+#include "fixed_schedule.hpp"
 #include "fixojournal.hpp"
 #include "motor_prepared_tts.hpp"
 #include "operational_window.hpp"
@@ -49,6 +50,7 @@ class MotorMixHost final {
     QJsonArray events;
     qint64 sequence=0, sessionStartSequence_=0;
     QString lastError, day, recoveredId, sessionId_, sessionRoute_;
+    QString rolloverDrainDate_;
     QString restartGrant_,restartOperator_,restartSession_;
     QElapsedTimer restartGrantAge_;
     qint64 recoveredOffset=0;
@@ -210,7 +212,7 @@ class MotorMixHost final {
     Batch reserve_;
     void clearReserve(){reserve_=Batch{};}
     bool refillFromReserve(const std::string& tail){
-        if(!mix.active()||reserve_.items.empty())return false;
+        if(day!=today()||!mix.active()||reserve_.items.empty())return false;
         const auto at=std::find_if(reserve_.items.begin(),reserve_.items.end(),
             [&](const auto& item){return item.id==tail;});
         if(at==reserve_.items.end()||at+1==reserve_.items.end())return false;
@@ -562,13 +564,28 @@ public:
             clearClock();background.stopAll();clearReserve();clearRigidGuard();clearFlexGuard();lastError=why;event("failure",{},why);
         };
         mix.onNeedMore=[this](const std::string& tail){
-            if(flexDraining_||!clockId_.isEmpty())return;
+            if(day!=today()||flexDraining_||!clockId_.isEmpty())return;
             if(!refillFromReserve(tail))event("need_more",QString::fromStdString(tail));
         };
         mix.onQueueExtended=[this](const std::vector<std::string>& ids){
             return std::all_of(ids.begin(),ids.end(),[this](const auto& id){return acceptedIds.contains(QString::fromStdString(id));});
         };
-        mix.isSequenceStillSafe=[this]{return day==today();};
+        mix.isSequenceStillSafe=[this]{
+            const auto currentDate=today();
+            if(day==currentDate){rolloverDrainDate_.clear();return true;}
+            if(!catarina::nextCivilDay(day.toStdString(),currentDate.toStdString()))return false;
+            if(rolloverDrainDate_==currentDate)return true;
+            // At midnight keep only decks already started, including overlap.
+            // Never refill a prior-day reserve. The ordinary complete event
+            // returns control to the GUI scheduler (including pending FIXO).
+            if(mix.currentCueItemId().empty())return false;
+            clearReserve();
+            QString why;
+            if(!mix.refreshFuture(why))return false;
+            rolloverDrainDate_=currentDate;
+            event("prefetch_warning",{},"VIRADA_DIA: audio em execucao preservado; reserva anterior liberada");
+            return true;
+        };
         mix.onPrefetchWarning=[this](const QString& why){event("prefetch_warning",{},why);};
         mix.onVoiceIntroMs=[this](const std::string& id){return intros.value(QString::fromStdString(id),-1);};
         mix.onVoiceIntro=[this](const std::string& id){beginIntro(QString::fromStdString(id));event("voice_intro",QString::fromStdString(id));};
@@ -709,7 +726,8 @@ public:
                 const auto& item=items[n];const auto id=QString::fromStdString(item.id);
                 const int intro=intros.value(id,-1);
                 if(!catarina::mix::recoverablePreparedFile(item.type,n==0,intro))
-                    return reject("Ocorrencia nao reconciliavel: "+QString::fromStdString(item.title));
+                    return reject("Ocorrencia nao reconciliavel: "+QString::fromStdString(item.title)+
+                        QString(" | tipo=%1 intro=%2ms atual=%3").arg(int(item.type)).arg(intro).arg(n==0?1:0));
                 if(n==0&&id!=liveId)return reject("Cursor de audio divergente");
                 live.append(QJsonObject{{"id",id},{"path",QString::fromStdString(item.path)},
                     {"code",QString::fromStdString(item.code)},{"introMs",intro},
