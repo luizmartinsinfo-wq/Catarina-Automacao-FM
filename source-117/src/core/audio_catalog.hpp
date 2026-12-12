@@ -125,10 +125,25 @@ private:
     bool dirty_=false;
 };
 
+// Non-owning index of a single immutable catalog during one TXT preparation.
+ // The owning Catalog must outlive it and must not be mutated.
+class ResolutionIndex final {
+public:
+    explicit ResolutionIndex(const Catalog& catalog);
+    const Record* byId(const std::string& id) const;
+    const std::vector<const Record*>& byCode(const std::string& code) const;
+    const std::vector<const Record*>& byName(const std::string& name) const;
+    int validityBoundary(const std::string& date,int minute) const;
+private:
+    std::map<std::string,const Record*> ids_;
+    std::map<std::string,std::vector<const Record*>> codes_,names_;
+    std::map<std::string,std::vector<int>> boundaries_;
+};
 using PoolCache = std::map<std::string, std::vector<const Record*>>;
 BlockResolution resolve(const txt::PlannedBlock& block, const Catalog& catalog,
                         SelectionJournal& journal, PoolCache* poolCache = nullptr,
                         const FolderRegistry* registry = nullptr,
-                        rules::SmartMusicDraw* smartDraw = nullptr);
+                        rules::SmartMusicDraw* smartDraw = nullptr,
+                        const ResolutionIndex* index = nullptr);
 
 } // namespace catarina::catalog

@@ -25,7 +25,7 @@ jobs:
     # Retest studio restart, default independent motor and PCM VU; CI 48612013162 passed.
     # Package queue revision acknowledgement and cue diagnostics; CI 48676914621 passed.
     # Offline installer requested by operator after successful FIXO dispatch CI 48702958138.
-    # Verified local-file reconnection, civil-day drain and TXT regression checks.
+    # Verified reconnection, civil-day drain and indexed TXT resolver regressions.
     # Bounded read-only recovery retry, TTS lead scan and TXT stage telemetry.
     # Isolate metadata probing from Qt Multimedia; verify duration parser.
     # Verified dated GRADE authority over stale future JSON and provenance.
@@ -122,8 +122,8 @@ jobs:
           test -s engine-release/CatarinaMotor.exe
           cp engine-release/CatarinaMotor.exe source-117/dist/CatarinaMotor.exe
           cmake -S source-117 -B release-regressions -G Ninja -DCMAKE_BUILD_TYPE=Release -DCATARINA_BUILD_GUI=OFF
-          cmake --build release-regressions --target catarina_probe_duration_tests catarina_txt_reader_tests catarina_direct_v09_tests catarina_sync_delete_vinheta_r21z12_tests catarina_sync_v093_tests catarina_mapa_112_tests catarina_centralizar_v096_tests catarina_tts_identity_tests catarina_operational_window_v017_tests catarina_recovery_r21z18_tests catarina_fixo_v097_tests catarina_fixo_flex_rev6149d_tests catarina_fixo_fade_rev6149f_tests catarina_streaming_rev612_tests catarina_live_fx_rev148 --parallel 4
-          ctest --test-dir release-regressions -R '^(ProbeDuracaoIsolada117|GradeMapaTxtReader|CargaDiretaV09|SyncTxtTrocaEExclusaoSemDuplicarR21Z12|SyncAntiFantasmaV093|Mapa112|CentralizarV096|CodigosTtsGradeR21Z18F|PlaylistOperacionalContinuaV017|RecuperacaoSemReplayR21Z18|FixoV097|FixoFlexRev6149D|FixoFadeRev6149F|StreamingRev612|StreamingFxRev148)$' --output-on-failure --no-tests=error
+          cmake --build release-regressions --target catarina_grade_nomes_r21z5_tests catarina_rodizio_v091_tests catarina_probe_duration_tests catarina_txt_reader_tests catarina_direct_v09_tests catarina_sync_delete_vinheta_r21z12_tests catarina_sync_v093_tests catarina_mapa_112_tests catarina_centralizar_v096_tests catarina_tts_identity_tests catarina_operational_window_v017_tests catarina_recovery_r21z18_tests catarina_fixo_v097_tests catarina_fixo_flex_rev6149d_tests catarina_fixo_fade_rev6149f_tests catarina_streaming_rev612_tests catarina_live_fx_rev148 --parallel 4
+          ctest --test-dir release-regressions -R '^(GradeNomesVirgulasR21Z5|RodizioComercialV091|ProbeDuracaoIsolada117|GradeMapaTxtReader|CargaDiretaV09|SyncTxtTrocaEExclusaoSemDuplicarR21Z12|SyncAntiFantasmaV093|Mapa112|CentralizarV096|CodigosTtsGradeR21Z18F|PlaylistOperacionalContinuaV017|RecuperacaoSemReplayR21Z18|FixoV097|FixoFlexRev6149D|FixoFadeRev6149F|StreamingRev612|StreamingFxRev148)$' --output-on-failure --no-tests=error
 
       - name: Empacotar Qt, DLLs, plugins e FFmpeg
         shell: pwsh

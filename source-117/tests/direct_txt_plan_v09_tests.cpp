@@ -36,6 +36,28 @@ int main(){
    check(folders.add("V","VINHETA",root/"audios/vinhetas_b",error),"pasta V");
    check(folders.add("COMERCIAIS","COMERCIAL",root/"audios/comerciais",error),"pasta COMERCIAIS");
    for(const auto& f:folders.folders()) catalog.scanRegistered(f,&folders);
+   {
+       const catalog::ResolutionIndex index(catalog);
+       for(const auto& record:catalog.records()){
+           check(index.byId(record.id)==catalog.byId(record.id),"indice conserva ID exato");
+           check(index.byCode(record.code)==catalog.byCode(record.code),"indice conserva ordem de codigos");
+       }
+       check(index.byName("ABERTURA").size()==1,"nome sem extensao e caixa");
+       check(index.byName("abertura.mp3").size()==1,"nome com extensao");
+       check(index.byName("AUSENTE").empty(),"nome ausente permanece ausente");
+       const auto planned=txt::readWindow(root/"grade",root/"mapa","2026-11-16",2);
+       catalog::SelectionJournal baseline,indexed;
+       catalog::PoolCache oldPool,newPool;
+       for(const auto& block:planned.blocks){
+           const auto slow=catalog::resolve(block,catalog,baseline,&oldPool,&folders);
+           const auto fast=catalog::resolve(block,catalog,indexed,&newPool,&folders,nullptr,&index);
+           check(slow.tokens.size()==fast.tokens.size(),"mesma quantidade de comandos");
+           for(std::size_t i=0;i<slow.tokens.size();++i){
+               const auto& a=slow.tokens[i];const auto& b=fast.tokens[i];
+               check(a.recordId==b.recordId&&a.status==b.status&&a.path==b.path&&a.code==b.code,"mesma resolucao e rodizio");
+           }
+       }
+   }
    check(folders.save(root/"database/folders.txt",error),"salvar pastas");
    check(catalog.save(root/"database/catalog.txt",error),"salvar acervo");
    direct::Request request{root/"grade",root/"mapa",root/"database/catalog.txt",

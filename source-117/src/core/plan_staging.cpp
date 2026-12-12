@@ -53,12 +53,13 @@ PreparedPlan prepare(const txt::ReadResult& plan,
     if(!out.errors.empty()) return out;
 
     catalog::PoolCache pool;
+    const catalog::ResolutionIndex index(catalog);
     std::map<std::string,bool> checkedRecord; // conferir amostra uma vez por arquivo
     for(const auto& block:plan.blocks) {
         if(block.source!="GRADE" && block.source!="MAPA") {
             addError(out,"Fonte desconhecida: "+location(block));continue;
         }
-        auto resolved=catalog::resolve(block,catalog,journal,&pool,registry,smartDraw);
+        auto resolved=catalog::resolve(block,catalog,journal,&pool,registry,smartDraw,&index);
         Block operational;
         operational.id=block.id;
         operational.date=block.date;
@@ -88,7 +89,7 @@ PreparedPlan prepare(const txt::ReadResult& plan,
             // A identidade por ocorrencia impede reutilizar WAV de outro bloco.
             bool commercialTtsCollision=false;
             if(block.source=="MAPA" && catarina::ttsbridge::validCode(token.token)){
-                for(const auto* record:catalog.byCode(token.token))
+                for(const auto* record:index.byCode(token.token))
                     if(record->category=="COMERCIAL"){commercialTtsCollision=true;break;}
                 if(registry){
                     if(const auto* folder=registry->byCode(token.token))
@@ -168,7 +169,7 @@ PreparedPlan prepare(const txt::ReadResult& plan,
                              ", comando "+std::to_string(i+1)+" ("+token.token+")");
                 continue;
             }
-            const auto* record=catalog.byId(token.recordId);
+            const auto* record=index.byId(token.recordId);
             if(!record || record->code!=token.code || record->path!=token.path ||
                (!catalog::Catalog::available(*record)||!catalog::Catalog::inValidity(*record,block.date,block.minuteOfDay))) {
                 preserveUnresolved(i,"Arquivo alterado ou indisponivel: "+location(block)+" "+token.token);

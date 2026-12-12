@@ -876,9 +876,48 @@ std::string SelectionJournal::key(const std::string& blockId,std::size_t i,const
     return blockId+"#"+std::to_string(i)+"#"+upperAscii(token);
 }
 
+ResolutionIndex::ResolutionIndex(const Catalog& catalog){
+    for(const auto& r:catalog.records()){
+        ids_.emplace(r.id,&r);
+        codes_[r.code].push_back(&r);
+        const auto name=normalizeName(r.filename);
+        const auto stem=normalizeName(utf8(pathOf(r.filename).stem()));
+        names_[name].push_back(&r);
+        if(stem!=name)names_[stem].push_back(&r);
+        for(const auto* v:{&r.validFrom,&r.validUntil}){
+            if(v->size()!=16)continue;
+            boundaries_[v->substr(0,10)].push_back(std::stoi(v->substr(11,2))*60+std::stoi(v->substr(14,2)));
+        }
+    }
+    for(auto& [date,minutes]:boundaries_){
+        std::sort(minutes.begin(),minutes.end());
+        minutes.erase(std::unique(minutes.begin(),minutes.end()),minutes.end());
+    }
+}
+const Record* ResolutionIndex::byId(const std::string& id) const{
+    const auto it=ids_.find(id);return it==ids_.end()?nullptr:it->second;
+}
+const std::vector<const Record*>& ResolutionIndex::byCode(const std::string& code) const{
+    static const std::vector<const Record*> empty;
+    const auto it=codes_.find(cleanedCode(code));return it==codes_.end()?empty:it->second;
+}
+const std::vector<const Record*>& ResolutionIndex::byName(const std::string& name) const{
+    static const std::vector<const Record*> empty;
+    const auto it=names_.find(normalizeName(name));return it==names_.end()?empty:it->second;
+}
+int ResolutionIndex::validityBoundary(const std::string& date,int minute) const{
+    const auto it=boundaries_.find(date);if(it==boundaries_.end())return 0;
+    const auto& values=it->second;
+    const auto end=std::upper_bound(values.begin(),values.end(),minute);
+    return end==values.begin()?0:*std::prev(end);
+}
 BlockResolution resolve(const txt::PlannedBlock& block, const Catalog& catalog,
                         SelectionJournal& journal, PoolCache* poolCache, const FolderRegistry* registry,
-                        rules::SmartMusicDraw* smartDraw) {
+                        rules::SmartMusicDraw* smartDraw, const ResolutionIndex* index) {
+    const auto byCode=[&](const std::string& code)->std::vector<const Record*>{
+        return index?index->byCode(code):catalog.byCode(code);
+    };
+    const auto byId=[&](const std::string& id){return index?index->byId(id):catalog.byId(id);};
     if(smartDraw)smartDraw->begin(block);
     BlockResolution result;
     result.blockId=block.id;
@@ -901,8 +940,8 @@ BlockResolution resolve(const txt::PlannedBlock& block, const Catalog& catalog,
     // Cache is per civil day: the same code may change at midnight.
     // A cache may be reused only between consecutive validity boundaries.
     // No per-minute cache explosion for large untimed music folders.
-    int boundary=0;
-    for(const auto& r:catalog.records()){
+    int boundary=index?index->validityBoundary(block.date,block.minuteOfDay):0;
+    if(!index)for(const auto& r:catalog.records()){
         for(const auto* v:{&r.validFrom,&r.validUntil}){
             if(v->size()!=16||v->compare(0,10,block.date)!=0)continue;
             const int m=std::stoi(v->substr(11,2))*60+std::stoi(v->substr(14,2));
@@ -935,18 +974,20 @@ BlockResolution resolve(const txt::PlannedBlock& block, const Catalog& catalog,
             });
             if(it==dst.end())dst.push_back(rec); // cadastro duplicado do mesmo arquivo
         };
-        for(const auto& r:catalog.records()){
-            if((r.category=="COMERCIAL")!=(block.source=="MAPA"))continue;
+        const auto examine=[&](const Record& r){
+            if((r.category=="COMERCIAL")!=(block.source=="MAPA"))return;
             const auto stem=utf8(pathOf(r.filename).stem());
             const bool isExact=stem==requested||r.filename==requested;
             if(!isExact && normalizeName(stem)!=wanted &&
-               normalizeName(r.filename)!=wanted)continue;
+               normalizeName(r.filename)!=wanted)return;
             // Evitar consultar o disco para todos os nomes nao correspondentes.
             if((registry && (r.folderId.empty() || !registry->byId(r.folderId))) ||
-               !eligible(r))continue;
+               !eligible(r))return;
             if(isExact)addUnique(exact,&r);
             else addUnique(folded,&r);
-        }
+        };
+        if(index){for(const auto* candidate:index->byName(requested))examine(*candidate);}
+        else for(const auto& record:catalog.records())examine(record);
         auto matches=exact.empty()?std::move(folded):std::move(exact);
         // Apenas a GRADE por nome, nunca codigo explicito nem rodizio MAPA.
         // Havendo uma VHT e copias VP/PONTES realmente iguais, preferir VHT.
@@ -982,7 +1023,7 @@ BlockResolution resolve(const txt::PlannedBlock& block, const Catalog& catalog,
         for(const auto& word:tokens){
             const auto c=upperAscii(word);
             if(c=="PAUSA"||c=="HORA_CERTA"||(registry&&registry->byCode(c))||
-               !catalog.byCode(c).empty())continue;
+               !byCode(c).empty())continue;
             allKnown=false;break;
         }
         if(!allKnown&&!matchesAudioName(block.codes).empty())tokens={"["+block.codes+"]"};
@@ -992,7 +1033,7 @@ BlockResolution resolve(const txt::PlannedBlock& block, const Catalog& catalog,
         tr.token=tokens[i];
         auto code=upperAscii(tr.token);
         const auto hasCommercial=[&](const std::string& value){
-            const auto matches=catalog.byCode(value);
+            const auto matches=byCode(value);
             return std::any_of(matches.begin(),matches.end(),[](const Record* r){
                 return r->category=="COMERCIAL" && (!r->folderId.empty()||r->manualCode);
             });
@@ -1008,7 +1049,7 @@ BlockResolution resolve(const txt::PlannedBlock& block, const Catalog& catalog,
         // organizacao visual nem a pasta que o possuia antes da recuperacao.
         // Apenas VINHETA na GRADE; nunca relaxar o rodizio comercial.
         const auto* previous=journal.find(selectionKey);
-        const auto* pinnedRecord=previous?catalog.byId(*previous):nullptr;
+        const auto* pinnedRecord=previous?byId(*previous):nullptr;
         // Only a known date restriction may release a future pin. Missing files
         // still follow the existing strict policy; past occurrences are never repinned.
         if(futureOrCurrent&&pinnedRecord&&!Catalog::inValidity(*pinnedRecord,block.date,block.minuteOfDay)){
@@ -1020,12 +1061,12 @@ BlockResolution resolve(const txt::PlannedBlock& block, const Catalog& catalog,
             return owner && owner->category=="VINHETA" && eligible(*r);
         };
         const bool retiredVinheta=block.source=="GRADE" && registry && !configured &&
-            FolderRegistry::validPrefix(code) && previous && catalog.byCode(code).empty() &&
+            FolderRegistry::validPrefix(code) && previous && byCode(code).empty() &&
             registeredVinheta(pinnedRecord);
         // VHT e o comando historico conhecido. Se nao houver escolha fixada,
         // so recuperar o grupo por codigos automaticos inequivocos do prefixo.
         const bool legacyVht=block.source=="GRADE" && registry && !configured &&
-            code=="VHT" && catalog.byCode(code).empty();
+            code=="VHT" && byCode(code).empty();
         // LEITURA/TXT e um comando operacional valido tanto no bloco
         // musical (GRADE) quanto no intervalo comercial (MAPA).
         if(tr.token.starts_with("[STREAM:")){
@@ -1171,7 +1212,7 @@ BlockResolution resolve(const txt::PlannedBlock& block, const Catalog& catalog,
                 const auto commercialKey="COMERCIAL:"+code+validitySuffix;
                 const auto cached=poolCache?poolCache->find(commercialKey):PoolCache::iterator{};
                 if(poolCache && cached!=poolCache->end())candidates=cached->second;
-                else for(const auto* r:catalog.byCode(code)){
+                else for(const auto* r:byCode(code)){
                     const auto* owner=registry?registry->byId(r->folderId):nullptr;
                     if(r->category=="COMERCIAL" && eligible(*r) &&
                        (!registry || (owner&&owner->category=="COMERCIAL")))
@@ -1218,7 +1259,7 @@ BlockResolution resolve(const txt::PlannedBlock& block, const Catalog& catalog,
             tr.status="COMANDO_PENDENTE";
             tr.details="Comando preservado. Execucao ainda nao implementada.";
         } else {
-            const auto matches=catalog.byCode(code);
+            const auto matches=byCode(code);
             std::vector<const Record*> present;
             for(const auto* record:matches)if(eligible(*record) &&
                 (block.source!="GRADE"||record->category!="COMERCIAL") &&
