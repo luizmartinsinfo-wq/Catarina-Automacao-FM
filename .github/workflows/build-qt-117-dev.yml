@@ -26,6 +26,7 @@ jobs:
     # Package queue revision acknowledgement and cue diagnostics; CI 48676914621 passed.
     # Offline installer requested by operator after successful FIXO dispatch CI 48702958138.
     # Verified reconnection, civil-day drain and indexed TXT resolver regressions.
+    # Retry complete candidate after cancelled run 48929293938; retain all regression gates.
     # Bounded read-only recovery retry, TTS lead scan and TXT stage telemetry.
     # Isolate metadata probing from Qt Multimedia; verify duration parser.
     # Verified dated GRADE authority over stale future JSON and provenance.
